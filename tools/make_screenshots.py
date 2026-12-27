@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Regenerate the README screenshots from the demo data set.
+"""Regenerate every README screenshot from the demo data set.
 
     ~/.local/share/openausbas-build/venv/bin/python tools/make_screenshots.py
 
 Writes PNGs into docs/screenshots/. Run it with the build virtualenv: the UI
 grabs need PyQt6, and rendering the exported files needs poppler (pdftoppm)
 plus Chromium.
-The UI is rendered offscreen, so no window manager is involved and the grabs
-are the same size on any machine.
+
+Every image is the same size (1400x820): tabs are captured at that size, and
+dialogs and exported documents are centred on the same canvas with a soft
+shadow, so the README grid lines up. The UI is rendered offscreen, so no window
+manager is involved and the result is identical on any machine.
 """
 import os
 import shutil
@@ -26,12 +29,17 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 os.environ["QT_QPA_PLATFORM"] = "offscreen"        # headless, deterministic size
 os.environ["OPEN_AUS_BAS_HOME"] = os.path.join(ROOT, "build", "demo")
 
-from PyQt6.QtCore import QDate  # noqa: E402
-from PyQt6.QtWidgets import QApplication, QDateEdit  # noqa: E402
+from PyQt6.QtCore import QDate, QRect, Qt  # noqa: E402
+from PyQt6.QtGui import QColor, QImage, QPainter, QPen  # noqa: E402
+from PyQt6.QtWidgets import (QApplication, QDateEdit, QDoubleSpinBox,  # noqa: E402
+                             QSpinBox)
 
 from open_ausbas import gui_qt  # noqa: E402
 import make_demo  # noqa: E402
 
+CANVAS_W, CANVAS_H = 1400, 820          # every image in the README
+FIT_W, FIT_H = 1280, 780                # largest a document may be on the canvas
+BG = QColor("#efeae0")
 SAFETY_TEXT = ("All OpenAusBAS files stay in ~/Documents/OpenAusBAS  |  "
                "backups go to backups/ before the first change.")
 
@@ -42,66 +50,182 @@ def ensure_demo():
     return DEMO
 
 
-def shot(widget, name):
+def _canvas():
+    img = QImage(CANVAS_W, CANVAS_H, QImage.Format.Format_RGB32)
+    img.fill(BG)
+    return img
+
+
+def _shadow(painter, rect, radius=14):
+    for i, alpha in enumerate((16, 12, 9, 5)):
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(0, 0, 0, alpha))
+        painter.drawRoundedRect(rect.adjusted(-6 - i * 3, -5 - i * 3,
+                                              6 + i * 3, 8 + i * 3),
+                                radius, radius)
+
+
+def save_flat(pixmap, name):
+    """A tab grab is already exactly one canvas."""
     path = os.path.join(OUT, name)
-    if not widget.grab().save(path):
+    if not pixmap.save(path):
         raise SystemExit(f"could not write {path}")
     print("wrote", os.path.relpath(path, ROOT))
 
 
+def save_overlay(backdrop, widget, name, dim=110):
+    """Centre a dialog grab on a dimmed copy of the screen it belongs to."""
+    canvas = _canvas()
+    p = QPainter(canvas)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    if backdrop:
+        p.drawImage(QRect(0, 0, CANVAS_W, CANVAS_H), QImage(backdrop))
+        p.fillRect(canvas.rect(), QColor(0, 0, 0, dim))
+
+    shot = widget.grab()
+    w, h = shot.width(), shot.height()
+    x, y = (CANVAS_W - w) // 2, (CANVAS_H - h) // 2
+    _shadow(p, QRect(x, y, w, h))
+    p.drawPixmap(x, y, shot)
+    p.setPen(QPen(QColor(0, 0, 0, 70), 1))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawRect(x - 1, y - 1, w + 2, h + 2)
+    p.end()
+
+    path = os.path.join(OUT, name)
+    canvas.save(path)
+    print("wrote", os.path.relpath(path, ROOT))
+
+
+def save_fitted(source, name):
+    """Centre a rendered document (PDF page, HTML page) on the canvas."""
+    img = QImage(source)
+    if img.isNull():
+        return False
+    img = img.scaled(FIT_W, FIT_H, Qt.AspectRatioMode.KeepAspectRatio,
+                     Qt.TransformationMode.SmoothTransformation)
+    canvas = _canvas()
+    p = QPainter(canvas)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    x, y = (CANVAS_W - img.width()) // 2, (CANVAS_H - img.height()) // 2
+    _shadow(p, QRect(x, y, img.width(), img.height()), radius=6)
+    p.drawImage(x, y, img)
+    p.setPen(QPen(QColor(0, 0, 0, 80), 1))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawRect(x - 1, y - 1, img.width() + 2, img.height() + 2)
+    p.end()
+
+    path = os.path.join(OUT, name)
+    canvas.save(path)
+    print("wrote", os.path.relpath(path, ROOT))
+    return True
+
+
 def gui_shots(app):
     win = gui_qt.App(ensure_demo())
-    win.resize(1400, 820)
+    win.resize(CANVAS_W, CANVAS_H)
     win.show()
     app.processEvents()
     win.safety.setText(SAFETY_TEXT)
+
     demo_day = QDate(2025, 3, 19)
-    for i in range(win.tabs.count()):
+    for i in range(win.tabs.count()):            # dates inside the demo year
         for widget in win.tabs.widget(i).findChildren(QDateEdit):
-            widget.setDate(demo_day)      # a date inside the demo year
+            widget.setDate(demo_day)
 
     tabs = {win.tabs.tabText(i): i for i in range(win.tabs.count())}
+    shots = {}
 
     def show(title):
         win.tabs.setCurrentIndex(tabs[title])
         app.processEvents()
         app.processEvents()
 
-    show("Income")
-    shot(win, "income.png")
-
-    show("Expenses")
-    shot(win, "expenses.png")
-
-    show("Wages")
-    shot(win, "wages.png")
-
     show("BAS")
-    win.period.setCurrentIndex(2)          # Q2 Oct-Dec: export sale + capital buy
+    win.period.setCurrentIndex(2)                # Q2: export sale + capital buy
     app.processEvents()
-    shot(win, "bas.png")
+
+    plan = [("BAS", "bas.png"), ("Categories", "categories.png"),
+            ("Income", "income.png"), ("Expenses", "expenses.png"),
+            ("Wages", "wages.png")]
+
+    for title, name in plan:
+        show(title)
+        shot = win.grab()
+        save_flat(shot, name)
+        shots[name] = os.path.join(OUT, name)
 
     show("Reports")
-    win._set_report_kind("pl")             # profit and loss
+    win._set_report_kind("pl")                   # profit and loss
     win._set_report_period("annual")
     app.processEvents()
-    shot(win, "reports-pl.png")
+    save_flat(win.grab(), "reports.png")
+    shots["reports.png"] = os.path.join(OUT, "reports.png")
 
-    show("Categories")
-    shot(win, "categories.png")
+    # ---- dialogs, each centred on the screen it belongs to --------------
+    def income_dialog():
+        return gui_qt.TransactionDialog(
+            "income", [{"category": "Wholesale Beans", "category_type": "INCOME"}],
+            row={"entry_date": "2025-03-19", "income_category": "Wholesale Beans",
+                 "income_type": "Income with GST", "amount": 5840.0,
+                 "notes": "Wholesale order - The Anchor Cafe"}, parent=win)
 
-    cats = [{"category": "Wholesale Beans", "category_type": "INCOME"}]
-    dlg = gui_qt.TransactionDialog(
-        "income", cats,
-        row={"entry_date": "2025-03-19", "income_category": "Wholesale Beans",
-             "income_type": "Income with GST", "amount": 5840.0,
-             "notes": "Wholesale order - The Anchor Cafe"},
-        parent=win)
-    dlg.show()
-    app.processEvents()
-    dlg.grab().save(os.path.join(OUT, "transaction-dialog.png"))
-    print("wrote docs/screenshots/transaction-dialog.png")
-    dlg.close()
+    def expense_dialog():
+        return gui_qt.TransactionDialog(
+            "expenses", [{"category": "Green Beans", "category_type": "EXPENSE"}],
+            row={"entry_date": "2025-03-21", "expense_category": "Green Beans",
+                 "expense_type": "Non-Capital Expense", "amount": 2760.0,
+                 "business_use": 100, "notes": "Green bean purchase"}, parent=win)
+
+    def wage_dialog():
+        return gui_qt.TransactionDialog(
+            "wages", [{"category": "Ana Nguyen", "category_type": "EMPLOYEE"}],
+            row={"entry_date": "2025-03-26", "employee": "Ana Nguyen",
+                 "withheld_type": "PAYG Tax Withheld", "wage": 2653.30,
+                 "withheld": 512.0, "superannuation": 305.13,
+                 "notes": "Fortnightly pay"}, parent=win)
+
+    def worksheet_dialog():
+        dlg = gui_qt.NewWorksheetDialog(win)
+        dlg.business.setText("Kangaroo Coast Coffee Roasters")
+        dlg.abn.setText("12 345 678 901")
+        dlg.year.setValue(2025)
+        dlg.gst.setValue(10.0)
+        return dlg
+
+    def category_dialog():
+        dlg = gui_qt.CategoryDialog(win)
+        dlg.name.setText("Coffee Cart Supplies")
+        dlg.buse.setValue(100)
+        return dlg
+
+    first_run_box = None
+
+    def first_run_dialog():
+        nonlocal first_run_box
+        box, _choose, _default, _open, _quit = gui_qt._first_run_box()
+        box.setInformativeText(
+            "Choose a folder where OpenAusBAS should keep your .qbs data, backups "
+            "and exports, or open an existing .qbs file.\n\n"
+            "Current folder: ~/Documents/OpenAusBAS")
+        first_run_box = box
+        return box
+
+    for backdrop, factory, name in [
+        ("income.png", income_dialog, "dialog-income.png"),
+        ("expenses.png", expense_dialog, "dialog-expense.png"),
+        ("wages.png", wage_dialog, "dialog-wage.png"),
+        ("categories.png", category_dialog, "dialog-category.png"),
+        ("bas.png", worksheet_dialog, "dialog-new-worksheet.png"),
+        (None, first_run_dialog, "dialog-first-run.png"),
+    ]:
+        dlg = factory()
+        dlg.adjustSize()
+        dlg.show()
+        app.processEvents()
+        save_overlay(shots[backdrop] if backdrop else None, dlg, name)
+        dlg.close()
+        app.processEvents()
 
 
 def exports():
@@ -110,8 +234,7 @@ def exports():
     env = dict(os.environ)
     subprocess.run([sys.executable, "-m", "open_ausbas.cli", "export", DEMO,
                     "--out", EXPORTS, "--year", "2025"],
-                   cwd=ROOT, env=env, check=True,
-                   stdout=subprocess.DEVNULL)
+                   cwd=ROOT, env=env, check=True, stdout=subprocess.DEVNULL)
     return EXPORTS
 
 
@@ -124,46 +247,43 @@ def render_exports(export_dir):
         try:
             subprocess.run(["pdftoppm", "-png", "-r", "120", "-f", "1", "-l", "1",
                             pdf, os.path.join(tmp, "page")], check=True)
-            page = [os.path.join(tmp, f) for f in sorted(os.listdir(tmp))][0]
-            out = os.path.join(OUT, "export-bas-pdf.png")
+            page = sorted(os.path.join(tmp, f) for f in os.listdir(tmp))[0]
             if shutil.which("magick"):
-                # keep just the written part of the A4 page
+                # crop the blank lower half of the A4 sheet
                 size = subprocess.run(["magick", "identify", "-format", "%w %h", page],
                                       capture_output=True, text=True, check=True).stdout
                 width, height = (int(v) for v in size.split())
                 subprocess.run(["magick", page, "-crop", f"{width}x{min(height, 790)}+0+0",
-                                "+repage", "-bordercolor", "#e7e2d8",
-                                "-border", "16", out], check=True)
-            else:
-                shutil.copy2(page, out)
-            print("wrote docs/screenshots/export-bas-pdf.png")
+                                "+repage", page], check=True)
+            save_fitted(page, "export-pdf.png")
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
     else:
-        print("pdftoppm not found: skipping export-bas-pdf.png")
+        print("pdftoppm not found: skipping export-pdf.png")
 
     browser = next((b for b in ("chromium", "chromium-browser", "google-chrome",
                                 "google-chrome-stable") if shutil.which(b)), None)
     if browser:
-        out = os.path.join(OUT, "export-bas-html.png")
-        subprocess.run([browser, "--headless=new", "--disable-gpu", "--no-sandbox",
-                        "--hide-scrollbars", "--force-device-scale-factor=1",
-                        "--window-size=1000,530", f"--screenshot={out}",
-                        "file://" + html], check=False,
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        if os.path.exists(out) and shutil.which("magick"):
-            subprocess.run(["magick", out, "-bordercolor", "#e7e2d8",
-                            "-border", "16", out], check=True)
-        if os.path.exists(out):
-            print("wrote docs/screenshots/export-bas-html.png")
+        tmp = tempfile.mkdtemp(prefix="oab-html-")
+        try:
+            page = os.path.join(tmp, "html.png")
+            subprocess.run([browser, "--headless=new", "--disable-gpu", "--no-sandbox",
+                            "--hide-scrollbars", "--force-device-scale-factor=1",
+                            "--window-size=1000,742", f"--screenshot={page}",
+                            "file://" + html], check=False,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if not save_fitted(page, "export-html.png"):
+                print("chromium produced no screenshot: skipping export-html.png")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
     else:
-        print("no Chromium found: skipping export-bas-html.png")
+        print("no Chromium found: skipping export-html.png")
 
 
 def optimize():
     if not shutil.which("magick"):
         return
-    for name in os.listdir(OUT):
+    for name in sorted(os.listdir(OUT)):
         if name.endswith(".png"):
             path = os.path.join(OUT, name)
             subprocess.run(["magick", path, "-strip", path], check=False)
@@ -173,10 +293,9 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     app = QApplication(sys.argv)
     gui_shots(app)
-    export_dir = exports()
-    render_exports(export_dir)
+    render_exports(exports())
     optimize()
-    print("\nScreenshots in docs/screenshots/ — all data is invented demo data.")
+    print("\nAll screenshots are 1400x820 in docs/screenshots/ — demo data only.")
 
 
 if __name__ == "__main__":

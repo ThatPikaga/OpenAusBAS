@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="open_ausbas/assets/icon_256.png" width="112" alt="OpenAusBAS app icon: a kangaroo carrying a briefcase">
+</p>
+
 <h1 align="center">OpenAusBAS</h1>
 
 <p align="center">
@@ -6,16 +10,16 @@
 </p>
 
 <p align="center">
-  <img alt="Linux, macOS, Windows" src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-2f7d64?style=flat-square">
-  <img alt="Python 3.9+" src="https://img.shields.io/badge/python-3.9%2B-3776AB?style=flat-square&logo=python&logoColor=white">
-  <img alt="Qt 6 / PyQt6" src="https://img.shields.io/badge/Qt%206-PyQt6-41CD52?style=flat-square&logo=qt&logoColor=white">
-  <img alt="Tests: 10 passing" src="https://img.shields.io/badge/tests-10%20passing-3fb950?style=flat-square">
-  <img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-blue?style=flat-square">
+  <img alt="Linux, macOS and Windows" src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-2f7d64?style=flat-square">
+  <img alt="Python 3.9 or newer" src="https://img.shields.io/badge/python-3.9%2B-3776AB?style=flat-square&logo=python&logoColor=white">
+  <img alt="Qt 6 with PyQt6" src="https://img.shields.io/badge/Qt%206-PyQt6-41CD52?style=flat-square&logo=qt&logoColor=white">
+  <img alt="10 tests passing" src="https://img.shields.io/badge/tests-10%20passing-3fb950?style=flat-square">
+  <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue?style=flat-square">
   <img alt="Your data stays on your disk" src="https://img.shields.io/badge/data-stays%20on%20your%20disk-4a4a4a?style=flat-square">
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/bas.png" width="100%" alt="The BAS tab: a Q2 statement with G1 total sales, G2 export sales, G10 capital purchases, G11 non-capital purchases, 1A/1B GST, W1 to W5 PAYG withholding, 5A instalment, 8A and 8B, and the payment or refund">
+  <img src="docs/screenshots/bas.png" width="100%" alt="The BAS tab: a Q2 statement with G1 total sales, G2 export sales, G10 capital purchases, G11 non-capital purchases, 1A and 1B GST, W1 to W5 PAYG withholding, 5A instalment, 8A and 8B, and the payment or refund">
 </p>
 
 <p align="center"><sub>Quarterly BAS, calculated from the transactions in the file. Demo data — Kangaroo Coast Coffee Roasters is invented.</sub></p>
@@ -27,6 +31,7 @@
 - [What it does](#what-it-does)
 - [Screenshots](#screenshots)
 - [What comes out of it](#what-comes-out-of-it)
+- [Using it for yourself](#using-it-for-yourself)
 - [Command line](#command-line)
 - [Where your files live](#where-your-files-live)
 - [Is it correct?](#is-it-correct)
@@ -67,9 +72,9 @@ flowchart LR
 | System | Download | Then |
 |---|---|---|
 | Arch / Linux | `OpenAusBAS-Linux-x86_64.tar.gz` | extract anywhere, run `./OpenAusBAS` |
-| Omarchy / Arch (as an app) | same tarball | `./install-desktop.sh` adds a launcher entry |
-| macOS (Apple Silicon) | `OpenAusBAS-macOS-arm64.zip` | unzip, drag to Applications, right-click → **Open** once |
-| macOS (Intel) | `OpenAusBAS-macOS-x86_64.zip` | same |
+| Omarchy / Arch, as an app | same tarball | `./install-desktop.sh` adds a launcher entry |
+| macOS, Apple Silicon | `OpenAusBAS-macOS-arm64.zip` | unzip, drag to Applications, right-click → **Open** once |
+| macOS, Intel | `OpenAusBAS-macOS-x86_64.zip` | same |
 | Windows | `OpenAusBAS-Windows-x86_64.exe` | double-click; SmartScreen → **More info** → **Run anyway** |
 
 **From a checkout, one script per OS** — it builds and drops the artifact in
@@ -77,7 +82,7 @@ flowchart LR
 
 ```text
 ./packaging/build-linux.sh       # Linux tarball
-./packaging/build-macos.sh       # macOS .app zip (arm64 on Apple Silicon, x86_64 on Intel)
+./packaging/build-macos.sh       # macOS app zip, arm64 on Apple Silicon, x86_64 on Intel
 ./packaging/install-omarchy.sh   # Omarchy: build, install to ~/.local/opt/openausbas, add launcher
 packaging\build-windows.bat      # Windows: double-click for the .exe
 ```
@@ -94,11 +99,12 @@ creates a fresh `.qbs` if there isn't one, and asks for your first worksheet. Th
 - **Categories** — income, expense and employee lists you can edit. Renaming a
   category renames it on every transaction in that worksheet.
 - **Entry** — income, expenses and wages panels with live GST arithmetic, split
-  columns (with GST / GST-free / export), business-use %, repeats and search.
+  columns for GST, GST-free and export income, business-use percentages, repeats
+  and search.
 - **Reports** — income, expenses, wages, superannuation or profit & loss; monthly,
   quarterly or annual; inc. GST, ex. GST or GST only. Every report exports.
-- **BAS** — quarterly or annual: G1, G2, G3, G10, G11, 1A, 1B, W1–W5, 5A/5B,
-  6A/6B, 7, 1C–1F, 7C/7D, 8A, 8B, 9, plus a super estimate at the rate in
+- **BAS** — quarterly or annual: G1, G2, G3, G10, G11, 1A, 1B, W1–W5, 5A and 5B,
+  6A and 6B, 7, 1C–1F, 7C and 7D, 8A, 8B, 9, plus a super estimate at the rate in
   `rules.json`.
 - **Data safety** — the API is read-only by default; the GUI opens a file for
   editing and writes a timestamped copy to `backups/` before the first change.
@@ -107,27 +113,46 @@ creates a fresh `.qbs` if there isn't one, and asks for your first worksheet. Th
 
 ## Screenshots
 
+### The six screens
+
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/reports-pl.png" alt="Profit and Loss report with income and expense categories by quarter"><br><sub><b>Reports</b> — profit &amp; loss by quarter, ex. GST</sub></td>
-    <td width="50%"><img src="docs/screenshots/income.png" alt="Income tab with split columns for GST, GST-free and export income"><br><sub><b>Income</b> — split columns, live GST, notes</sub></td>
+    <td width="50%"><img src="docs/screenshots/bas.png" alt="BAS tab with quarterly figures"><br><sub><b>BAS</b> — quarterly or annual, with the payment or refund</sub></td>
+    <td width="50%"><img src="docs/screenshots/reports.png" alt="Profit and Loss report by quarter"><br><sub><b>Reports</b> — profit &amp; loss by quarter, ex. GST</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/categories.png" alt="Categories tab with income, expense and employee lists"><br><sub><b>Categories</b> — business use %, GST flag, super %</sub></td>
-    <td width="50%"><img src="docs/screenshots/wages.png" alt="Wages tab with fortnightly pay, PAYG withheld and superannuation"><br><sub><b>Wages</b> — pay, PAYG withheld, super</sub></td>
+    <td width="50%"><img src="docs/screenshots/income.png" alt="Income tab with split GST columns"><br><sub><b>Income</b> — split columns, live GST, notes</sub></td>
+    <td width="50%"><img src="docs/screenshots/expenses.png" alt="Expenses tab with business use percentage"><br><sub><b>Expenses</b> — business use %, capital vs non-capital</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/wages.png" alt="Wages tab with PAYG withheld and superannuation"><br><sub><b>Wages</b> — pay, PAYG withheld, super</sub></td>
+    <td width="50%"><img src="docs/screenshots/categories.png" alt="Categories tab with income, expense and employee lists"><br><sub><b>Categories</b> — GST flag, business use %, super %</sub></td>
   </tr>
 </table>
 
-<p align="center">
-  <img src="docs/screenshots/transaction-dialog.png" width="60%" alt="Edit transaction dialog for a wholesale income entry">
-</p>
+### The dialogs
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/dialog-first-run.png" alt="Welcome dialog asking where to keep BAS data"><br><sub><b>First run</b> — choose where your data lives</sub></td>
+    <td width="50%"><img src="docs/screenshots/dialog-new-worksheet.png" alt="New worksheet dialog with business name, ABN, tax year and GST rate"><br><sub><b>New worksheet</b> — one per business per year</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/dialog-income.png" alt="Edit income transaction dialog"><br><sub><b>Income entry</b> — GST worked out as you type</sub></td>
+    <td width="50%"><img src="docs/screenshots/dialog-expense.png" alt="Edit expense transaction dialog with business use"><br><sub><b>Expense entry</b> — business use and GST split</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/dialog-wage.png" alt="Edit wage transaction dialog with PAYG and superannuation"><br><sub><b>Wage entry</b> — PAYG withheld and super</sub></td>
+    <td width="50%"><img src="docs/screenshots/dialog-category.png" alt="Add category dialog"><br><sub><b>Add category</b> — defaults for GST and business use</sub></td>
+  </tr>
+</table>
 
 ## What comes out of it
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/export-bas-pdf.png" alt="Exported BAS PDF, annual summary"><br><sub><b>PDF</b> — written by a dependency-free PDF 1.4 writer</sub></td>
-    <td width="50%" valign="top"><img src="docs/screenshots/export-bas-html.png" alt="Exported BAS HTML report"><br><sub><b>HTML</b> — one self-contained file</sub></td>
+    <td width="50%"><img src="docs/screenshots/export-pdf.png" alt="Exported BAS PDF page"><br><sub><b>PDF</b> — a dependency-free PDF 1.4 writer</sub></td>
+    <td width="50%"><img src="docs/screenshots/export-html.png" alt="Exported BAS HTML page"><br><sub><b>HTML</b> — one self-contained file</sub></td>
   </tr>
 </table>
 
@@ -140,6 +165,38 @@ Date,Category,Income With GST,GST-Free Income,Export Income,Income Total,Income 
 2024-07-12,Online Orders,1584.55,0.0,0.0,1584.55,1440.5,144.05,Web store payout
 2024-11-14,Export Beans,0.0,0.0,22400.0,22400.0,22400.0,0.0,Pallet to Auckland roastery
 ```
+
+## Using it for yourself
+
+You do not need a company, staff or an accounting package. If you are a sole
+trader, a side gig or a rental property that is registered for GST, one worksheet
+and a handful of categories is enough — the app adds up your BAS and hands you
+something an accountant will accept.
+
+| You are | Worksheets | Typical categories | What you hand over |
+|---|---|---|---|
+| Sole trader consultant | one per financial year | Client invoices; Software; Phone 60%; Home office 20% | the quarterly BAS PDF |
+| Rideshare or delivery driver | one per financial year | Platform payouts; Fuel 85%; Servicing 85%; Phone 40% | the BAS PDF and the income CSV |
+| Airbnb or short-stay host | one per property per year | Nightly stays; Cleaning; Platform fees | the P&L report and the BAS PDF |
+| Freelancer paid in foreign currency | one per financial year | Export income; Software; Bank fees | the BAS PDF and the income CSV |
+
+A personal walkthrough:
+
+1. **New worksheet** — your own name is fine as the business name, plus your ABN,
+   the financial year and your GST rate (10% unless you know otherwise).
+2. **Categories** — delete the demo ones and add what you actually use. Set
+   *Business Use %* on anything mixed, like a phone or a car.
+3. **Income and expenses** — enter them as they happen, or in a batch before
+   lodging. No wages unless you employ someone; those fields stay empty.
+4. **BAS** — pick the quarter, check the figures, then **Export BAS PDF** (or copy
+   the numbers into myGov yourself).
+5. **Hand it over** — send the PDF, or the three CSVs if your accountant wants
+   line items. Your `.qbs` stays yours, and `backups/` has a copy of it from
+   before the first edit.
+
+If you are not registered for GST you do not lodge a BAS, and this app will not
+help you. PAYG instalments (5A) and withholding (W1–W5) only apply if the ATO has
+told you they do — the app records what you tell it, it does not decide for you.
 
 ## Command line
 
@@ -215,14 +272,15 @@ Each script creates a build virtualenv **outside** the checkout, installs the
 dependencies, builds, and copies the result to `~/Downloads`:
 
 | System | Run this | Lands in `~/Downloads` |
-|--------|----------|------------------------|
+|---|---|---|
 | Arch / Linux | `./packaging/build-linux.sh` | `OpenAusBAS-Linux-<arch>.tar.gz` |
-| Omarchy / Arch, as an app | `./packaging/install-omarchy.sh` | the tarball, **and** installs to `~/.local/opt/openausbas` + launcher entry |
+| Omarchy / Arch, as an app | `./packaging/install-omarchy.sh` | the tarball, and installs to `~/.local/opt/openausbas` with a launcher entry |
 | macOS | `./packaging/build-macos.sh` | `OpenAusBAS-macOS-<arch>.zip` |
-| Windows | double-click `packaging\build-windows.bat` | `OpenAusBAS-Windows-x86_64.exe` |
+| Windows | `packaging\build-windows.bat` | `OpenAusBAS-Windows-x86_64.exe` |
 
-The first run downloads PyQt6 and PyInstaller (~200 MB) and needs network access;
-later runs reuse the virtualenv. Under the hood they all call the same builder:
+The first run downloads PyQt6 and PyInstaller (about 200 MB) and needs network
+access; later runs reuse the virtualenv. Under the hood they all call the same
+builder:
 
 ```bash
 python3 -m venv ~/.local/share/openausbas-build/venv
@@ -247,9 +305,9 @@ open_ausbas/
   icons.py      runtime-drawn icons and the QSS chevrons
   assets/       app icon (PNG / ICO)
 packaging/      PyInstaller builder, per-OS build scripts, Omarchy installer
-tools/          demo data generator, screenshot generator, icon helpers
+tools/          demo data, screenshot generator, README link checker, icon helpers
 tests/          unit tests and verification against stored data
-docs/           README screenshots
+docs/           README screenshots, all 1400x820
 rules.json      ATO rates by financial year
 ```
 
@@ -258,21 +316,21 @@ The screenshots and their demo data are reproducible:
 ```bash
 python3 tools/make_demo.py                       # invented demo workbook
 ~/.local/share/openausbas-build/venv/bin/python tools/make_screenshots.py
+~/.local/share/openausbas-build/venv/bin/python tools/check_readme.py
 ```
 
 ## Troubleshooting
 
-- **macOS says the app "is damaged" or the developer cannot be verified.** It is
+- **macOS says the app is damaged or the developer cannot be verified.** It is
   ad-hoc signed, not notarized: right-click the app → **Open**, or clear the
-  quarantine flag: `xattr -dr com.apple.quarantine /Applications/OpenAusBAS.app`.
+  quarantine flag with `xattr -dr com.apple.quarantine /Applications/OpenAusBAS.app`.
 - **Windows SmartScreen blocks the .exe.** The app is unsigned: **More info** →
   **Run anyway**.
-- **Linux: "could not load the Qt platform plugin" or a blank window.** Force the
-  X11 backend: `QT_QPA_PLATFORM=xcb ./OpenAusBAS` (Qt 6 needs `libxcb-cursor` on
-  some distributions).
+- **Linux shows no window or a Qt platform plugin error.** Force the X11 backend:
+  `QT_QPA_PLATFORM=xcb ./OpenAusBAS`. Qt 6 needs `libxcb-cursor` on some
+  distributions.
 - **Where did it put my file?** `~/Documents/OpenAusBAS/data/`, never next to the
-  app. Point `OPEN_AUS_BAS_HOME` somewhere else if you keep records on another
-  disk.
+  app. Point `OPEN_AUS_BAS_HOME` elsewhere if you keep records on another disk.
 
 ## Not included
 

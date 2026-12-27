@@ -1734,10 +1734,10 @@ class CategoryDialog(QDialog):
                 "super_percent": self.super_pct.value()}
 
 
-def _first_run_path():
-    """No data file yet: let the user pick a folder, create, or open one.
+def _first_run_box():
+    """The welcome prompt shown when there is no data file yet.
 
-    Returns the .qbs path to open, or None if the user quits.
+    Returns (box, buttons) so the dialog can be built without running it.
     """
     box = QMessageBox()
     box.setIcon(QMessageBox.Icon.Question)
@@ -1755,6 +1755,15 @@ def _first_run_path():
                              QMessageBox.ButtonRole.ActionRole)
     quit_btn = box.addButton("Quit", QMessageBox.ButtonRole.RejectRole)
     box.setDefaultButton(choose_btn)
+    return box, choose_btn, default_btn, open_btn, quit_btn
+
+
+def _first_run_path():
+    """No data file yet: let the user pick a folder, create, or open one.
+
+    Returns the .qbs path to open, or None if the user quits.
+    """
+    box, choose_btn, default_btn, open_btn, quit_btn = _first_run_box()
     box.exec()
     clicked = box.clickedButton()
     if clicked is None or clicked is quit_btn:
