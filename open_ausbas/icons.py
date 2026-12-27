@@ -1,0 +1,233 @@
+"""Runtime-drawn icons for tabs and buttons (QPainter, no extra dependencies)."""
+from PyQt6.QtCore import QPointF, QRectF, Qt
+from PyQt6.QtGui import (QBrush, QColor, QIcon, QLinearGradient, QPainter,
+                         QPainterPath, QPen, QPixmap)
+
+TAB_COLORS = {
+    "categories": "#b87a2f",
+    "income": "#1f9d78",
+    "expenses": "#a8552b",
+    "wages": "#a67c1a",
+    "bas": "#24324a",
+    "reports": "#33486b",
+    "worksheets": "#0a5a46",
+    "calculator": "#d8974a",
+    "help": "#9c7714",
+}
+
+INK = QColor("#24324a")
+WHITE = QColor("#ffffff")
+
+
+def _start(size):
+    pm = QPixmap(size, size)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    return pm, p
+
+
+def _star(p, cx, cy, r, inner=0.28):
+    pts = [(0, -r), (r * inner, -r * inner), (r, 0), (r * inner, r * inner),
+           (0, r), (-r * inner, r * inner), (-r, 0), (-r * inner, -r * inner)]
+    path = QPainterPath()
+    path.moveTo(cx + pts[0][0], cy + pts[0][1])
+    for x, y in pts[1:]:
+        path.lineTo(cx + x, cy + y)
+    path.closeSubpath()
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(WHITE)
+    p.drawPath(path)
+
+
+def _tray(p, s=64):
+    pen = QPen(WHITE, s * 0.075, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+               Qt.PenJoinStyle.RoundJoin)
+    p.setPen(pen)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    path = QPainterPath()
+    path.moveTo(s * 0.20, s * 0.60)
+    path.lineTo(s * 0.28, s * 0.78)
+    path.lineTo(s * 0.72, s * 0.78)
+    path.lineTo(s * 0.80, s * 0.60)
+    p.drawPath(path)
+
+
+def _arrow(p, s, up=False, y0=0.22, y1=0.56):
+    pen = QPen(WHITE, s * 0.085, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+               Qt.PenJoinStyle.RoundJoin)
+    p.setPen(pen)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    x = s * 0.50
+    top, bot = s * y0, s * y1
+    if up:
+        top, bot = bot, top
+    p.drawLine(QPointF(x, top), QPointF(x, bot))
+    tip = bot
+    d = -1 if up else 1
+    p.drawLine(QPointF(x, tip), QPointF(x - s * 0.14, tip - d * s * 0.14))
+    p.drawLine(QPointF(x, tip), QPointF(x + s * 0.14, tip - d * s * 0.14))
+
+
+def tab_icon(kind, size=64):
+    """Coloured rounded-square glyph icon used on the tab bar."""
+    color = QColor(TAB_COLORS.get(kind, "#0a5a46"))
+    pm, p = _start(size)
+    grad = QLinearGradient(0, 0, 0, size)
+    grad.setColorAt(0.0, color.lighter(118))
+    grad.setColorAt(1.0, color)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QBrush(grad))
+    p.drawRoundedRect(QRectF(3, 3, size - 6, size - 6), size * 0.24, size * 0.24)
+
+    s = float(size)
+    if kind == "categories":
+        p.setBrush(WHITE)
+        for i, y in enumerate((0.28, 0.50, 0.72)):
+            p.drawEllipse(QPointF(s * 0.24, s * y), s * 0.055, s * 0.055)
+            p.drawRoundedRect(QRectF(s * 0.36, s * (y - 0.045), s * 0.40, s * 0.09),
+                              s * 0.045, s * 0.045)
+    elif kind == "income":
+        _tray(p, s)
+        _arrow(p, s, up=False)
+    elif kind == "expenses":
+        _tray(p, s)
+        _arrow(p, s, up=True, y0=0.56, y1=0.24)
+    elif kind == "wages":
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(WHITE)
+        p.drawEllipse(QPointF(s * 0.50, s * 0.32), s * 0.15, s * 0.15)
+        body = QPainterPath()
+        body.moveTo(s * 0.22, s * 0.80)
+        body.cubicTo(s * 0.22, s * 0.56, s * 0.34, s * 0.50, s * 0.50, s * 0.50)
+        body.cubicTo(s * 0.66, s * 0.50, s * 0.78, s * 0.56, s * 0.78, s * 0.80)
+        body.closeSubpath()
+        p.drawPath(body)
+    elif kind == "bas":
+        # magic wand + sparkles
+        pen = QPen(WHITE, s * 0.085, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+        p.setPen(pen)
+        p.drawLine(QPointF(s * 0.26, s * 0.74), QPointF(s * 0.60, s * 0.40))
+        _star(p, s * 0.68, s * 0.32, s * 0.17)
+        _star(p, s * 0.36, s * 0.30, s * 0.09)
+        _star(p, s * 0.74, s * 0.64, s * 0.08)
+    elif kind == "reports":
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(WHITE)
+        p.drawEllipse(QPointF(s * 0.50, s * 0.52), s * 0.28, s * 0.28)
+        # cut the top-right slice out with the tile colour
+        p.setBrush(color)
+        wedge = QPainterPath()
+        wedge.moveTo(s * 0.50, s * 0.52)
+        wedge.lineTo(s * 0.50, s * 0.24)
+        wedge.arcTo(QRectF(s * 0.22, s * 0.24, s * 0.56, s * 0.56), 90, -90)
+        wedge.closeSubpath()
+        p.drawPath(wedge)
+        p.setPen(QPen(color, s * 0.035))
+        p.drawLine(QPointF(s * 0.50, s * 0.52), QPointF(s * 0.76, s * 0.52))
+    elif kind == "worksheets":
+        p.setPen(QPen(WHITE, s * 0.08, Qt.PenStyle.SolidLine,
+                      Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        roof = QPainterPath()
+        roof.moveTo(s * 0.20, s * 0.50)
+        roof.lineTo(s * 0.50, s * 0.24)
+        roof.lineTo(s * 0.80, s * 0.50)
+        p.drawPath(roof)
+        p.drawLine(QPointF(s * 0.27, s * 0.52), QPointF(s * 0.27, s * 0.76))
+        p.drawLine(QPointF(s * 0.73, s * 0.52), QPointF(s * 0.73, s * 0.76))
+        p.drawLine(QPointF(s * 0.27, s * 0.76), QPointF(s * 0.73, s * 0.76))
+    elif kind == "calculator":
+        p.setPen(QPen(WHITE, s * 0.07))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(QRectF(s * 0.22, s * 0.20, s * 0.56, s * 0.60), s * 0.08, s * 0.08)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(WHITE)
+        p.drawRoundedRect(QRectF(s * 0.30, s * 0.28, s * 0.40, s * 0.12), s * 0.03, s * 0.03)
+        for gx in (0.32, 0.50):
+            for gy in (0.50, 0.66):
+                p.drawRoundedRect(QRectF(s * gx, s * gy, s * 0.12, s * 0.10), s * 0.02, s * 0.02)
+    elif kind == "help":
+        p.setPen(QPen(WHITE, s * 0.08))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawEllipse(QPointF(s * 0.5, s * 0.5), s * 0.30, s * 0.30)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(WHITE)
+        p.drawEllipse(QPointF(s * 0.5, s * 0.34), s * 0.055, s * 0.055)
+        p.drawRoundedRect(QRectF(s * 0.46, s * 0.44, s * 0.08, s * 0.24), s * 0.03, s * 0.03)
+    else:
+        _star(p, s * 0.5, s * 0.5, s * 0.22)
+
+    p.end()
+    return QIcon(pm)
+
+
+def action_icon(name, size=32, color=None):
+    """Small monochrome outline glyph for buttons."""
+    ink = QColor(color) if color else INK
+    pm, p = _start(size)
+    s = float(size)
+    pen = QPen(ink, max(2.0, s * 0.10), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+               Qt.PenJoinStyle.RoundJoin)
+    p.setPen(pen)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+
+    if name == "add":
+        p.drawLine(QPointF(s * 0.5, s * 0.22), QPointF(s * 0.5, s * 0.78))
+        p.drawLine(QPointF(s * 0.22, s * 0.5), QPointF(s * 0.78, s * 0.5))
+    elif name == "edit":
+        p.drawLine(QPointF(s * 0.26, s * 0.74), QPointF(s * 0.64, s * 0.24))
+        p.drawLine(QPointF(s * 0.26, s * 0.74), QPointF(s * 0.36, s * 0.72))
+        p.drawLine(QPointF(s * 0.36, s * 0.72), QPointF(s * 0.74, s * 0.32))
+        p.drawLine(QPointF(s * 0.64, s * 0.24), QPointF(s * 0.74, s * 0.32))
+    elif name == "delete":
+        p.drawLine(QPointF(s * 0.24, s * 0.30), QPointF(s * 0.76, s * 0.30))
+        p.drawLine(QPointF(s * 0.40, s * 0.30), QPointF(s * 0.42, s * 0.20))
+        p.drawLine(QPointF(s * 0.42, s * 0.20), QPointF(s * 0.58, s * 0.20))
+        p.drawLine(QPointF(s * 0.58, s * 0.20), QPointF(s * 0.60, s * 0.30))
+        p.drawLine(QPointF(s * 0.30, s * 0.30), QPointF(s * 0.34, s * 0.78))
+        p.drawLine(QPointF(s * 0.34, s * 0.78), QPointF(s * 0.66, s * 0.78))
+        p.drawLine(QPointF(s * 0.66, s * 0.78), QPointF(s * 0.70, s * 0.30))
+        p.drawLine(QPointF(s * 0.44, s * 0.42), QPointF(s * 0.45, s * 0.68))
+        p.drawLine(QPointF(s * 0.56, s * 0.42), QPointF(s * 0.55, s * 0.68))
+    elif name == "export":
+        p.drawLine(QPointF(s * 0.5, s * 0.18), QPointF(s * 0.5, s * 0.60))
+        p.drawLine(QPointF(s * 0.5, s * 0.60), QPointF(s * 0.34, s * 0.44))
+        p.drawLine(QPointF(s * 0.5, s * 0.60), QPointF(s * 0.66, s * 0.44))
+        p.drawLine(QPointF(s * 0.20, s * 0.74), QPointF(s * 0.80, s * 0.74))
+        p.drawLine(QPointF(s * 0.20, s * 0.74), QPointF(s * 0.20, s * 0.64))
+        p.drawLine(QPointF(s * 0.80, s * 0.74), QPointF(s * 0.80, s * 0.64))
+    elif name == "import":
+        p.drawLine(QPointF(s * 0.5, s * 0.16), QPointF(s * 0.5, s * 0.56))
+        p.drawLine(QPointF(s * 0.5, s * 0.56), QPointF(s * 0.34, s * 0.40))
+        p.drawLine(QPointF(s * 0.5, s * 0.56), QPointF(s * 0.66, s * 0.40))
+        p.drawLine(QPointF(s * 0.18, s * 0.64), QPointF(s * 0.18, s * 0.80))
+        p.drawLine(QPointF(s * 0.18, s * 0.80), QPointF(s * 0.82, s * 0.80))
+        p.drawLine(QPointF(s * 0.82, s * 0.80), QPointF(s * 0.82, s * 0.64))
+    elif name == "new":
+        p.drawLine(QPointF(s * 0.5, s * 0.26), QPointF(s * 0.5, s * 0.74))
+        p.drawLine(QPointF(s * 0.26, s * 0.5), QPointF(s * 0.74, s * 0.5))
+        p.drawEllipse(QPointF(s * 0.5, s * 0.5), s * 0.36, s * 0.36)
+    elif name == "save":
+        p.drawLine(QPointF(s * 0.20, s * 0.54), QPointF(s * 0.42, s * 0.74))
+        p.drawLine(QPointF(s * 0.42, s * 0.74), QPointF(s * 0.80, s * 0.26))
+    elif name == "cancel":
+        p.drawLine(QPointF(s * 0.26, s * 0.26), QPointF(s * 0.74, s * 0.74))
+        p.drawLine(QPointF(s * 0.74, s * 0.26), QPointF(s * 0.26, s * 0.74))
+    elif name == "csv":
+        p.drawLine(QPointF(s * 0.22, s * 0.22), QPointF(s * 0.22, s * 0.78))
+        p.drawLine(QPointF(s * 0.22, s * 0.78), QPointF(s * 0.78, s * 0.78))
+        p.drawLine(QPointF(s * 0.36, s * 0.66), QPointF(s * 0.50, s * 0.44))
+        p.drawLine(QPointF(s * 0.50, s * 0.44), QPointF(s * 0.64, s * 0.66))
+    elif name == "pdf":
+        p.drawRoundedRect(QRectF(s * 0.24, s * 0.18, s * 0.52, s * 0.64), s * 0.06, s * 0.06)
+        p.drawLine(QPointF(s * 0.36, s * 0.40), QPointF(s * 0.64, s * 0.40))
+        p.drawLine(QPointF(s * 0.36, s * 0.54), QPointF(s * 0.64, s * 0.54))
+        p.drawLine(QPointF(s * 0.36, s * 0.68), QPointF(s * 0.54, s * 0.68))
+    elif name == "exportall":
+        p.drawLine(QPointF(s * 0.5, s * 0.16), QPointF(s * 0.5, s * 0.58))
+        p.drawLine(QPointF(s * 0.5, s * 0.58), QPointF(s * 0.34, s * 0.42))
+        p.drawLine(QPointF(s * 0.5, s * 0.58), QPointF(s * 0.66, s * 0.42))
+        p.drawLine(QPointF(s * 0.20, s * 0.76), QPointF(s * 0.80, s * 0.76))
+    p.end()
+    return QIcon(pm)

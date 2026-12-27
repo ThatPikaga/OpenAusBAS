@@ -1,0 +1,17 @@
+# Virtual environment
+.venv/
+__pycache__/
+*.py[cod]
+
+# macOS
+.DS_Store
+
+# PyInstaller build output
+build/
+dist/
+
+# Private user data — never commit real records or exports
+data/
+backups/
+exports/
+*.qbs

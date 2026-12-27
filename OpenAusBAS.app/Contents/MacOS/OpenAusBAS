@@ -1,0 +1,11 @@
+#!/bin/sh
+# OpenAusBAS.app entry point: launches the app from the project folder.
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$HERE/../../.." && pwd)"
+cd "$ROOT" || exit 1
+if [ -x "$ROOT/.venv/bin/python" ]; then
+    PY="$ROOT/.venv/bin/python"
+else
+    PY="python3"
+fi
+exec "$PY" -m open_ausbas.gui_qt "$@"

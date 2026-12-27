@@ -1,0 +1,1762 @@
+"""OpenAusBAS - PyQt6 desktop GUI for the independent .qbs reader/editor.
+
+Cross-platform: same code runs on macOS and Arch Linux.
+All files OpenAusBAS creates stay inside its own folder (see paths.py).
+"""
+import os
+import shutil
+import sys
+
+from PyQt6.QtCore import Qt, QDate, QSize, QEvent, QTimer
+from PyQt6.QtGui import (QColor, QPixmap, QIcon, QFont, QFontMetrics,
+                         QLinearGradient, QPainter, QPen, QBrush)
+from PyQt6.QtWidgets import (
+    QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QComboBox,
+    QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QDialog,
+    QFormLayout, QDialogButtonBox, QLabel, QDateEdit, QDoubleSpinBox,
+    QSpinBox, QLineEdit, QFileDialog, QMessageBox, QAbstractItemView,
+    QHeaderView, QToolButton, QMenu, QCheckBox, QButtonGroup, QFrame,
+    QSizePolicy, QScrollArea,
+)
+
+from . import bas as bas_mod
+from . import paths
+from . import reports
+from . import pdf as pdf_mod
+from . import icons
+from .db import DataFile
+
+INCOME_TYPES = ["Income with GST", "GST-Free Income", "Export Income"]
+EXPENSE_TYPES = ["Non-Capital Expense", "Capital Expense", "GST-Free Expense"]
+WITHHELD_TYPES = ["PAYG Tax Withheld", "Other Amounts Withheld"]
+QUARTER_FILTERS = ["All year", bas_mod.QUARTERS[1], bas_mod.QUARTERS[2],
+                   bas_mod.QUARTERS[3], bas_mod.QUARTERS[4]]
+
+TAB_TITLES = [("income", "Income"), ("expenses", "Expenses"), ("wages", "Wages")]
+
+# Colour palette for the BAS screens.
+# Palette drawn from the app icon (kangaroo fur, briefcase navy, jade background).
+PALETTE = {
+    "categories": "#f7f0e1",
+    "categories_head": "#ecd9b8",
+    "income": "#e8f4ee",
+    "income_head": "#c3e2d3",
+    "expenses": "#f9ece0",
+    "expenses_head": "#efd0b0",
+    "wages": "#fbf4dd",
+    "wages_head": "#f5e1a8",
+    "bas": "#e9eef5",
+    "bas_head": "#c5d4e6",
+    "reports": "#edf2ef",
+    "reports_head": "#cddcd5",
+    "tab_income": "#1f9d78",
+    "tab_expenses": "#a8552b",
+    "tab_wages": "#a67c1a",
+    "tab_bas": "#24324a",
+    "tab_reports": "#33486b",
+    "tab_categories": "#b87a2f",
+    "tab_worksheets": "#0a5a46",
+}
+
+
+def table_style(palette_key):
+    return (
+        "QTableWidget {"
+        f" background-color: #ffffff; alternate-background-color: {PALETTE[palette_key]};"
+        " gridline-color: #e7dfd1; selection-background-color: #f3dfa4;"
+        " selection-color: #24324a; }"
+        "QHeaderView::section {"
+        f" background-color: {PALETTE[palette_key]}; color: #24324a; padding: 5px 6px;"
+        " border: none; border-right: 1px solid #d9cfbd; font-weight: 600; }"
+        "QTableCornerButton::section {"
+        f" background-color: {PALETTE[palette_key]}; border: none; }}"
+    )
+
+
+class FancyText(QWidget):
+    """Gradient app-name watermark (text only, no icon)."""
+
+    def __init__(self, text="OpenAusBAS", parent=None):
+        super().__init__(parent)
+        self._text = text
+        f = QFont(self.font())
+        f.setBold(True)
+        f.setPointSize(16)
+        f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 1.4)
+        self._font = f
+        fm = QFontMetrics(f)
+        self.setFixedSize(fm.horizontalAdvance(text) + 28, fm.height() + 14)
+        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+        fm = QFontMetrics(self._font)
+        x = (self.width() - fm.horizontalAdvance(self._text)) // 2
+        y = (self.height() + fm.ascent() - fm.descent()) // 2
+        p.setFont(self._font)
+        p.setPen(QColor(0, 0, 0, 35))
+        p.drawText(x + 1, y + 1, self._text)
+        grad = QLinearGradient(0, 0, self.width(), 0)
+        grad.setColorAt(0.0, QColor("#0a5a46"))
+        grad.setColorAt(0.5, QColor("#1f9d78"))
+        grad.setColorAt(1.0, QColor("#b87a2f"))
+        p.setPen(QPen(QBrush(grad), 1))
+        p.drawText(x, y, self._text)
+        p.end()
+
+
+def scroll_page():
+    """A tab page whose content scrolls vertically instead of squeezing."""
+    scroll = QScrollArea()
+    scroll.setWidgetResizable(True)
+    scroll.setFrameShape(QFrame.Shape.NoFrame)
+    content = QWidget()
+    v = QVBoxLayout(content)
+    v.setContentsMargins(8, 8, 8, 8)
+    scroll.setWidget(content)
+    return scroll, content, v
+
+
+def banner_style(bg, fg="#24324a", size=15):
+    return (f"QLabel {{ background-color: {bg}; color: {fg}; font-size: {size}px;"
+            " font-weight: 600; padding: 8px 12px; border-radius: 5px; }")
+
+
+def dot_icon(color):
+    pm = QPixmap(10, 10)
+    pm.fill(QColor(color))
+    return QIcon(pm)
+
+# Column headings shown in the tables (split columns).
+TABLE_COLS = {
+    "categories": ["Category", "Category Type", "Includes GST", "Super Percent", "Business Use"],
+    "income": ["Date", "Category", "Income with GST", "GST-Free Income", "Export Income",
+               "Income Total", "Nett GST", "GST", "Notes"],
+    "expenses": ["Date", "Category", "Non-Capital", "Capital", "% Use", "Business Cost",
+                 "Nett GST", "GST Paid", "Notes"],
+    "wages": ["Date", "Employee", "Wage", "Withheld Type", "Withheld", "Super", "Notes"],
+}
+MONEY = {"amount", "nett_gst", "gst", "business_amount", "wage", "withheld",
+         "superannuation", "business_use", "super_percent"}
+RIGHT = {"amount", "nett_gst", "gst", "business_amount", "wage", "withheld",
+         "superannuation", "business_use", "super_percent", "id"}
+
+
+def _f(v, d=0.0):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return d
+
+
+def income_display(r):
+    t = (r.get("income_type") or "").lower()
+    amt = _f(r.get("amount"))
+    with_gst = amt if "with gst" in t else 0.0
+    free = amt if ("gst-free" in t or "gst free" in t) else 0.0
+    export = amt if "export" in t else 0.0
+    return [r.get("entry_date") or "", r.get("income_category") or "",
+            _money(with_gst), _money(free), _money(export), _money(amt),
+            _money(r.get("nett_gst")), _money(r.get("gst")), r.get("notes") or ""]
+
+
+def expense_display(r):
+    t = (r.get("expense_type") or "").lower()
+    amt = _f(r.get("amount"))
+    is_cap = ("capital" in t) and ("non-capital" not in t) and ("non capital" not in t)
+    buse = _f(r.get("business_use"), 100.0)
+    return [r.get("entry_date") or "", r.get("expense_category") or "",
+            _money(0.0 if is_cap else amt), _money(amt if is_cap else 0.0),
+            f"{buse:g}%", _money(r.get("business_amount")),
+            _money(r.get("nett_gst")), _money(r.get("gst")), r.get("notes") or ""]
+
+
+def wages_display(r):
+    return [r.get("entry_date") or "", r.get("employee") or "", _money(r.get("wage")),
+            r.get("withheld_type") or "", _money(r.get("withheld")),
+            _money(r.get("superannuation")), r.get("notes") or ""]
+
+
+def categories_display(r):
+    return [r.get("category") or "", r.get("category_type") or "",
+            "" if r.get("includes_gst") is None else str(r.get("includes_gst")),
+            "" if r.get("super_percent") is None else f"{_f(r.get('super_percent')):g}",
+            "" if r.get("business_use") is None else f"{_f(r.get('business_use')):g}"]
+
+
+DISPLAY = {"income": income_display, "expenses": expense_display,
+           "wages": wages_display, "categories": categories_display}
+RIGHT_COLS = {"income": {2, 3, 4, 5, 6, 7}, "expenses": {2, 3, 4, 5, 6, 7},
+              "wages": {2, 4, 5}, "categories": set()}
+
+
+def _money(v):
+    try:
+        return f"{float(v):,.2f}"
+    except (TypeError, ValueError):
+        return "" if v is None else str(v)
+
+
+# ---------------------------------------------------------------------------
+class TransactionDialog(QDialog):
+    def __init__(self, kind, categories, row=None, parent=None):
+        super().__init__(parent)
+        self.kind = kind
+        self.row = row or {}
+        self.setWindowTitle({"income": "Income", "expenses": "Expense", "wages": "Wage"}[kind]
+                            + (" - Edit" if row else " - Add"))
+        self.setMinimumWidth(420)
+        form = QFormLayout(self)
+
+        self.date = QDateEdit(calendarPopup=True)
+        self.date.setDisplayFormat("yyyy-MM-dd")
+        d = self.row.get("entry_date")
+        if d:
+            qd = QDate.fromString(str(d)[:10], "yyyy-MM-dd")
+            self.date.setDate(qd if qd.isValid() else QDate.currentDate())
+        else:
+            self.date.setDate(QDate.currentDate())
+        form.addRow("Date", self.date)
+
+        self.amount = QDoubleSpinBox()
+        self.amount.setRange(0, 99999999.99)
+        self.amount.setDecimals(2)
+        self.amount.setGroupSeparatorShown(True)
+        form.addRow("Amount (GST-inclusive)" if kind != "wages" else "Wage", self.amount)
+
+        self.notes = QLineEdit(self.row.get("notes") or "")
+        self.preview = QLabel("")
+        self.preview.setStyleSheet("color:#5f574b")
+
+        if kind == "income":
+            names = [c["category"] for c in categories if (c.get("category_type") or "").upper() == "INCOME"]
+            self.cat = self._combo(names, self.row.get("income_category"))
+            form.addRow("Category", self.cat)
+            self.type = self._combo(INCOME_TYPES, self.row.get("income_type"), editable=True)
+            form.addRow("Income type", self.type)
+            self.amount.setValue(float(self.row.get("amount") or 0))
+            self.type.currentTextChanged.connect(self._upd)
+            self.amount.valueChanged.connect(self._upd)
+            form.addRow("", self.preview)
+        elif kind == "expenses":
+            names = [c["category"] for c in categories if (c.get("category_type") or "").upper() == "EXPENSE"]
+            self.cat = self._combo(names, self.row.get("expense_category"))
+            form.addRow("Category", self.cat)
+            self.type = self._combo(EXPENSE_TYPES, self.row.get("expense_type"), editable=True)
+            form.addRow("Expense type", self.type)
+            self.buse = QSpinBox()
+            self.buse.setRange(0, 100)
+            self.buse.setSuffix(" %")
+            self.buse.setValue(int(self.row.get("business_use") if self.row.get("business_use") is not None else 100))
+            form.addRow("Business use", self.buse)
+            self.amount.setValue(float(self.row.get("amount") or 0))
+            self.type.currentTextChanged.connect(self._upd)
+            self.amount.valueChanged.connect(self._upd)
+            self.buse.valueChanged.connect(self._upd)
+            form.addRow("", self.preview)
+        else:  # wages
+            self.emp = self._combo(self._employees(categories), self.row.get("employee"), editable=True)
+            form.addRow("Employee", self.emp)
+            self.wtype = self._combo(WITHHELD_TYPES, self.row.get("withheld_type"), editable=True)
+            form.addRow("Withheld type", self.wtype)
+            self.withheld = QDoubleSpinBox()
+            self.withheld.setRange(0, 99999999.99)
+            self.withheld.setDecimals(2)
+            self.withheld.setValue(float(self.row.get("withheld") or 0))
+            form.addRow("Tax withheld", self.withheld)
+            self.super_amt = QDoubleSpinBox()
+            self.super_amt.setRange(0, 99999999.99)
+            self.super_amt.setDecimals(2)
+            self.super_amt.setValue(float(self.row.get("superannuation") or 0))
+            form.addRow("Superannuation", self.super_amt)
+            self.amount.setValue(float(self.row.get("wage") or 0))
+
+        form.addRow("Notes", self.notes)
+
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
+                              | QDialogButtonBox.StandardButton.Cancel)
+        bb.accepted.connect(self.accept)
+        bb.rejected.connect(self.reject)
+        form.addRow(bb)
+        self._upd()
+
+    @staticmethod
+    def _employees(categories):
+        # categories table has no employees; the caller may pass employee names from wages
+        return []
+
+    def _combo(self, items, current=None, editable=False):
+        cb = QComboBox()
+        cb.setEditable(editable)
+        for it in items:
+            if it:
+                cb.addItem(str(it))
+        if current:
+            i = cb.findText(str(current))
+            if i >= 0:
+                cb.setCurrentIndex(i)
+            elif editable:
+                cb.setCurrentText(str(current))
+        return cb
+
+    def _upd(self):
+        if self.kind == "income":
+            f = DataFile.derive_income(self.amount.value(), self.type.currentText())
+            self.preview.setText(f"Nett GST ${f['nett_gst']:,.2f}   GST ${f['gst']:,.2f}")
+        elif self.kind == "expenses":
+            f = DataFile.derive_expense(self.amount.value(), self.buse.value(), self.type.currentText())
+            self.preview.setText(f"Business ${f['business_amount']:,.2f}   "
+                                 f"Nett GST ${f['nett_gst']:,.2f}   GST ${f['gst']:,.2f}")
+
+    def data(self):
+        d = self.date.date().toString("yyyy-MM-dd")
+        notes = self.notes.text()
+        if self.kind == "income":
+            return {"entry_date": d, "income_category": self.cat.currentText(),
+                    "income_type": self.type.currentText(), "amount": self.amount.value(), "notes": notes}
+        if self.kind == "expenses":
+            return {"entry_date": d, "expense_category": self.cat.currentText(),
+                    "expense_type": self.type.currentText(), "amount": self.amount.value(),
+                    "business_use": self.buse.value(), "notes": notes}
+        return {"entry_date": d, "employee": self.emp.currentText(),
+                "withheld_type": self.wtype.currentText(), "wage": self.amount.value(),
+                "withheld": self.withheld.value(), "superannuation": self.super_amt.value(),
+                "notes": notes}
+
+
+# ---------------------------------------------------------------------------
+class App(QMainWindow):
+    def __init__(self, path):
+        super().__init__()
+        self.path = path
+        self.setWindowTitle("OpenAusBAS - " + os.path.basename(path))
+        self.resize(1180, 760)
+        self.setMinimumSize(860, 540)
+        self.setStyleSheet(
+            "QPushButton { padding: 5px 12px; border-radius: 9px;"
+            " border: 1px solid #d6cbb8; background-color: #faf6ee; }"
+            "QPushButton:hover { background-color: #e9f3ed; border-color: #1f9d78; }"
+            "QPushButton:pressed { background-color: #d6e9df; }"
+            "QPushButton:disabled { color: #9a9386; background-color: #efeae0; }"
+            "QPushButton:checked { background-color: #0a5a46; color: white;"
+            " border: 1px solid #074536; }"
+            "QTabWidget::pane { border: 1px solid #d9cfbd; }"
+            "QTabBar::tab { padding: 6px 14px; border-top-left-radius: 9px;"
+            " border-top-right-radius: 9px; margin-right: 2px;"
+            " background-color: #efe9dc; }"
+            "QTabBar::tab:selected { background-color: #fffdf8; font-weight: 600; }"
+            "QComboBox, QLineEdit, QDateEdit, QSpinBox, QDoubleSpinBox {"
+            " border: 1px solid #d6cbb8; border-radius: 6px; padding: 3px 6px; }"
+        )
+        self.db = DataFile(path, read_only=False)
+        self.ws_list = []
+        self.ws = None
+        self._build()
+        self._load_worksheets()
+
+    # ---- chrome ---------------------------------------------------------
+    def _build(self):
+        central = QWidget()
+        self.setCentralWidget(central)
+        lay = QVBoxLayout(central)
+
+        bar = QHBoxLayout()
+        bar.addWidget(QLabel("Worksheet:"))
+        self.pick = QComboBox()
+        self.pick.setMinimumWidth(200)
+        self.pick.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.pick.currentIndexChanged.connect(self._on_pick)
+        bar.addWidget(self.pick, 1)
+        self.new_btn = QPushButton(icons.action_icon("new"), "New worksheet")
+        self.new_btn.clicked.connect(self._new_worksheet)
+        bar.addWidget(self.new_btn)
+        self.del_btn = QPushButton(icons.action_icon("delete"), "Delete worksheet")
+        self.del_btn.clicked.connect(self._delete_worksheet)
+        bar.addWidget(self.del_btn)
+        self.import_btn = QPushButton(icons.action_icon("import"), "Import .qbs")
+        self.import_btn.clicked.connect(self._import_qbs)
+        bar.addWidget(self.import_btn)
+        bar.addStretch(1)
+        bar.addWidget(self._make_watermark())
+        lay.addLayout(bar)
+
+        self.tabs = QTabWidget()
+        self.tabs.setIconSize(QSize(20, 20))
+        lay.addWidget(self.tabs)
+        self.tables = {}
+        self.filter_boxes = {}
+        self.search_boxes = {}
+        self.entries = {}
+        self.cat_tables = {}
+        self.cat_edit_id = None
+        self.report_kind = "income"
+        self.report_period = "quarterly"
+        self.report_mode = "inc"
+        self._build_categories_tab()
+        for kind, title in TAB_TITLES:
+            cols = TABLE_COLS[kind]
+            page, _content, v = scroll_page()
+            banner = QLabel(title.upper())
+            banner.setStyleSheet(banner_style(PALETTE[kind + "_head"]))
+            v.addWidget(banner)
+            top = QHBoxLayout()
+            top.addWidget(QLabel("Period:"))
+            fb = QComboBox()
+            fb.addItems(QUARTER_FILTERS)
+            fb.currentIndexChanged.connect(self._refresh_table)
+            top.addWidget(fb)
+            self.filter_boxes[kind] = fb
+            search = QLineEdit()
+            search.setPlaceholderText("search")
+            search.setMaximumWidth(180)
+            search.textChanged.connect(self._refresh_table)
+            top.addWidget(search)
+            self.search_boxes[kind] = search
+            if kind == "wages":
+                add = QPushButton(icons.action_icon("add"), "Add")
+                add.clicked.connect(lambda: self._add(kind))
+                top.addWidget(add)
+            edit = QPushButton(icons.action_icon("edit"), "Edit")
+            edit.clicked.connect(lambda: self._edit(kind))
+            top.addWidget(edit)
+            rm = QPushButton(icons.action_icon("delete"), "Delete")
+            rm.clicked.connect(lambda: self._delete(kind))
+            top.addWidget(rm)
+            exp = QPushButton(icons.action_icon("pdf"), "Export PDF")
+            exp.clicked.connect(lambda: self._export_table_pdf(kind))
+            top.addWidget(exp)
+            csvb = QPushButton(icons.action_icon("csv"), "Export CSV")
+            csvb.clicked.connect(lambda: self._export_table_csv(kind))
+            top.addWidget(csvb)
+            top.addStretch(1)
+            v.addLayout(top)
+
+            body = QHBoxLayout()
+            if kind in ("income", "expenses"):
+                body.addWidget(self._make_entry_panel(kind))
+            t = QTableWidget(0, len(cols))
+            t.setHorizontalHeaderLabels(cols)
+            t.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+            t.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+            t.setAlternatingRowColors(True)
+            t.setStyleSheet(table_style(kind))
+            t.verticalHeader().setVisible(False)
+            t.horizontalHeader().setStretchLastSection(True)
+            t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+            t.horizontalHeader().setSectionResizeMode(len(cols) - 1, QHeaderView.ResizeMode.Stretch)
+            t.doubleClicked.connect(lambda _i, k=kind: self._edit(k))
+            body.addWidget(t, 1)
+            v.addLayout(body)
+            self.tables[kind] = (t, cols)
+            self.tabs.addTab(page, icons.tab_icon(kind), title)
+
+        self._build_bas_tab()
+        self._build_reports_tab()
+        self.statusBar()
+        self.safety = QLabel("All OpenAusBAS files stay in " + paths.root() +
+                             "  |  backups go to backups/ before the first change.")
+        self.safety.setStyleSheet("color:#6b6254")
+        self.safety.setContentsMargins(8, 4, 8, 4)
+        lay.addWidget(self.safety)
+
+    def _build_bas_tab(self):
+        page, _content, v = scroll_page()
+        banner = QLabel("BAS")
+        banner.setStyleSheet(banner_style(PALETTE["bas_head"]))
+        v.addWidget(banner)
+        top = QHBoxLayout()
+        top.addWidget(QLabel("Period:"))
+        self.period = QComboBox()
+        self.period.addItems(["Annual"] + [bas_mod.QUARTERS[q] for q in (1, 2, 3, 4)])
+        self.period.currentIndexChanged.connect(self._refresh_bas)
+        top.addWidget(self.period)
+        top.addStretch(1)
+        b = QPushButton(icons.action_icon("pdf"), "Export BAS PDF")
+        b.clicked.connect(self._export_bas_pdf)
+        top.addWidget(b)
+        h = QPushButton(icons.action_icon("export"), "Export BAS HTML")
+        h.clicked.connect(self._export_bas_html)
+        top.addWidget(h)
+        v.addLayout(top)
+
+        self.bas_table = QTableWidget(0, 2)
+        self.bas_table.setHorizontalHeaderLabels(["BAS field", "Amount"])
+        self.bas_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.bas_table.setAlternatingRowColors(True)
+        self.bas_table.setStyleSheet(table_style("bas"))
+        self.bas_table.verticalHeader().setVisible(False)
+        self.bas_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.bas_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        v.addWidget(self.bas_table)
+
+        note = QLabel("Calculated from your data and rules.json (ATO rates). Not financial advice. "
+                      "This app does not lodge anything - verify every figure against the ATO "
+                      "or your accountant before submitting a BAS.")
+        note.setWordWrap(True)
+        note.setStyleSheet("color:#7d4f1c")
+        v.addWidget(note)
+        self.tabs.addTab(page, icons.tab_icon("bas"), "BAS")
+
+    def _make_watermark(self):
+        return FancyText("OpenAusBAS")
+
+    # ---- categories tab --------------------------------------------------
+    def _build_categories_tab(self):
+        page, _content, v = scroll_page()
+        banner = QLabel("CATEGORIES")
+        banner.setStyleSheet(banner_style(PALETTE["categories_head"]))
+        v.addWidget(banner)
+
+        body = QHBoxLayout()
+
+        # left: new / edit panel
+        panel = QWidget()
+        panel.setMinimumWidth(240)
+        panel.setMaximumWidth(340)
+        panel.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        pv = QVBoxLayout(panel)
+        pv.setContentsMargins(0, 0, 8, 0)
+        self.cat_title = QLabel("New")
+        self.cat_title.setStyleSheet("font-weight:bold; font-size:15px")
+        pv.addWidget(self.cat_title)
+        self.cat_sub = QLabel("Add a new category or employee")
+        self.cat_sub.setWordWrap(True)
+        pv.addWidget(self.cat_sub)
+
+        form = QFormLayout()
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
+        self.cat_type = QComboBox()
+        self.cat_type.addItems(["Income", "Expense", "Employee"])
+        form.addRow("Category Type", self.cat_type)
+        self.cat_name = QLineEdit()
+        self.cat_name_lbl = QLabel("Category Name")
+        form.addRow(self.cat_name_lbl, self.cat_name)
+        self.cat_buse = QSpinBox()
+        self.cat_buse.setRange(0, 100)
+        self.cat_buse.setSuffix(" %")
+        self.cat_buse.setValue(100)
+        self.cat_buse_lbl = QLabel("Business Use %")
+        form.addRow(self.cat_buse_lbl, self.cat_buse)
+        self.cat_gst = QCheckBox("Includes GST")
+        self.cat_gst.setChecked(True)
+        form.addRow("", self.cat_gst)
+        self.cat_capital = QCheckBox("Capital Expense")
+        form.addRow("", self.cat_capital)
+        self.cat_super = QDoubleSpinBox()
+        self.cat_super.setRange(0, 100)
+        self.cat_super.setDecimals(1)
+        self.cat_super.setSuffix(" %")
+        self.cat_super_lbl = QLabel("Super %")
+        form.addRow(self.cat_super_lbl, self.cat_super)
+        pv.addLayout(form)
+
+        btns = QHBoxLayout()
+        self.cat_cancel = QPushButton(icons.action_icon("cancel"), "Cancel")
+        self.cat_save = QPushButton(icons.action_icon("save"), "Update")
+        btns.addWidget(self.cat_cancel)
+        btns.addWidget(self.cat_save)
+        pv.addLayout(btns)
+        self.cat_delete = QPushButton(icons.action_icon("delete"), "Delete Category")
+        pv.addWidget(self.cat_delete)
+        pv.addStretch(1)
+        body.addWidget(panel)
+
+        # three colour-coded tables
+        specs = [
+            ("INCOME", "income", "INCOME CATEGORIES",
+             ["Business Income Categories", "GST"]),
+            ("EXPENSE", "expenses", "EXPENSE CATEGORIES",
+             ["Expense Categories", "GST", "Bus %", "Capital"]),
+            ("EMPLOYEE", "wages", "EMPLOYEES", ["Employee Name", "Super %"]),
+        ]
+        self.cat_palette = {}
+        for ctype, pkey, heading, cols in specs:
+            self.cat_palette[ctype] = pkey
+            col = QVBoxLayout()
+            lbl = QLabel(heading)
+            lbl.setStyleSheet(banner_style(PALETTE[pkey + "_head"], size=13))
+            col.addWidget(lbl)
+            t = QTableWidget(0, len(cols))
+            t.setHorizontalHeaderLabels(cols)
+            t.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+            t.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+            t.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+            t.setAlternatingRowColors(True)
+            t.setStyleSheet(table_style(pkey))
+            t.verticalHeader().setVisible(False)
+            t.horizontalHeader().setStretchLastSection(False)
+            t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+            t.installEventFilter(self)
+            t.itemSelectionChanged.connect(lambda c=ctype: self._cat_selected(c))
+            col.addWidget(t, 1)
+            body.addLayout(col, 1)
+            self.cat_tables[ctype] = t
+
+        v.addLayout(body, 1)
+        self.cat_type.currentTextChanged.connect(lambda _t: self._cat_type_changed())
+        self.cat_capital.toggled.connect(self._cat_capital_toggled)
+        self.cat_cancel.clicked.connect(self._cat_new_mode)
+        self.cat_save.clicked.connect(self._cat_save)
+        self.cat_delete.clicked.connect(self._cat_delete)
+        self.tabs.addTab(page, icons.tab_icon("categories"), "Categories")
+        self._cat_new_mode()
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Type.Resize:
+            for t in getattr(self, "cat_tables", {}).values():
+                if t is obj:
+                    self._fit_category_table(t)
+                    break
+        return super().eventFilter(obj, event)
+
+    def _fit_category_table(self, t):
+        """Name column takes the remaining width; Yes/No columns stay compact."""
+        if t is None or t.columnCount() < 2:
+            return
+        hdr = t.horizontalHeader()
+        compact = []
+        for ci in range(1, t.columnCount()):
+            try:
+                head_w = hdr.sectionSizeHint(ci)
+            except Exception:
+                head_w = 0
+            compact.append(max(t.sizeHintForColumn(ci), head_w) + 12)
+        try:
+            head0 = hdr.sectionSizeHint(0)
+        except Exception:
+            head0 = 0
+        first_min = max(t.sizeHintForColumn(0), head0) + 16
+        avail = t.viewport().width() - sum(compact) - 2
+        for i, ci in enumerate(range(1, t.columnCount())):
+            t.setColumnWidth(ci, compact[i])
+        t.setColumnWidth(0, max(first_min, avail))
+
+    def _cat_ctype(self):
+        return {"Income": "INCOME", "Expense": "EXPENSE",
+                "Employee": "EMPLOYEE"}.get(self.cat_type.currentText(), "INCOME")
+
+    def _cat_type_changed(self, *a):
+        ct = self._cat_ctype()
+        is_emp = ct == "EMPLOYEE"
+        is_exp = ct == "EXPENSE"
+        self.cat_name_lbl.setVisible(True)
+        self.cat_name.setVisible(True)
+        self.cat_name_lbl.setText("Employee Name" if is_emp else "Category Name")
+        self.cat_buse_lbl.setVisible(is_exp)
+        self.cat_buse.setVisible(is_exp)
+        self.cat_gst.setVisible(not is_emp)
+        self.cat_capital.setVisible(is_exp)
+        self.cat_super_lbl.setVisible(is_emp)
+        self.cat_super.setVisible(is_emp)
+
+    def _cat_capital_toggled(self, checked):
+        if self._cat_ctype() != "EXPENSE":
+            return
+        t = self.cat_tables.get("EXPENSE")
+        if t is None:
+            return
+        row = t.currentRow()
+        if row < 0:
+            return
+        item = t.item(row, 3)
+        if item is not None:
+            item.setText("Yes" if checked else "No")
+
+    def _cat_new_mode(self, *a):
+        self.cat_edit_id = None
+        self.cat_title.setText("New")
+        self.cat_sub.setText("Add a new category or employee")
+        self.cat_name.clear()
+        self.cat_gst.setChecked(True)
+        self.cat_buse.setValue(100)
+        self.cat_capital.setChecked(False)
+        self.cat_super.setValue(0.0)
+        self.cat_save.setText("Save")
+        self.cat_delete.setEnabled(False)
+        for t in self.cat_tables.values():
+            t.blockSignals(True)
+            t.clearSelection()
+            t.blockSignals(False)
+        self._cat_type_changed()
+
+    def _cat_selected(self, ctype):
+        if not self.ws:
+            return
+        t = self.cat_tables.get(ctype)
+        if t is None:
+            return
+        row = t.currentRow()
+        if row < 0:
+            return
+        item = t.item(row, 0)
+        if item is None:
+            return
+        cid = item.data(Qt.ItemDataRole.UserRole)
+        rows = self.db.transactions(self.ws, "categories")
+        data = next((c for c in rows if c.get("_rowid") == cid), None)
+        if data is None:
+            return
+        for k, tt in self.cat_tables.items():
+            if k != ctype:
+                tt.blockSignals(True)
+                tt.clearSelection()
+                tt.blockSignals(False)
+        self.cat_edit_id = cid
+        ct = (data.get("category_type") or "INCOME").upper()
+        self.cat_type.setCurrentText({"INCOME": "Income", "EXPENSE": "Expense",
+                                      "EMPLOYEE": "Employee"}.get(ct, "Income"))
+        self._cat_type_changed()
+        self.cat_title.setText("Edit")
+        self.cat_sub.setText({"INCOME": "Edit this income category",
+                              "EXPENSE": "Edit this expense category",
+                              "EMPLOYEE": "Edit this employee"}.get(ct, "Edit"))
+        self.cat_name.setText(data.get("category") or "")
+        self.cat_gst.setChecked(str(data.get("includes_gst") or "").lower().startswith("y"))
+        self.cat_buse.setValue(int(_f(data.get("business_use"), 100)))
+        self.cat_capital.setChecked(str(data.get("capital") or "").lower().startswith("y"))
+        self.cat_super.setValue(_f(data.get("super_percent"), 0.0))
+        self.cat_save.setText("Update")
+        self.cat_delete.setEnabled(True)
+
+    def _cat_save(self):
+        if not self.ws:
+            return
+        ct = self._cat_ctype()
+        name = self.cat_name.text().strip()
+        if not name:
+            QMessageBox.information(self, "Category", "Enter a name.")
+            return
+        data = {"category": name, "category_type": ct}
+        if ct == "EMPLOYEE":
+            data["super_percent"] = self.cat_super.value()
+            data["includes_gst"] = None
+            data["business_use"] = None
+            data["capital"] = None
+        else:
+            data["includes_gst"] = "Yes" if self.cat_gst.isChecked() else "No"
+            data["super_percent"] = None
+            if ct == "EXPENSE":
+                data["business_use"] = self.cat_buse.value()
+                data["capital"] = "Yes" if self.cat_capital.isChecked() else "No"
+            else:
+                data["business_use"] = None
+                data["capital"] = None
+        try:
+            if self.cat_edit_id is not None:
+                n = self.db.update_category(self.ws, self.cat_edit_id, data)
+                msg = (f"Category updated ({n} transaction{'s' if n != 1 else ''} renamed)"
+                       if n else "Category updated")
+            else:
+                self.db.add_category(self.ws, data)
+                msg = "Category added"
+        except Exception as e:
+            QMessageBox.critical(self, "Category", str(e))
+            return
+        self._refresh_categories()
+        self._refresh_entry_categories()
+        self._refresh_table()
+        self._refresh_bas()
+        self._cat_new_mode()
+        self.statusBar().showMessage(msg)
+
+    def _cat_delete(self):
+        if self.cat_edit_id is None or not self.ws:
+            return
+        if QMessageBox.question(self, "Delete", "Delete this category?") != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            self.db.delete_category(self.ws, self.cat_edit_id)
+        except Exception as e:
+            QMessageBox.critical(self, "Category", str(e))
+            return
+        self._refresh_categories()
+        self._refresh_entry_categories()
+        self._refresh_table()
+        self._refresh_bas()
+        self._cat_new_mode()
+        self.statusBar().showMessage("Category deleted")
+
+    def _refresh_categories(self):
+        if not self.ws:
+            return
+        rows = self.db.transactions(self.ws, "categories")
+        for ct, t in self.cat_tables.items():
+            items = [c for c in rows if (c.get("category_type") or "").upper() == ct]
+            t.blockSignals(True)
+            t.setRowCount(0)
+            for c in items:
+                i = t.rowCount()
+                t.insertRow(i)
+                if ct == "EMPLOYEE":
+                    sp = c.get("super_percent")
+                    vals = [c.get("category") or "",
+                            "" if sp is None else f"{_f(sp):g}%"]
+                elif ct == "INCOME":
+                    vals = [c.get("category") or "", str(c.get("includes_gst") or "")]
+                else:
+                    bu = c.get("business_use")
+                    vals = [c.get("category") or "", str(c.get("includes_gst") or ""),
+                            "" if bu is None else f"{_f(bu):g}%",
+                            str(c.get("capital") or "No")]
+                for j, val in enumerate(vals):
+                    it = QTableWidgetItem(str(val))
+                    if j == 0:
+                        it.setData(Qt.ItemDataRole.UserRole, c.get("_rowid"))
+                    t.setItem(i, j, it)
+            t.blockSignals(False)
+            self._fit_category_table(t)
+
+    # ---- reports tab -----------------------------------------------------
+    def _build_reports_tab(self):
+        page, _content, v = scroll_page()
+        body = QHBoxLayout()
+
+        panel = QWidget()
+        panel.setMinimumWidth(240)
+        panel.setMaximumWidth(340)
+        panel.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        pv = QVBoxLayout(panel)
+        pv.setContentsMargins(0, 0, 8, 0)
+        title = QLabel("Choose a Report to Run")
+        title.setStyleSheet("font-weight:bold; font-size:14px")
+        pv.addWidget(title)
+        self.report_kind_buttons = {}
+        for kind, label in [("income", "Income"), ("expenses", "Expenses"),
+                            ("wages", "Wages"), ("super", "Superannuation"),
+                            ("pl", "Profit and Loss")]:
+            b = QPushButton(label)
+            b.setCheckable(True)
+            b.clicked.connect(lambda _c=False, k=kind: self._set_report_kind(k))
+            pv.addWidget(b)
+            self.report_kind_buttons[kind] = b
+
+        opt = QLabel("Options")
+        opt.setStyleSheet("font-weight:bold; font-size:14px")
+        pv.addWidget(opt)
+        prow = QHBoxLayout()
+        self.report_period_group = QButtonGroup(self)
+        self.report_period_buttons = {}
+        for key, label in [("monthly", "Monthly"), ("quarterly", "Quarterly"),
+                           ("annual", "Annual")]:
+            b = QPushButton(label)
+            b.setCheckable(True)
+            self.report_period_group.addButton(b)
+            b.clicked.connect(lambda _c=False, k=key: self._set_report_period(k))
+            prow.addWidget(b)
+            self.report_period_buttons[key] = b
+        pv.addLayout(prow)
+
+        mrow = QHBoxLayout()
+        self.report_mode_group = QButtonGroup(self)
+        self.report_mode_buttons = {}
+        for key in ("inc", "ex", "gst"):
+            b = QPushButton("Inc. GST")
+            b.setCheckable(True)
+            self.report_mode_group.addButton(b)
+            b.clicked.connect(lambda _c=False, k=key: self._set_report_mode(k))
+            mrow.addWidget(b)
+            self.report_mode_buttons[key] = b
+        pv.addLayout(mrow)
+
+        self.pl_period_label = QLabel("Choose a time period...")
+        self.pl_period = QComboBox()
+        self.pl_period.addItems(["Full year", "Jul-Sep", "Oct-Dec", "Jan-Mar", "Apr-Jun"])
+        self.pl_period.currentIndexChanged.connect(self._refresh_report)
+        pv.addWidget(self.pl_period_label)
+        pv.addWidget(self.pl_period)
+        pv.addStretch(1)
+        body.addWidget(panel)
+
+        right = QVBoxLayout()
+        header = QHBoxLayout()
+        self.report_title = QLabel("")
+        self.report_title.setStyleSheet(banner_style(PALETTE["reports_head"], size=15))
+        self.report_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.report_title.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        header.addWidget(self.report_title, 1)
+        self.export_btn = QPushButton(icons.action_icon("exportall"), "Export")
+        self.export_btn.setToolTip("Export this report as PDF, CSV or HTML")
+        self.export_btn.clicked.connect(self._report_export_menu)
+        header.addWidget(self.export_btn, 0, Qt.AlignmentFlag.AlignTop)
+        right.addLayout(header)
+        self.report_table = QTableWidget(0, 1)
+        self.report_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.report_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.report_table.setAlternatingRowColors(True)
+        self.report_table.setStyleSheet(table_style("reports"))
+        self.report_table.verticalHeader().setVisible(False)
+        self.report_table.horizontalHeader().setStretchLastSection(True)
+        right.addWidget(self.report_table, 1)
+        body.addLayout(right, 1)
+        v.addLayout(body)
+        self.tabs.addTab(page, icons.tab_icon("reports"), "Reports")
+        self._sync_report_buttons()
+
+    def _set_report_kind(self, kind):
+        self.report_kind = kind
+        if kind == "pl":
+            self.report_mode = "ex"
+        self._sync_report_buttons()
+        self._refresh_report()
+
+    def _set_report_period(self, period):
+        self.report_period = period
+        self._sync_report_buttons()
+        self._refresh_report()
+
+    def _set_report_mode(self, mode):
+        self.report_mode = mode
+        self._sync_report_buttons()
+        self._refresh_report()
+
+    def _sync_report_buttons(self):
+        for k, b in self.report_kind_buttons.items():
+            b.setChecked(k == self.report_kind)
+        for k, b in self.report_period_buttons.items():
+            b.setChecked(k == self.report_period)
+        labels = {"inc": "Inc. GST", "ex": "Ex. GST", "gst": "GST"}
+        if self.report_kind == "wages":
+            labels = {"inc": "Inc. Tax", "ex": "Ex. Tax", "gst": "Tax"}
+        for k, b in self.report_mode_buttons.items():
+            b.setText(labels[k])
+            b.setChecked(k == self.report_mode)
+            b.setEnabled(self.report_kind != "super")
+        is_pl = self.report_kind == "pl"
+        self.pl_period_label.setVisible(is_pl)
+        self.pl_period.setVisible(is_pl)
+
+    def _refresh_report(self, *a):
+        if not self.ws:
+            return
+        kind, period, mode = self.report_kind, self.report_period, self.report_mode
+        pl_period = None
+        if kind == "pl":
+            i = self.pl_period.currentIndex()
+            pl_period = None if i <= 0 else self.pl_period.currentText()
+            mode = "ex"
+        rep = reports.build_report(
+            kind, mode, period, self.ws.tax_year,
+            self.db.transactions(self.ws, "income"),
+            self.db.transactions(self.ws, "expenses"),
+            self.db.transactions(self.ws, "wages"),
+            self.db.transactions(self.ws, "categories"),
+            pl_period=pl_period)
+        self.report_data = rep
+        self.report_title.setText(rep["title"])
+        t = self.report_table
+        t.setColumnCount(len(rep["headers"]))
+        t.setHorizontalHeaderLabels(rep["headers"])
+        t.setRowCount(0)
+        for ri, row in enumerate(rep["rows"]):
+            t.insertRow(ri)
+            for ci, val in enumerate(row):
+                it = QTableWidgetItem(str(val))
+                if ci > 0:
+                    it.setTextAlignment(int(Qt.AlignmentFlag.AlignRight |
+                                            Qt.AlignmentFlag.AlignVCenter))
+                if ri in rep.get("bold_rows", set()):
+                    f = it.font()
+                    f.setBold(True)
+                    it.setFont(f)
+                t.setItem(ri, ci, it)
+        if t.columnCount() > 1:
+            t.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+            for ci in range(1, t.columnCount()):
+                t.horizontalHeader().setSectionResizeMode(ci, QHeaderView.ResizeMode.ResizeToContents)
+
+    def _report_export_menu(self):
+        if not self.ws or not hasattr(self, "report_data"):
+            return
+        menu = QMenu(self)
+        a_pdf = menu.addAction("Export as PDF...")
+        a_csv = menu.addAction("Export as CSV...")
+        a_html = menu.addAction("Export as HTML...")
+        pos = self.export_btn.mapToGlobal(self.export_btn.rect().bottomLeft())
+        chosen = menu.exec(pos)
+        if chosen == a_pdf:
+            self._export_report_pdf()
+        elif chosen == a_csv:
+            self._export_report_csv()
+        elif chosen == a_html:
+            self._export_report_html()
+
+    def _export_report_html(self):
+        if not self.ws or not hasattr(self, "report_data"):
+            return
+        rep = self.report_data
+        safe = rep["title"].replace(" ", "_").replace("/", "_")
+        path = self._asksave(f"{self.ws.fy}_{safe}.html", "HTML (*.html)")
+        if not path:
+            return
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(reports.report_html(
+                rep["title"],
+                f"{self.ws.business_name}  ABN {self.ws.abn}  FY {self.ws.fy}",
+                rep["headers"], rep["rows"], rep.get("bold_rows")))
+        self.statusBar().showMessage("Wrote " + path)
+
+    def _export_report_pdf(self):
+        if not self.ws or not hasattr(self, "report_data"):
+            return
+        rep = self.report_data
+        safe = rep["title"].replace(" ", "_").replace("/", "_")
+        path = self._asksave(f"{self.ws.fy}_{safe}.pdf", "PDF (*.pdf)")
+        if not path:
+            return
+        if not path.lower().endswith(".pdf"):
+            path += ".pdf"
+        widths = [28] + [12] * max(0, len(rep["headers"]) - 1)
+        pdf_mod.table_pdf(rep["title"],
+                          f"{self.ws.business_name}  ABN {self.ws.abn}  FY {self.ws.fy}",
+                          rep["headers"], rep["rows"], path, widths,
+                          right_cols=set(range(1, len(rep["headers"]))),
+                          note="Generated from your own .qbs data. Not financial advice.")
+        self.statusBar().showMessage("Wrote " + path)
+
+    def _export_report_csv(self):
+        if not self.ws or not hasattr(self, "report_data"):
+            return
+        import csv
+        rep = self.report_data
+        safe = rep["title"].replace(" ", "_").replace("/", "_")
+        path = self._asksave(f"{self.ws.fy}_{safe}.csv", "CSV (*.csv)")
+        if not path:
+            return
+        with open(path, "w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            w.writerow(rep["headers"])
+            for row in rep["rows"]:
+                w.writerow(row)
+        self.statusBar().showMessage("Wrote " + path)
+
+    # ---- inline new-transaction panels ----------------------------------
+    def _make_entry_panel(self, kind):
+        box = QWidget()
+        box.setMinimumWidth(248)
+        box.setMaximumWidth(336)
+        box.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        v = QVBoxLayout(box)
+        v.setContentsMargins(0, 0, 8, 0)
+        title = QLabel("New")
+        title.setStyleSheet("font-weight:bold; font-size:15px")
+        v.addWidget(title)
+        sub = QLabel("Enter a new Income Transaction" if kind == "income"
+                     else "Enter a new Expense Transaction")
+        v.addWidget(sub)
+
+        form = QFormLayout()
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
+        d = {}
+
+        d["date"] = QDateEdit(calendarPopup=True)
+        d["date"].setDisplayFormat("dd/MM/yyyy")
+        d["date"].setDate(QDate.currentDate())
+        form.addRow("Date", d["date"])
+
+        d["category"] = QComboBox()
+        form.addRow("Category", d["category"])
+
+        d["type"] = QComboBox()
+        d["type"].addItems(INCOME_TYPES if kind == "income" else EXPENSE_TYPES)
+        form.addRow("Type", d["type"])
+
+        d["total"] = QDoubleSpinBox()
+        d["total"].setRange(0, 99999999.99)
+        d["total"].setDecimals(2)
+        d["total"].setGroupSeparatorShown(True)
+        form.addRow("Total", d["total"])
+
+        if kind == "income":
+            d["gst"] = QLineEdit()
+            d["gst"].setReadOnly(True)
+            d["gst"].setAlignment(Qt.AlignmentFlag.AlignRight)
+            form.addRow("GST", d["gst"])
+            d["nett"] = QLabel("")
+            d["nett"].setStyleSheet("color:#5f574b")
+            form.addRow("Nett GST", d["nett"])
+        else:
+            d["includes_gst"] = QCheckBox("Includes GST")
+            d["includes_gst"].setChecked(True)
+            form.addRow("", d["includes_gst"])
+            d["buse"] = QSpinBox()
+            d["buse"].setRange(0, 100)
+            d["buse"].setSuffix(" %")
+            d["buse"].setValue(100)
+            form.addRow("Business Use", d["buse"])
+            d["preview"] = QLabel("")
+            d["preview"].setStyleSheet("color:#5f574b")
+            d["preview"].setWordWrap(True)
+            form.addRow("", d["preview"])
+
+        d["notes"] = QLineEdit()
+        form.addRow("Notes", d["notes"])
+
+        d["repeat"] = QComboBox()
+        d["repeat"].addItems(["Never", "Daily", "Weekly", "Monthly"])
+        form.addRow("Repeats", d["repeat"])
+        d["every"] = QSpinBox()
+        d["every"].setRange(1, 365)
+        d["every"].setValue(1)
+        d["every"].setEnabled(False)
+        form.addRow("Repeats Every", d["every"])
+        d["until"] = QDateEdit(calendarPopup=True)
+        d["until"].setDisplayFormat("dd/MM/yyyy")
+        d["until"].setDate(QDate.currentDate().addMonths(1))
+        d["until"].setEnabled(False)
+        form.addRow("Repeats Until", d["until"])
+        v.addLayout(form)
+
+        btns = QHBoxLayout()
+        clear = QPushButton(icons.action_icon("cancel"), "Clear")
+        add = QPushButton(icons.action_icon("add"), "Add")
+        btns.addWidget(clear)
+        btns.addWidget(add)
+        v.addLayout(btns)
+        v.addStretch(1)
+        self.entries[kind] = d
+
+        def on_repeat():
+            on = d["repeat"].currentText() != "Never"
+            d["every"].setEnabled(on)
+            d["until"].setEnabled(on)
+
+        def recalc():
+            if not self.ws:
+                return
+            if kind == "income":
+                f = DataFile.derive_income(d["total"].value(), d["type"].currentText())
+                d["gst"].setText(f"${f['gst']:,.2f}")
+                d["nett"].setText(f"${f['nett_gst']:,.2f}")
+            else:
+                total = d["total"].value()
+                t = d["type"].currentText()
+                buse = d["buse"].value()
+                if d["includes_gst"].isChecked():
+                    f = DataFile.derive_expense(total, buse, t)
+                    gst = f["gst"]
+                    nett = f["nett_gst"]
+                    bcost = f["business_amount"]
+                else:
+                    no_gst = ("gst-free" in t.lower()) or ("gst free" in t.lower())
+                    rate = (self.ws.gst if self.ws else 10.0) / 100.0
+                    gst = 0.0 if no_gst else round(total * rate, 2)
+                    nett = total
+                    bcost = round((total + gst) * buse / 100.0, 2)
+                d["preview"].setText(f"GST ${gst:,.2f}   Nett ${nett:,.2f}   Business ${bcost:,.2f}")
+
+        def on_cat():
+            if kind != "expenses" or not self.ws:
+                return
+            name = d["category"].currentText()
+            for c in self.db.transactions(self.ws, "categories"):
+                if c.get("category") == name and c.get("business_use") is not None:
+                    d["buse"].setValue(int(_f(c["business_use"], 100)))
+                    break
+
+        def on_clear():
+            d["total"].setValue(0.0)
+            d["notes"].clear()
+            d["repeat"].setCurrentText("Never")
+
+        def on_add():
+            if not self.ws:
+                return
+            if not d["category"].currentText().strip():
+                QMessageBox.information(self, "Add", "Choose a category first.")
+                return
+            dates = self._panel_dates(d)
+            try:
+                for ds in dates:
+                    if kind == "income":
+                        data = {"entry_date": ds,
+                                "income_category": d["category"].currentText(),
+                                "income_type": d["type"].currentText(),
+                                "amount": d["total"].value(),
+                                "notes": d["notes"].text()}
+                    else:
+                        data = self._expense_from_panel(d, ds)
+                    self.db.add_transaction(self.ws, kind, data)
+            except Exception as e:
+                QMessageBox.critical(self, "Add", str(e))
+                return
+            self._refresh_table()
+            self._refresh_bas()
+            self.statusBar().showMessage(
+                f"Added {len(dates)} {kind} transaction{'s' if len(dates) != 1 else ''}")
+            d["total"].setValue(0.0)
+            d["notes"].clear()
+
+        d["repeat"].currentTextChanged.connect(on_repeat)
+        d["total"].valueChanged.connect(recalc)
+        d["type"].currentTextChanged.connect(recalc)
+        if kind == "income":
+            pass
+        else:
+            d["includes_gst"].toggled.connect(recalc)
+            d["buse"].valueChanged.connect(recalc)
+            d["category"].currentTextChanged.connect(on_cat)
+        clear.clicked.connect(on_clear)
+        add.clicked.connect(on_add)
+        d["_recalc"] = recalc
+        d["_add"] = on_add
+        d["_clear"] = on_clear
+        recalc()
+        return box
+
+    def _panel_dates(self, d):
+        mode = d["repeat"].currentText()
+        start = d["date"].date()
+        if mode == "Never":
+            return [start.toString("yyyy-MM-dd")]
+        until = d["until"].date()
+        every = max(1, d["every"].value())
+        out, cur = [], start
+        for _ in range(500):
+            if cur > until:
+                break
+            out.append(cur.toString("yyyy-MM-dd"))
+            if mode == "Daily":
+                cur = cur.addDays(every)
+            elif mode == "Weekly":
+                cur = cur.addDays(7 * every)
+            else:
+                cur = cur.addMonths(every)
+        return out or [start.toString("yyyy-MM-dd")]
+
+    def _expense_from_panel(self, d, ds):
+        total = d["total"].value()
+        t = d["type"].currentText()
+        buse = d["buse"].value()
+        if d["includes_gst"].isChecked():
+            amount = total
+        else:
+            no_gst = ("gst-free" in t.lower()) or ("gst free" in t.lower())
+            rate = (self.ws.gst if self.ws else 10.0) / 100.0
+            gst = 0.0 if no_gst else round(total * rate, 2)
+            amount = round(total + gst, 2)
+        return {"entry_date": ds, "expense_category": d["category"].currentText(),
+                "expense_type": t, "amount": amount, "business_use": buse,
+                "notes": d["notes"].text()}
+
+    def _refresh_entry_categories(self):
+        if not self.ws:
+            return
+        cats = self.db.transactions(self.ws, "categories")
+        inc = [c.get("category") for c in cats
+               if (c.get("category_type") or "").upper() == "INCOME" and c.get("category")]
+        exp = [c.get("category") for c in cats
+               if (c.get("category_type") or "").upper() == "EXPENSE" and c.get("category")]
+        for kind, names in (("income", inc), ("expenses", exp)):
+            d = self.entries.get(kind)
+            if not d:
+                continue
+            cb = d["category"]
+            cur = cb.currentText()
+            cb.blockSignals(True)
+            cb.clear()
+            cb.addItems(names)
+            if cur and cur in names:
+                cb.setCurrentText(cur)
+            cb.blockSignals(False)
+            if "_recalc" in d:
+                d["_recalc"]()
+
+    # ---- data -----------------------------------------------------------
+    def _load_worksheets(self, select_bas_name=None):
+        self.ws_list = self.db.worksheets()
+        self.pick.blockSignals(True)
+        self.pick.clear()
+        for w in self.ws_list:
+            self.pick.addItem(w.label)
+        idx = len(self.ws_list) - 1 if self.ws_list else -1
+        if select_bas_name is not None:
+            for i, w in enumerate(self.ws_list):
+                if w.bas_name == select_bas_name:
+                    idx = i
+                    break
+        if idx >= 0:
+            self.pick.setCurrentIndex(idx)
+        self.pick.blockSignals(False)
+        self._on_pick()
+
+    def _new_worksheet(self):
+        dlg = NewWorksheetDialog(self, self.ws)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+        d = dlg.data()
+        try:
+            w = self.db.create_worksheet(d["business_name"], d["abn"], d["tax_year"],
+                                         d["gst"], copy_categories=d["copy_categories"])
+        except Exception as e:
+            QMessageBox.critical(self, "New worksheet", str(e))
+            return
+        self._load_worksheets(select_bas_name=w.bas_name)
+        self.statusBar().showMessage(f"Created worksheet {w.label}")
+
+    def _delete_worksheet(self):
+        if not self.ws:
+            return
+        counts = self.db.worksheet_counts(self.ws)
+        msg = (f"Delete worksheet '{self.ws.label}'?\n\n"
+               f"This permanently removes {counts['income']} income, {counts['expenses']} expense, "
+               f"{counts['wages']} wage and {counts['categories']} category rows "
+               f"from the .qbs file.\n\nA timestamped backup is saved in the backups/ folder.")
+        if QMessageBox.question(self, "Delete worksheet", msg) != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            self.db.delete_worksheet(self.ws)
+        except Exception as e:
+            QMessageBox.critical(self, "Delete worksheet", str(e))
+            return
+        self._load_worksheets()
+        self.statusBar().showMessage("Worksheet deleted")
+
+    def _on_pick(self, *a):
+        i = self.pick.currentIndex()
+        if i < 0 or i >= len(self.ws_list):
+            return
+        self.ws = self.ws_list[i]
+        self._refresh_entry_categories()
+        self._refresh_categories()
+        self._refresh_table()
+        self._refresh_bas()
+        self._refresh_report()
+        self.statusBar().showMessage(
+            f"{self.ws.business_name}  |  FY {self.ws.fy}  |  ABN {self.ws.abn}  |  "
+            f"{'complete' if self.ws.complete else 'open'}")
+
+    def _quarter(self):
+        i = self.period.currentIndex()
+        return None if i <= 0 else i
+
+    def _filter_quarter(self, kind):
+        fb = self.filter_boxes.get(kind)
+        if fb is None:
+            return None
+        i = fb.currentIndex()
+        return None if i <= 0 else i
+
+    def _refresh_table(self, *a):
+        if not self.ws:
+            return
+        for kind, (t, cols) in self.tables.items():
+            rows = self.db.transactions(self.ws, kind)
+            if kind != "categories":
+                q = self._filter_quarter(kind)
+                if q is not None:
+                    rows = [r for r in rows
+                            if bas_mod.quarter_of(r.get("entry_date"), self.ws.tax_year) == q]
+            needle = ""
+            sb = self.search_boxes.get(kind)
+            if sb is not None:
+                needle = sb.text().strip().lower()
+            disp = DISPLAY[kind]
+            right_idx = RIGHT_COLS.get(kind, set())
+            t.setRowCount(0)
+            for r in rows:
+                values = disp(r)
+                if needle and not any(needle in str(v).lower() for v in values):
+                    continue
+                i = t.rowCount()
+                t.insertRow(i)
+                for j, v in enumerate(values):
+                    item = QTableWidgetItem("" if v is None else str(v))
+                    if j in right_idx:
+                        item.setTextAlignment(int(Qt.AlignmentFlag.AlignRight |
+                                                  Qt.AlignmentFlag.AlignVCenter))
+                    if j == 0:
+                        item.setData(Qt.ItemDataRole.UserRole, r.get("id"))
+                    t.setItem(i, j, item)
+
+    def _selected_id(self, kind):
+        t, _ = self.tables[kind]
+        row = t.currentRow()
+        if row < 0:
+            return None
+        item = t.item(row, 0)
+        return item.data(Qt.ItemDataRole.UserRole) if item else None
+
+    def _row_by_id(self, kind, rid):
+        for r in self.db.transactions(self.ws, kind):
+            if r.get("id") == rid:
+                return r
+        return None
+
+    def _add(self, kind):
+        if kind == "categories":
+            dlg = CategoryDialog(self)
+            if dlg.exec() == QDialog.DialogCode.Accepted:
+                try:
+                    self.db.add_category(self.ws, dlg.data())
+                except Exception as e:
+                    QMessageBox.critical(self, "Error", str(e))
+                self._refresh_table()
+            return
+        cats = self.db.transactions(self.ws, "categories")
+        if kind == "wages":
+            dlg = TransactionDialog(kind, cats, parent=self)
+            # populate employees from existing wages
+            emps = sorted({r.get("employee") for r in self.db.transactions(self.ws, "wages")
+                           if r.get("employee")})
+            dlg.emp.blockSignals(True)
+            dlg.emp.clear()
+            for e in emps:
+                dlg.emp.addItem(e)
+            dlg.emp.blockSignals(False)
+        else:
+            dlg = TransactionDialog(kind, cats, parent=self)
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            try:
+                self.db.add_transaction(self.ws, kind, dlg.data())
+            except Exception as e:
+                QMessageBox.critical(self, "Error", str(e))
+            self._refresh_table()
+            self._refresh_bas()
+
+    def _edit(self, kind):
+        if kind == "categories":
+            return
+        rid = self._selected_id(kind)
+        if rid is None:
+            return
+        row = self._row_by_id(kind, rid)
+        if row is None:
+            return
+        cats = self.db.transactions(self.ws, "categories")
+        dlg = TransactionDialog(kind, cats, row=row, parent=self)
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            try:
+                self.db.update_transaction(self.ws, kind, rid, dlg.data())
+            except Exception as e:
+                QMessageBox.critical(self, "Error", str(e))
+            self._refresh_table()
+            self._refresh_bas()
+
+    def _delete(self, kind):
+        rid = self._selected_id(kind)
+        if rid is None:
+            return
+        if QMessageBox.question(self, "Delete", "Delete this entry?") != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            if kind == "categories":
+                self.db.delete_category(self.ws, rid)
+            else:
+                self.db.delete_transaction(self.ws, kind, rid)
+        except Exception as e:
+            QMessageBox.critical(self, "Error", str(e))
+        self._refresh_table()
+        self._refresh_bas()
+
+    # ---- BAS ------------------------------------------------------------
+    def _values(self, quarter):
+        return bas_mod.compute(
+            self.db.transactions(self.ws, "income"),
+            self.db.transactions(self.ws, "expenses"),
+            self.db.transactions(self.ws, "wages"),
+            self.db.transactions(self.ws, "extras"),
+            self.ws.tax_year, quarter)
+
+    def _refresh_bas(self, *a):
+        if not self.ws:
+            return
+        q = self._quarter()
+        v = self._values(q)
+        t = self.bas_table
+        t.setRowCount(0)
+        for k in ["G1", "G2", "G3", "G10", "G11", "1A", "1B", "W1", "W2", "W3", "W4", "W5",
+                  "5A", "5B", "6A", "6B", "7", "1C", "1D", "1E", "1F", "7C", "7D",
+                  "8A", "8B", "9"]:
+            if abs(v[k]) > 1e-9 or k in ("8A", "8B", "9"):
+                i = t.rowCount()
+                t.insertRow(i)
+                t.setItem(i, 0, QTableWidgetItem(bas_mod.BAS_LABELS[k]))
+                it = QTableWidgetItem(f"${v[k]:,.2f}")
+                it.setTextAlignment(int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter))
+                t.setItem(i, 1, it)
+        sup = bas_mod.super_estimate(self.db.transactions(self.ws, "wages"), self.ws.tax_year)
+        if sup:
+            i = t.rowCount()
+            t.insertRow(i)
+            t.setItem(i, 0, QTableWidgetItem(f"Super estimate @ {sup[1] * 100:.1f}%"))
+            t.setItem(i, 1, QTableWidgetItem(f"${sup[0]:,.2f}"))
+        if hasattr(self, "report_table"):
+            self._refresh_report()
+
+    # ---- exports --------------------------------------------------------
+    def _import_qbs(self):
+        start = paths.data_dir()
+        src, _ = QFileDialog.getOpenFileName(self, "Import a .qbs into OpenAusBAS/data", start,
+                                             "BAS data (*.qbs)")
+        if not src:
+            return
+        try:
+            dst = paths.import_qbs(src)
+        except Exception as e:
+            QMessageBox.critical(self, "Import", str(e))
+            return
+        self.open_path(dst)
+
+    def open_path(self, path):
+        self.db.close()
+        self.path = path
+        self.db = DataFile(path, read_only=False)
+        self.setWindowTitle("OpenAusBAS - " + os.path.basename(path))
+        self._load_worksheets()
+        self.statusBar().showMessage("Opened " + path)
+
+    def _asksave(self, default_name, flt):
+        start = os.path.join(paths.exports_dir(), default_name)
+        path, _ = QFileDialog.getSaveFileName(self, "Save", start, flt)
+        return path or None
+
+    def _export_bas_pdf(self):
+        if not self.ws:
+            return
+        q = self._quarter()
+        path = self._asksave(f"BAS_{self.ws.fy}.pdf", "PDF (*.pdf)")
+        if not path:
+            return
+        p = path if path.lower().endswith(".pdf") else path + ".pdf"
+        pdf_mod.bas_pdf(self.ws, self._values(q), q,
+                        bas_mod.options(self.db.transactions(self.ws, "extras"), q),
+                        bas_mod.super_estimate(self.db.transactions(self.ws, "wages"), self.ws.tax_year),
+                        p)
+        self.statusBar().showMessage("Wrote " + p)
+
+    def _export_bas_html(self):
+        if not self.ws:
+            return
+        q = self._quarter()
+        path = self._asksave(f"BAS_{self.ws.fy}.html", "HTML (*.html)")
+        if not path:
+            return
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(reports.bas_html(self.ws, self._values(q), q))
+        self.statusBar().showMessage("Wrote " + path)
+
+    def _export_table_pdf(self, kind):
+        if not self.ws:
+            return
+        q = self._filter_quarter(kind)
+        path = self._asksave(f"{self.ws.fy}_{kind}.pdf", "PDF (*.pdf)")
+        if not path:
+            return
+        p = path if path.lower().endswith(".pdf") else path + ".pdf"
+        rows = self.db.transactions(self.ws, kind)
+        if q is not None:
+            rows = [r for r in rows if bas_mod.quarter_of(r.get("entry_date"), self.ws.tax_year) == q]
+        self._write_table_pdf(kind, rows, p, q)
+
+    def _write_table_pdf(self, kind, rows, path, q=None):
+        w = self.ws
+        sub = f"{w.business_name}  ABN {w.abn}  FY {w.fy}"
+        if q:
+            sub += "  " + bas_mod.QUARTERS[q]
+        if kind == "income":
+            head = ["Date", "Category", "Type", "Amount", "Nett GST", "GST", "Notes"]
+            body = [[r.get("entry_date"), r.get("income_category"), r.get("income_type"),
+                     _money(r.get("amount")), _money(r.get("nett_gst")), _money(r.get("gst")),
+                     r.get("notes") or ""] for r in rows]
+            widths = [12, 18, 20, 14, 14, 12, 24]
+            right = {3, 4, 5}
+        elif kind == "expenses":
+            head = ["Date", "Category", "Type", "Amount", "%Use", "Business", "GST", "Notes"]
+            body = [[r.get("entry_date"), r.get("expense_category"), r.get("expense_type"),
+                     _money(r.get("amount")), r.get("business_use"),
+                     _money(r.get("business_amount")), _money(r.get("gst")),
+                     r.get("notes") or ""] for r in rows]
+            widths = [12, 17, 18, 13, 7, 13, 11, 22]
+            right = {3, 4, 5, 6}
+        else:
+            head = ["Date", "Employee", "Wage", "Withheld Type", "Withheld", "Super", "Notes"]
+            body = [[r.get("entry_date"), r.get("employee"), _money(r.get("wage")),
+                     r.get("withheld_type"), _money(r.get("withheld")),
+                     _money(r.get("superannuation")), r.get("notes") or ""] for r in rows]
+            widths = [12, 18, 14, 20, 14, 12, 22]
+            right = {2, 4, 5}
+        pdf_mod.table_pdf(f"{kind.title()} report", sub, head, body, path, widths, right_cols=right,
+                          note="Generated from your own .qbs data. Not financial advice.")
+
+    def _export_table_csv(self, kind):
+        if not self.ws:
+            return
+        q = self._filter_quarter(kind)
+        path = self._asksave(f"{self.ws.fy}_{kind}.csv", "CSV (*.csv)")
+        if not path:
+            return
+        rows = self.db.transactions(self.ws, kind)
+        fn = {"income": reports.income_csv, "expenses": reports.expense_csv,
+              "wages": reports.wages_csv}[kind]
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(fn(rows, self.ws.tax_year, q))
+        self.statusBar().showMessage("Wrote " + path)
+
+
+class NewWorksheetDialog(QDialog):
+    def __init__(self, parent=None, current=None):
+        super().__init__(parent)
+        self.setWindowTitle("New worksheet")
+        self.setMinimumWidth(420)
+        form = QFormLayout(self)
+        self.business = QLineEdit(current.business_name if current else "")
+        self.business.setPlaceholderText("Business name")
+        form.addRow("Business name", self.business)
+        self.abn = QLineEdit(current.abn if current else "")
+        self.abn.setPlaceholderText("e.g. 12 345 678 901")
+        form.addRow("ABN", self.abn)
+        self.year = QSpinBox()
+        self.year.setRange(2000, 2100)
+        self.year.setPrefix("FY ending 30 June ")
+        today = QDate.currentDate()
+        next_fy = today.year() if today.month() <= 6 else today.year() + 1
+        self.year.setValue((current.tax_year + 1) if current else next_fy)
+        form.addRow("Tax year", self.year)
+        self.gst = QDoubleSpinBox()
+        self.gst.setRange(0, 100)
+        self.gst.setDecimals(1)
+        self.gst.setSuffix(" %")
+        self.gst.setValue(current.gst if current else 10.0)
+        form.addRow("GST rate", self.gst)
+        self.copy_cats = QCheckBox("Copy categories from the current worksheet")
+        self.copy_cats.setChecked(True)
+        self.copy_cats.setEnabled(current is not None)
+        form.addRow("", self.copy_cats)
+        hint = QLabel("Columns are cloned from an existing worksheet so the file stays "
+                      "compatible with other BAS software.")
+        hint.setWordWrap(True)
+        hint.setStyleSheet("color:#6b6254")
+        form.addRow("", hint)
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
+                              | QDialogButtonBox.StandardButton.Cancel)
+        bb.accepted.connect(self.accept)
+        bb.rejected.connect(self.reject)
+        form.addRow(bb)
+
+    def data(self):
+        return {"business_name": self.business.text().strip(), "abn": self.abn.text().strip(),
+                "tax_year": self.year.value(), "gst": self.gst.value(),
+                "copy_categories": self.copy_cats.isChecked()}
+
+
+class CategoryDialog(QDialog):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Add category")
+        self.setMinimumWidth(360)
+        form = QFormLayout(self)
+        self.name = QLineEdit()
+        form.addRow("Name", self.name)
+        self.type = QComboBox()
+        self.type.addItems(["EXPENSE", "INCOME"])
+        form.addRow("Type", self.type)
+        self.gst = QComboBox()
+        self.gst.addItems(["Yes", "No"])
+        form.addRow("Includes GST", self.gst)
+        self.buse = QSpinBox()
+        self.buse.setRange(0, 100)
+        self.buse.setValue(100)
+        self.buse.setSuffix(" %")
+        form.addRow("Default business use", self.buse)
+        self.super_pct = QDoubleSpinBox()
+        self.super_pct.setRange(0, 100)
+        self.super_pct.setDecimals(1)
+        form.addRow("Super %", self.super_pct)
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
+                              | QDialogButtonBox.StandardButton.Cancel)
+        bb.accepted.connect(self.accept)
+        bb.rejected.connect(self.reject)
+        form.addRow(bb)
+
+    def data(self):
+        return {"category": self.name.text().strip(), "category_type": self.type.currentText(),
+                "includes_gst": self.gst.currentText(), "business_use": self.buse.value(),
+                "super_percent": self.super_pct.value()}
+
+
+def _first_run_path():
+    """No data file yet: let the user pick a folder, create, or open one.
+
+    Returns the .qbs path to open, or None if the user quits.
+    """
+    box = QMessageBox()
+    box.setIcon(QMessageBox.Icon.Question)
+    box.setWindowTitle("Welcome to OpenAusBAS")
+    box.setText("OpenAusBAS has no data file yet.")
+    box.setInformativeText(
+        "Choose a folder where OpenAusBAS should keep your .qbs data, backups "
+        "and exports, or open an existing .qbs file.\n\n"
+        f"Current folder: {paths.root()}")
+    choose_btn = box.addButton("Choose data folder...",
+                               QMessageBox.ButtonRole.AcceptRole)
+    default_btn = box.addButton("Use default folder",
+                                QMessageBox.ButtonRole.ActionRole)
+    open_btn = box.addButton("Open existing .qbs",
+                             QMessageBox.ButtonRole.ActionRole)
+    quit_btn = box.addButton("Quit", QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(choose_btn)
+    box.exec()
+    clicked = box.clickedButton()
+    if clicked is None or clicked is quit_btn:
+        return None
+    if clicked is choose_btn:
+        folder = QFileDialog.getExistingDirectory(
+            None, "Choose a folder for OpenAusBAS data", os.path.expanduser("~"))
+        if not folder:
+            return None
+        paths.set_saved_root(folder)
+    elif clicked is open_btn:
+        src, _ = QFileDialog.getOpenFileName(
+            None, "Open a .qbs file", paths.data_dir(), "BAS data (*.qbs)")
+        if not src:
+            return None
+        try:
+            return paths.import_qbs(src)
+        except OSError as e:
+            QMessageBox.critical(None, "Open a .qbs file", str(e))
+            return None
+    # Pointing at an existing OpenAusBAS folder should open its data, not
+    # overwrite it with a blank file.
+    existing = paths.default_qbs()
+    if existing:
+        return existing
+    p = paths.default_qbs_path()
+    with DataFile(p, read_only=False):
+        pass
+    return p
+
+
+def main(path=None):
+    app = QApplication(sys.argv)
+    app.setApplicationName("OpenAusBAS")
+    app.setApplicationDisplayName("OpenAusBAS")
+    icon_file = paths.resource_path("open_ausbas", "assets", "icon_512.png")
+    if os.path.exists(icon_file):
+        app.setWindowIcon(QIcon(icon_file))
+    p = path or (sys.argv[1] if len(sys.argv) > 1 else None)
+    if not p:
+        p = paths.default_qbs()
+    if not p:
+        p = _first_run_path()
+        if not p:
+            return
+    win = App(p)
+    screen = app.primaryScreen()
+    if screen is not None:
+        avail = screen.availableGeometry()
+        w = max(860, min(1400, int(avail.width() * 0.92)))
+        h = max(540, min(900, int(avail.height() * 0.90)))
+        win.resize(w, h)
+        win.move(avail.x() + max(0, (avail.width() - w) // 2),
+                 avail.y() + max(0, (avail.height() - h) // 2))
+    win.show()
+    if not win.ws:
+        # Fresh data file (or empty workbook): ask for the first worksheet.
+        QTimer.singleShot(0, win._new_worksheet)
+    app.exec()
+
+
+if __name__ == "__main__":
+    main()

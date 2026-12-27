@@ -1,0 +1,10 @@
+#!/bin/sh
+# OpenAusBAS launcher (macOS + Linux)
+DIR="$(cd "$(dirname "$0")" && pwd)"
+cd "$DIR" || exit 1
+if [ -x "$DIR/.venv/bin/python" ]; then
+    PY="$DIR/.venv/bin/python"
+else
+    PY="python3"
+fi
+exec "$PY" -m open_ausbas.gui_qt "$@"

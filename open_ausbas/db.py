@@ -1,0 +1,441 @@
+"""Read and write .qbs files (plain SQLite 3 databases).
+
+Opened read-only by default so the app can never corrupt the user's data.
+Open with read_only=False to enable add/edit/delete; a timestamped backup of
+the file is made before the first change.
+"""
+import os
+import re
+import shutil
+import sqlite3
+from dataclasses import dataclass
+from datetime import datetime
+
+DEFAULT_SCHEMAS = {
+    "income": ('CREATE TABLE "{name}" (id INTEGER PRIMARY KEY AUTOINCREMENT, '
+               'entry_date DATE, income_category TEXT, income_type TEXT, amount REAL, '
+               'nett_gst REAL, gst REAL, notes TEXT, created_date DATE, attachment BLOB)'),
+    "expenses": ('CREATE TABLE "{name}" (id INTEGER PRIMARY KEY AUTOINCREMENT, '
+                 'entry_date DATE, expense_category TEXT, expense_type TEXT, amount REAL, '
+                 'business_use INTEGER, business_amount REAL, nett_gst REAL, gst REAL, '
+                 'notes TEXT, created_date DATE, attachment BLOB)'),
+    "wages": ('CREATE TABLE "{name}" (id INTEGER PRIMARY KEY AUTOINCREMENT, '
+              'entry_date DATE, employee TEXT, wage REAL, withheld_type TEXT, withheld REAL, '
+              'superannuation REAL, notes TEXT, created_date DATE, attachment BLOB)'),
+    "extras": 'CREATE TABLE "{name}" (id INTEGER PRIMARY KEY, label TEXT, quarter INTEGER, amount REAL)',
+    "categories": ('CREATE TABLE "{name}" (id INTEGER PRIMARY KEY AUTOINCREMENT, '
+                   'category TEXT, category_type TEXT, includes_gst TEXT, '
+                   'super_percent REAL, business_use INTEGER)'),
+}
+KINDS = ("income", "expenses", "wages", "extras", "categories")
+
+# Table schemas needed to create a valid .qbs from scratch. Columns mirror a
+# real .qbs file so the result stays compatible with other BAS software.
+BAS_SCHEMA = (
+    'CREATE TABLE IF NOT EXISTS "bas" (id INTEGER PRIMARY KEY AUTOINCREMENT, '
+    'tax_year INTEGER, business_name TEXT, abn String, bas_name TEXT, gst REAL, '
+    'created_date DATE, complete TEXT, address TEXT, email TEXT, phone TEXT)'
+)
+PREFERENCES_SCHEMA = (
+    'CREATE TABLE IF NOT EXISTS "preferences" (id INTEGER PRIMARY KEY AUTOINCREMENT, '
+    'name TEXT, field1 TEXT, field2 TEXT, field3 INTEGER, field4 INTEGER)'
+)
+
+
+def _r2(x):
+    return round(float(x), 2)
+
+
+def _now():
+    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+@dataclass
+class Worksheet:
+    tax_year: int
+    business_name: str
+    abn: str
+    bas_name: str
+    gst: float
+    complete: bool
+
+    @property
+    def fy(self):
+        return f"{self.tax_year - 1}-{str(self.tax_year)[2:]}"
+
+    @property
+    def label(self):
+        return f"{self.fy}  {self.business_name}"
+
+
+class DataFile:
+    def __init__(self, path, read_only=True):
+        self.path = path
+        self.read_only = read_only
+        self._fresh = False
+        if read_only:
+            self.con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        else:
+            # A brand-new / empty file has nothing to back up and needs the
+            # base tables created before a worksheet can be added.
+            fresh = (not os.path.exists(path)) or os.path.getsize(path) == 0
+            parent = os.path.dirname(os.path.abspath(path))
+            if parent:
+                os.makedirs(parent, exist_ok=True)
+            self.con = sqlite3.connect(path)
+            if fresh:
+                self._fresh = True
+                self._init_schema()
+        self.con.row_factory = sqlite3.Row
+        self._backed_up = False
+
+    def _init_schema(self):
+        self.con.execute(BAS_SCHEMA)
+        self.con.execute(PREFERENCES_SCHEMA)
+        self.con.commit()
+
+    def backup(self):
+        """Copy the .qbs to a timestamped backup inside OpenAusBAS/backups/.
+
+        Backups stay in OpenAusBAS's own folder, never next to any other app.
+        """
+        from . import paths
+        stem = os.path.splitext(os.path.basename(self.path))[0]
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        dest = os.path.join(paths.backups_dir(), f"{stem}-{stamp}.qbs")
+        shutil.copy2(self.path, dest)
+        return dest
+
+    def _ensure_writable(self):
+        if self.read_only:
+            raise PermissionError("database opened read-only")
+        if not self._backed_up:
+            if not self._fresh and os.path.exists(self.path) and os.path.getsize(self.path) > 0:
+                self.backup()
+            self._backed_up = True
+            self._fresh = False
+
+    def close(self):
+        self.con.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        self.close()
+
+    # ---- schema helpers -------------------------------------------------
+    def _cols(self, table):
+        try:
+            return {r["name"] for r in self.con.execute(f'PRAGMA table_info("{table}")')}
+        except sqlite3.Error:
+            return set()
+
+    def _has(self, table):
+        return bool(self._cols(table))
+
+    def _select(self, table, wanted):
+        cols = self._cols(table)
+        cols_present = [c for c in wanted if c in cols]
+        if not cols_present:
+            return []
+        sql = f'SELECT {", ".join(chr(34) + c + chr(34) for c in cols_present)} FROM "{table}"'
+        return [dict(r) for r in self.con.execute(sql)]
+
+    # ---- worksheets -----------------------------------------------------
+    def worksheets(self):
+        rows = self.con.execute(
+            "SELECT tax_year, business_name, abn, bas_name, gst, complete "
+            "FROM bas ORDER BY tax_year"
+        ).fetchall()
+        out = []
+        for r in rows:
+            out.append(
+                Worksheet(
+                    tax_year=int(r["tax_year"]),
+                    business_name=r["business_name"] or "",
+                    abn=r["abn"] or "",
+                    bas_name=r["bas_name"] or "",
+                    gst=float(r["gst"] or 10.0),
+                    complete=str(r["complete"]).upper() == "TRUE",
+                )
+            )
+        return out
+
+    def worksheet(self, tax_year, business_name=None):
+        for w in self.worksheets():
+            if w.tax_year == tax_year and (business_name is None or w.business_name == business_name):
+                return w
+        raise KeyError(f"no worksheet for tax_year {tax_year}")
+
+    # ---- transactions ---------------------------------------------------
+    WANTED = {
+        "income": ["id", "entry_date", "income_category", "income_type", "amount",
+                   "nett_gst", "gst", "notes"],
+        "expenses": ["id", "entry_date", "expense_category", "expense_type", "amount",
+                     "business_use", "business_amount", "nett_gst", "gst", "notes"],
+        "wages": ["id", "entry_date", "employee", "wage", "withheld_type", "withheld",
+                  "superannuation", "notes"],
+        "categories": ["id", "category", "category_type", "includes_gst",
+                       "super_percent", "business_use", "capital", "cogs"],
+        "extras": ["id", "label", "quarter", "amount"],
+    }
+
+    def transactions(self, ws, kind):
+        table = f"{ws.bas_name}_{kind}"
+        if not self._has(table):
+            return []
+        if kind == "categories":
+            # Some legacy category rows have id = NULL; rowid is the stable key.
+            cols = self._cols(table)
+            present = [c for c in self.WANTED[kind] if c in cols]
+            names = ", ".join(f'"{c}"' for c in present)
+            sql = f'SELECT rowid AS _rowid, {names} FROM "{table}"'
+            return [dict(r) for r in self.con.execute(sql)]
+        rows = self._select(table, self.WANTED[kind])
+        if kind in ("income", "expenses", "wages"):
+            rows.sort(key=lambda r: (r.get("entry_date") or "", r.get("id") or 0))
+        return rows
+
+    def preferences(self):
+        if not self._has("preferences"):
+            return []
+        return self._select("preferences", ["id", "name", "field1", "field2", "field3", "field4"])
+
+    # ---- derived fields (must match the stored arithmetic) --------
+    @staticmethod
+    def derive_income(amount, income_type):
+        amount = float(amount or 0)
+        t = (income_type or "").lower()
+        no_gst = ("gst-free" in t) or ("gst free" in t) or ("export" in t)
+        gst = 0.0 if no_gst else _r2(amount / 11)
+        return {"nett_gst": _r2(amount - gst), "gst": gst}
+
+    @staticmethod
+    def derive_expense(amount, business_use, expense_type):
+        amount = float(amount or 0)
+        use = 100.0 if business_use in (None, "") else float(business_use)
+        t = (expense_type or "").lower()
+        no_gst = ("gst-free" in t) or ("gst free" in t)
+        gst = 0.0 if no_gst else _r2(amount / 11)
+        return {
+            "business_use": use,
+            "business_amount": _r2(amount * use / 100.0),
+            "nett_gst": _r2(amount - gst),
+            "gst": gst,
+        }
+
+    # ---- write operations ------------------------------------------------
+    def _insert(self, table, data):
+        cols = self._cols(table)
+        keys = [k for k in data if k in cols]
+        if not keys:
+            raise ValueError(f"no known columns for {table}")
+        ph = ", ".join("?" for _ in keys)
+        names = ", ".join(f'"{k}"' for k in keys)
+        cur = self.con.execute(f'INSERT INTO "{table}" ({names}) VALUES ({ph})',
+                               [data[k] for k in keys])
+        self.con.commit()
+        return cur.lastrowid
+
+    def _update(self, table, row_id, data):
+        cols = self._cols(table)
+        keys = [k for k in data if k in cols]
+        if not keys:
+            raise ValueError(f"no known columns for {table}")
+        sets = ", ".join(f'"{k}" = ?' for k in keys)
+        self.con.execute(f'UPDATE "{table}" SET {sets} WHERE id = ?',
+                         [data[k] for k in keys] + [row_id])
+        self.con.commit()
+
+    def add_transaction(self, ws, kind, data):
+        """kind: income | expenses | wages. Derives GST/business fields."""
+        self._ensure_writable()
+        table = f"{ws.bas_name}_{kind}"
+        d = dict(data)
+        if kind == "income":
+            d.update(self.derive_income(d.get("amount"), d.get("income_type")))
+            d.setdefault("notes", "")
+        elif kind == "expenses":
+            d.update(self.derive_expense(d.get("amount"), d.get("business_use"), d.get("expense_type")))
+            d.setdefault("notes", "")
+        elif kind == "wages":
+            d.setdefault("notes", "")
+        d.setdefault("created_date", _now())
+        return self._insert(table, d)
+
+    def update_transaction(self, ws, kind, row_id, data):
+        self._ensure_writable()
+        table = f"{ws.bas_name}_{kind}"
+        d = dict(data)
+        if kind == "income":
+            d.update(self.derive_income(d.get("amount"), d.get("income_type")))
+        elif kind == "expenses":
+            d.update(self.derive_expense(d.get("amount"), d.get("business_use"), d.get("expense_type")))
+        self._update(table, row_id, d)
+
+    def delete_transaction(self, ws, kind, row_id):
+        self._ensure_writable()
+        table = f"{ws.bas_name}_{kind}"
+        self.con.execute(f'DELETE FROM "{table}" WHERE id = ?', (row_id,))
+        self.con.commit()
+
+    def add_category(self, ws, data):
+        self._ensure_writable()
+        table = f"{ws.bas_name}_categories"
+        d = dict(data)
+        d.setdefault("category_type", "EXPENSE")
+        return self._insert(table, d)
+
+    def delete_category(self, ws, rowid):
+        self._ensure_writable()
+        self.con.execute(f'DELETE FROM "{ws.bas_name}_categories" WHERE rowid = ?', (rowid,))
+        self.con.commit()
+
+    def _update_rowid(self, table, rowid, data):
+        cols = self._cols(table)
+        keys = [k for k in data if k in cols]
+        if not keys:
+            raise ValueError(f"no known columns for {table}")
+        sets = ", ".join(f'"{k}" = ?' for k in keys)
+        self.con.execute(f'UPDATE "{table}" SET {sets} WHERE rowid = ?',
+                         [data[k] for k in keys] + [rowid])
+        self.con.commit()
+
+    def update_category(self, ws, rowid, data):
+        """Update a category; if the name changed, rename it in this
+        worksheet's transactions too (income / expenses / wages).
+        Returns the number of transaction rows updated.
+        """
+        self._ensure_writable()
+        table = f"{ws.bas_name}_categories"
+        d = dict(data)
+        old = self.con.execute(
+            f'SELECT category, category_type FROM "{table}" WHERE rowid = ?', (rowid,)
+        ).fetchone()
+        self._update_rowid(table, rowid, d)
+        new_name = d.get("category")
+        updated = 0
+        if old is not None and new_name is not None and old["category"] != new_name:
+            ctype = (old["category_type"] or d.get("category_type") or "").upper()
+            mapping = {"INCOME": ("income", "income_category"),
+                       "EXPENSE": ("expenses", "expense_category"),
+                       "EMPLOYEE": ("wages", "employee")}
+            kind, col = mapping.get(ctype, (None, None))
+            if kind and self._has(f"{ws.bas_name}_{kind}"):
+                tgt = f"{ws.bas_name}_{kind}"
+                cur = self.con.execute(
+                    f'UPDATE "{tgt}" SET "{col}" = ? WHERE "{col}" = ?',
+                    (new_name, old["category"]))
+                updated = cur.rowcount or 0
+                self.con.commit()
+        return updated
+
+    def set_extra(self, ws, label, quarter, amount):
+        self._ensure_writable()
+        table = f"{ws.bas_name}_extras"
+        row = self.con.execute(
+            f'SELECT id FROM "{table}" WHERE label = ? AND quarter = ?', (label, quarter)
+        ).fetchone()
+        if row:
+            self.con.execute(f'UPDATE "{table}" SET amount = ? WHERE id = ?', (float(amount), row["id"]))
+        else:
+            self.con.execute(f'INSERT INTO "{table}" (label, quarter, amount) VALUES (?, ?, ?)',
+                             (label, quarter, float(amount)))
+        self.con.commit()
+
+    # ---- worksheets ------------------------------------------------------
+    def worksheet_counts(self, ws):
+        return {k: len(self.transactions(ws, k)) for k in KINDS}
+
+    def _clone_schema(self, template_table, new_table):
+        row = self.con.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (template_table,)
+        ).fetchone()
+        if not row or not row["sql"]:
+            return False
+        sql = re.sub(r"(?<![\w])" + re.escape(template_table) + r"(?![\w])",
+                     new_table, row["sql"], count=1)
+        self.con.execute(sql)
+        return True
+
+    def create_worksheet(self, business_name, abn="", tax_year=None, gst=10.0,
+                         copy_categories=True):
+        """Create a worksheet for business_name / financial year ending tax_year.
+
+        Table names and columns mirror an existing worksheet so the file stays
+        compatible with other BAS software. Categories are copied from the most recent
+        worksheet for the same business (or the latest overall).
+        """
+        self._ensure_writable()
+        business_name = (business_name or "").strip()
+        if not business_name:
+            raise ValueError("business name is required")
+        if tax_year is None:
+            raise ValueError("tax year is required")
+        tax_year = int(tax_year)
+        existing = self.worksheets()
+        if any(w.tax_year == tax_year and w.business_name.lower() == business_name.lower()
+               for w in existing):
+            raise ValueError(f"a worksheet already exists for {business_name} in "
+                             f"{tax_year - 1}-{str(tax_year)[2:]}")
+        prefix = re.sub(r"[^a-z0-9]", "", business_name.lower()) or "business"
+        base = f"{prefix}{tax_year}"
+        bas_name = base
+        n = 1
+        while any(w.bas_name == bas_name for w in existing) or self._has(f"{bas_name}_income"):
+            n += 1
+            bas_name = f"{base}_{n}"
+
+        same = [w for w in existing if w.business_name.lower() == business_name.lower()]
+        tmpl = (max(same, key=lambda w: w.tax_year) if same else
+                (max(existing, key=lambda w: w.tax_year) if existing else None))
+        for kind in KINDS:
+            new_t = f"{bas_name}_{kind}"
+            cloned = False
+            if tmpl and self._has(f"{tmpl.bas_name}_{kind}"):
+                cloned = self._clone_schema(f"{tmpl.bas_name}_{kind}", new_t)
+            if not cloned:
+                self.con.execute(DEFAULT_SCHEMAS[kind].format(name=new_t))
+
+        self._insert("bas", {
+            "tax_year": tax_year, "business_name": business_name, "abn": abn,
+            "bas_name": bas_name, "gst": float(gst), "created_date": _now(),
+            "complete": "FALSE",
+        })
+
+        if copy_categories and tmpl:
+            src = f"{tmpl.bas_name}_categories"
+            dst = f"{bas_name}_categories"
+            scols = self._cols(src)
+            dcols = self._cols(dst)
+            keep = [c for c in ("category", "category_type", "includes_gst", "super_percent",
+                                "business_use", "cogs", "capital")
+                    if c in scols and c in dcols]
+            if keep:
+                names = ", ".join(f'"{c}"' for c in keep)
+                rows = self.con.execute(f'SELECT {names} FROM "{src}"').fetchall()
+                ph = ", ".join("?" for _ in keep)
+                for r in rows:
+                    self.con.execute(f'INSERT INTO "{dst}" ({names}) VALUES ({ph})',
+                                     [r[c] for c in keep])
+        self.con.commit()
+        for w in self.worksheets():
+            if w.bas_name == bas_name:
+                return w
+        raise RuntimeError("worksheet creation failed")
+
+    def delete_worksheet(self, ws):
+        """Delete a worksheet and its five tables."""
+        self._ensure_writable()
+        for kind in KINDS:
+            self.con.execute(f'DROP TABLE IF EXISTS "{ws.bas_name}_{kind}"')
+        self.con.execute("DELETE FROM bas WHERE bas_name = ?", (ws.bas_name,))
+        self.con.commit()
+
+    def duplicate_worksheet(self, ws, tax_year=None, business_name=None):
+        """Create a new worksheet mirroring ws (categories only, not transactions)."""
+        self._ensure_writable()
+        return self.create_worksheet(business_name or ws.business_name, ws.abn,
+                                     tax_year or (ws.tax_year + 1), ws.gst,
+                                     copy_categories=True)
