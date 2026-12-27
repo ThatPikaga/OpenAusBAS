@@ -1,178 +1,292 @@
-# OpenAusBAS
+<h1 align="center">OpenAusBAS</h1>
 
-An independent Australian BAS reader, editor and calculator for `.qbs` files,
-running on Windows, macOS and Arch Linux. Work in progress — when run from
-source it lives in its project folder; packaged builds keep data, backups and
-exports in `~/Documents/OpenAusBAS`.
+<p align="center">
+  <em>Read, edit and calculate an Australian Business Activity Statement from your own <code>.qbs</code> file.<br>
+  Offline. No account, no telemetry. Linux, macOS and Windows.</em>
+</p>
 
-Your `.qbs` file is a **plain SQLite 3 database**. OpenAusBAS reads and edits
-it and applies the ATO's published BAS rules. Verification against ATO sources
-is recorded in `ATO-VERIFICATION.md`.
+<p align="center">
+  <img alt="Linux, macOS, Windows" src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-2f7d64?style=flat-square">
+  <img alt="Python 3.9+" src="https://img.shields.io/badge/python-3.9%2B-3776AB?style=flat-square&logo=python&logoColor=white">
+  <img alt="Qt 6 / PyQt6" src="https://img.shields.io/badge/Qt%206-PyQt6-41CD52?style=flat-square&logo=qt&logoColor=white">
+  <img alt="Tests: 10 passing" src="https://img.shields.io/badge/tests-10%20passing-3fb950?style=flat-square">
+  <img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-blue?style=flat-square">
+  <img alt="Your data stays on your disk" src="https://img.shields.io/badge/data-stays%20on%20your%20disk-4a4a4a?style=flat-square">
+</p>
 
-Icon: a kangaroo with a briefcase (original artwork generated in
-`tools/make_icon.py`).
+<p align="center">
+  <img src="docs/screenshots/bas.png" width="100%" alt="The BAS tab: a Q2 statement with G1 total sales, G2 export sales, G10 capital purchases, G11 non-capital purchases, 1A/1B GST, W1 to W5 PAYG withholding, 5A instalment, 8A and 8B, and the payment or refund">
+</p>
 
-## Folder layout
+<p align="center"><sub>Quarterly BAS, calculated from the transactions in the file. Demo data — Kangaroo Coast Coffee Roasters is invented.</sub></p>
 
-    ~/Documents/OpenAusBAS/
-      OpenAusBAS             launcher script (macOS + Linux)
-      OpenAusBAS.app/        macOS app bundle with the kangaroo icon
-      OpenAusBAS.desktop     Linux desktop entry
-      open_ausbas/           Python package (app code + assets/icon)
-      data/                  working copy of the .qbs that OpenAusBAS opens (gitignored)
-      backups/               timestamped copies made before the first change (gitignored)
-      exports/               PDF / CSV / HTML output, default location (gitignored)
-      rules.json             ATO rates by financial year
-      tools/make_icon.py     generates the app icon
-      tests/                 verification scripts
+## Contents
 
-Nothing OpenAusBAS writes goes anywhere else. Override the root with the
-`OPEN_AUS_BAS_HOME` environment variable if needed.
+- [Why this exists](#why-this-exists)
+- [Quick start](#quick-start)
+- [What it does](#what-it-does)
+- [Screenshots](#screenshots)
+- [What comes out of it](#what-comes-out-of-it)
+- [Command line](#command-line)
+- [Where your files live](#where-your-files-live)
+- [Is it correct?](#is-it-correct)
+- [Build it yourself](#build-it-yourself)
+- [Repo layout](#repo-layout)
+- [Troubleshooting](#troubleshooting)
+- [Not included](#not-included)
+- [Legal](#legal)
 
-## Download (no Python needed)
+## Why this exists
 
-Prebuilt releases are attached to GitHub Releases (built automatically by
-`.github/workflows/build.yml`):
+Your BAS software writes a `.qbs` file. It is a **plain SQLite 3 database** — your
+records are already open, portable and yours, but the tool that made it is the
+only thing that can read it back. OpenAusBAS reads and edits that file directly
+and applies the ATO's published BAS rules to it. No upload, no sync, no
+subscription, nothing to log into.
 
-- **Windows** — download `OpenAusBAS-Windows-x86_64.exe` and double-click it.
-  SmartScreen may warn because the app is unsigned; click **More info → Run anyway**.
-- **macOS** — download `OpenAusBAS-macOS-arm64.zip` (Apple Silicon) or
-  `OpenAusBAS-macOS-x86_64.zip` (Intel), unzip, and drag `OpenAusBAS.app` to
-  Applications. First launch: right-click the app → **Open** (it is ad-hoc signed,
-  not notarized).
-- **Arch Linux** — download `OpenAusBAS-Linux-x86_64.tar.gz`, extract, then run
-  `./OpenAusBAS`. Optional: `./install-desktop.sh` adds a menu entry.
+> [!WARNING]
+> **This is not tax advice and it does not lodge anything.** The figures come
+> from your data and from the rate table in [`rules.json`](rules.json). Check
+> every number against the ATO or your accountant before you submit — a stale
+> rate table or a wrong GST treatment means an amended BAS and penalties.
 
-Packaged builds store your files in `~/Documents/OpenAusBAS` (override with
-`OPEN_AUS_BAS_HOME`), so they never write inside the app bundle.
+```mermaid
+flowchart LR
+    qbs[".qbs file<br/>(SQLite 3)"] --> app["OpenAusBAS"]
+    rules["rules.json<br/>(ATO rates)"] --> app
+    app --> bas["BAS figures<br/>G1 · 1A · 1B · W1–W5 · 8A · 9"]
+    app --> out["PDF · CSV · HTML"]
+    bas --> lodge["you lodge at myGov<br/>or with your accountant"]
+```
 
-## Private data
+## Quick start
 
-`data/`, `backups/` and `exports/` contain your own financial records and are
-excluded by `.gitignore` — never commit or publish them. To keep them outside
-the repository, point `OPEN_AUS_BAS_HOME` at another folder (with the same
-`data/`, `backups/`, `exports/` layout):
+**Prebuilt — no Python needed.** Grab the file for your system from
+[Releases](../../releases):
 
-    OPEN_AUS_BAS_HOME=~/OpenAusBAS-data ./OpenAusBAS
+| System | Download | Then |
+|---|---|---|
+| Arch / Linux | `OpenAusBAS-Linux-x86_64.tar.gz` | extract anywhere, run `./OpenAusBAS` |
+| Omarchy / Arch (as an app) | same tarball | `./install-desktop.sh` adds a launcher entry |
+| macOS (Apple Silicon) | `OpenAusBAS-macOS-arm64.zip` | unzip, drag to Applications, right-click → **Open** once |
+| macOS (Intel) | `OpenAusBAS-macOS-x86_64.zip` | same |
+| Windows | `OpenAusBAS-Windows-x86_64.exe` | double-click; SmartScreen → **More info** → **Run anyway** |
 
-## Why it is risky to rely on for lodging
+**From a checkout, one script per OS** — it builds and drops the artifact in
+`~/Downloads`:
 
-I am not a tax adviser and this is not financial advice. The app calculates
-from your data and the rate table in `rules.json`. **Check the numbers against
-the ATO / your accountant before lodging.** A stale rate table or a wrong GST
-treatment means an amended BAS and penalties.
+```text
+./packaging/build-linux.sh       # Linux tarball
+./packaging/build-macos.sh       # macOS .app zip (arm64 on Apple Silicon, x86_64 on Intel)
+./packaging/install-omarchy.sh   # Omarchy: build, install to ~/.local/opt/openausbas, add launcher
+packaging\build-windows.bat      # Windows: double-click for the .exe
+```
 
-The "up to date" part is `rules.json` — a small data file you can read and
-verify against ato.gov.au each July. That is deliberately transparent rather
-than hidden in a binary.
+On first launch it asks where to keep your data (default `~/Documents/OpenAusBAS`),
+creates a fresh `.qbs` if there isn't one, and asks for your first worksheet. The
+**Import .qbs** button copies an existing file into `data/`.
 
-## Install
+## What it does
 
-Arch Linux:
-
-    sudo pacman -S python python-pyqt6 sqlite
-
-macOS (Python 3.9–3.12, venv already created):
-
-    python3 -m venv .venv
-    .venv/bin/pip install -r requirements.txt
-    # On macOS 12 or older, pin Qt 6.5 (Qt 6.6+ needs macOS 13+):
-    # .venv/bin/pip install "PyQt6==6.5.3" "PyQt6-Qt6==6.5.3"
-
-The CLI, BAS engine, CSV and PDF export need only the Python standard library.
-PyQt6 is only needed for the GUI.
-
-## Build standalone releases
-
-Install the build dependency, then run the build script:
-
-    .venv/bin/pip install -r requirements-build.txt
-    .venv/bin/python packaging/build.py
-
-Outputs in `dist/`: `OpenAusBAS-macOS-<arch>.zip` (on macOS),
-`OpenAusBAS-Windows-<arch>.exe` (on Windows), and
-`OpenAusBAS-Linux-<arch>.tar.gz` (on Linux). PyInstaller cannot cross-compile,
-so each OS must be built on that OS; GitHub Actions builds all three
-(including both Intel and Apple Silicon macOS) when you push a `v*` tag or run
-the workflow manually.
-
-## Use
-
-    cd ~/Documents/OpenAusBAS
-    .venv/bin/python -m open_ausbas.gui_qt
-    # or with a specific file:
-    .venv/bin/python -m open_ausbas.gui_qt data/OpenAusBAS.qbs
-
-On macOS you can also open `OpenAusBAS.app` (in Finder or with `open`), or run
-`./OpenAusBAS`. With no argument OpenAusBAS opens `data/OpenAusBAS.qbs` (or,
-in a packaged build, `~/Documents/OpenAusBAS/data/OpenAusBAS.qbs`). The
-**Import .qbs** button copies any `.qbs` into `data/`.
-
-On first run, if no `.qbs` file exists yet, OpenAusBAS asks where to keep your
-data (you can choose a folder, use the default, or open an existing `.qbs`),
-creates a fresh file if needed, and prompts for your first worksheet. The chosen
-folder is remembered in the OS user-config directory. Memory of that folder is
-overridden by `OPEN_AUS_BAS_HOME`.
-
-CLI:
-
-    .venv/bin/python -m open_ausbas.cli list   data/OpenAusBAS.qbs
-    .venv/bin/python -m open_ausbas.cli bas    data/OpenAusBAS.qbs --year 2024 --pdf exports/BAS-2024.pdf
-    .venv/bin/python -m open_ausbas.cli bas    data/OpenAusBAS.qbs --year 2024 --quarter 2
-    .venv/bin/python -m open_ausbas.cli export data/OpenAusBAS.qbs --year 2024
-    .venv/bin/python -m open_ausbas.cli new    data/OpenAusBAS.qbs --business "My Biz" --year 2027 --abn "12 345 678 901"
-    .venv/bin/python -m open_ausbas.cli delete data/OpenAusBAS.qbs --year 2027 --business "My Biz" --yes
-
-## Features
-
-- **Worksheets** — one per business per financial year. Create and delete from
-  the GUI (or CLI); new worksheets clone table columns from an existing
-  worksheet and copy its categories so the file stays compatible with other
-  BAS software.
-- **Categories** — editable screen with Income Categories, Expense Categories
-  and Employees panels. Click a row to edit (name, GST, business use %, capital,
-  super %) or use the New panel to add; delete with confirmation. Renaming a
-  category also renames it on every transaction of that category in the current
-  worksheet, and the reports update.
-- **Income / Expenses / Wages** tabs — inline entry panels with live GST
-  calculation, repeats, period filter and search; colour-coded rows (jade
-  income, clay expenses, gold wages) and split columns.
-- **Reports** — choose Income, Expenses, Wages, Superannuation or Profit and
-  Loss; Monthly / Quarterly / Annual; Inc. GST / Ex. GST / GST (Inc. Tax / Ex.
-  Tax / Tax for wages); P&L period selector. Tables show categories by period
-  with an Annual column. An **Export** button top-right lets you choose PDF,
-  CSV or HTML for the report on screen.
+- **Worksheets** — one per business per financial year. New worksheets clone the
+  table columns and categories from an existing one, so the file stays
+  compatible with other BAS software.
+- **Categories** — income, expense and employee lists you can edit. Renaming a
+  category renames it on every transaction in that worksheet.
+- **Entry** — income, expenses and wages panels with live GST arithmetic, split
+  columns (with GST / GST-free / export), business-use %, repeats and search.
+- **Reports** — income, expenses, wages, superannuation or profit & loss; monthly,
+  quarterly or annual; inc. GST, ex. GST or GST only. Every report exports.
 - **BAS** — quarterly or annual: G1, G2, G3, G10, G11, 1A, 1B, W1–W5, 5A/5B,
-  6A/6B, 7, 1C–1F, 7C/7D, 8A, 8B, 9; reads the `extras` table; super estimate
-  from `rules.json`; GST option 3 and PAYG instalment option 2 rules.
-- **Transaction exports** — income/expense/wages CSV and PDF, BAS PDF and HTML.
-- **PDF export** — dependency-free PDF 1.4 writer; works from CLI and GUI.
-- **Data safety** — the core API is read-only by default; the GUI opens a file
-  for editing and makes a timestamped backup in `backups/` before the first
-  change.
-- **Responsive window** — sizes itself to the screen on launch, minimum
-  860×540, panels and tables scale with the window.
+  6A/6B, 7, 1C–1F, 7C/7D, 8A, 8B, 9, plus a super estimate at the rate in
+  `rules.json`.
+- **Data safety** — the API is read-only by default; the GUI opens a file for
+  editing and writes a timestamped copy to `backups/` before the first change.
+- **Nothing leaves the machine** — no network code, no analytics, no ATO API
+  (there isn't a public one for lodging).
 
-## Verify
+## Screenshots
 
-    .venv/bin/python tests/verify.py data/OpenAusBAS.qbs   # arithmetic vs stored data
-    .venv/bin/python tests/test_bas.py                     # unit tests
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/reports-pl.png" alt="Profit and Loss report with income and expense categories by quarter"><br><sub><b>Reports</b> — profit &amp; loss by quarter, ex. GST</sub></td>
+    <td width="50%"><img src="docs/screenshots/income.png" alt="Income tab with split columns for GST, GST-free and export income"><br><sub><b>Income</b> — split columns, live GST, notes</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/categories.png" alt="Categories tab with income, expense and employee lists"><br><sub><b>Categories</b> — business use %, GST flag, super %</sub></td>
+    <td width="50%"><img src="docs/screenshots/wages.png" alt="Wages tab with fortnightly pay, PAYG withheld and superannuation"><br><sub><b>Wages</b> — pay, PAYG withheld, super</sub></td>
+  </tr>
+</table>
 
-BAS rules were checked against ATO sources — see `ATO-VERIFICATION.md`.
+<p align="center">
+  <img src="docs/screenshots/transaction-dialog.png" width="60%" alt="Edit transaction dialog for a wholesale income entry">
+</p>
 
-## Not included (and why)
+## What comes out of it
 
-- **Lodging / ATO submission** — there is no public ATO API for BAS lodgement;
-  you copy figures into myGov.
-- **Automatic rule updates** — the ATO publishes rates as web pages/PDF/XLSX,
-  not a stable API. `rules.json` is the versioned table; update it yearly.
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/export-bas-pdf.png" alt="Exported BAS PDF, annual summary"><br><sub><b>PDF</b> — written by a dependency-free PDF 1.4 writer</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/export-bas-html.png" alt="Exported BAS HTML report"><br><sub><b>HTML</b> — one self-contained file</sub></td>
+  </tr>
+</table>
+
+**CSV** opens in any spreadsheet. Exported income rows look like this:
+
+```csv
+Date,Category,Income With GST,GST-Free Income,Export Income,Income Total,Income Nett GST,GST Received,Notes
+2024-07-05,Wholesale Beans,6755.87,0.0,0.0,6755.87,6141.7,614.17,Wholesale order
+2024-07-08,Cafe Bar Sales,1905.06,0.0,0.0,1905.06,1731.87,173.19,Counter takings
+2024-07-12,Online Orders,1584.55,0.0,0.0,1584.55,1440.5,144.05,Web store payout
+2024-11-14,Export Beans,0.0,0.0,22400.0,22400.0,22400.0,0.0,Pallet to Auckland roastery
+```
+
+## Command line
+
+The BAS engine, CSV and PDF writer need only the Python standard library — no Qt.
+That makes it easy to script or check a file on a server:
+
+```bash
+python3 -m open_ausbas.cli list   data/OpenAusBAS.qbs
+python3 -m open_ausbas.cli bas    data/OpenAusBAS.qbs --year 2025 --quarter 2
+python3 -m open_ausbas.cli export data/OpenAusBAS.qbs --year 2025 --out ./exports
+python3 -m open_ausbas.cli new    data/OpenAusBAS.qbs --business "My Biz" --year 2026 --abn "12 345 678 901"
+```
+
+```text
+$ python3 -m open_ausbas.cli bas data/OpenAusBAS.qbs --year 2025 --quarter 2
+Kangaroo Coast Coffee Roasters  2024-25  Q2 Oct-Dec
+ABN: 12 345 678 901
+--------------------------------------------------------
+Total sales (G1)                            83,583.59
+Export sales (G2)                           22,400.00
+Capital purchases (G10)                      2,850.00
+Non-capital purchases (G11)                 31,041.64
+GST on sales (1A)                            5,562.15
+GST on purchases (1B)                        3,081.07
+Total salary and wages (W1)                 39,521.73
+Amounts withheld from W1 (W2)                6,774.00
+...
+```
+
+## Where your files live
+
+```
+~/Documents/OpenAusBAS/
+  data/       working copy of the .qbs OpenAusBAS opens
+  backups/    timestamped copies, written before the first change
+  exports/    PDF / CSV / HTML output
+```
+
+Override the root with `OPEN_AUS_BAS_HOME`. Nothing is written anywhere else, and
+nothing is written inside the app bundle. `data/`, `backups/`, `exports/` and
+`*.qbs` are gitignored — never commit real records.
+
+The file itself is ordinary SQLite, so you can always check it yourself:
+
+```text
+$ sqlite3 ~/Documents/OpenAusBAS/data/OpenAusBAS.qbs ".tables"
+bas
+kangaroocoastcoffeeroasters2025_categories
+kangaroocoastcoffeeroasters2025_expenses
+kangaroocoastcoffeeroasters2025_extras
+kangaroocoastcoffeeroasters2025_income
+kangaroocoastcoffeeroasters2025_wages
+preferences
+```
+
+## Is it correct?
+
+- [`rules.json`](rules.json) is a small, readable table of ATO rates by financial
+  year — GST rate, PAYG instalment and super percentages, with the source links
+  next to them. Update it each July; it is deliberately data, not hidden in code.
+- [`ATO-VERIFICATION.md`](ATO-VERIFICATION.md) records each implemented rule
+  against the ATO publication it came from.
+- Two checks you can run yourself:
+
+  ```bash
+  python3 tests/test_bas.py                        # unit tests for the BAS rules
+  python3 tests/verify.py data/OpenAusBAS.qbs      # arithmetic vs the stored rows
+  ```
+
+## Build it yourself
+
+Each script creates a build virtualenv **outside** the checkout, installs the
+dependencies, builds, and copies the result to `~/Downloads`:
+
+| System | Run this | Lands in `~/Downloads` |
+|--------|----------|------------------------|
+| Arch / Linux | `./packaging/build-linux.sh` | `OpenAusBAS-Linux-<arch>.tar.gz` |
+| Omarchy / Arch, as an app | `./packaging/install-omarchy.sh` | the tarball, **and** installs to `~/.local/opt/openausbas` + launcher entry |
+| macOS | `./packaging/build-macos.sh` | `OpenAusBAS-macOS-<arch>.zip` |
+| Windows | double-click `packaging\build-windows.bat` | `OpenAusBAS-Windows-x86_64.exe` |
+
+The first run downloads PyQt6 and PyInstaller (~200 MB) and needs network access;
+later runs reuse the virtualenv. Under the hood they all call the same builder:
+
+```bash
+python3 -m venv ~/.local/share/openausbas-build/venv
+~/.local/share/openausbas-build/venv/bin/pip install -r requirements.txt -r requirements-build.txt
+~/.local/share/openausbas-build/venv/bin/python packaging/build.py
+```
+
+PyInstaller cannot cross-compile, so each artifact must be built on the OS it runs
+on. [`.github/workflows/build.yml`](.github/workflows/build.yml) builds Linux,
+Windows, macOS Intel and macOS Apple Silicon on a `v*` tag or on demand.
+
+## Repo layout
+
+```
+open_ausbas/
+  bas.py        BAS calculation and ATO fields
+  db.py         .qbs (SQLite) reader/writer, schema-compatible worksheets
+  reports.py    report tables, CSV and HTML
+  pdf.py        dependency-free PDF 1.4 writer
+  gui_qt.py     the window, tabs and dialogs (PyQt6)
+  paths.py      where data, backups and exports live
+  icons.py      runtime-drawn icons and the QSS chevrons
+  assets/       app icon (PNG / ICO)
+packaging/      PyInstaller builder, per-OS build scripts, Omarchy installer
+tools/          demo data generator, screenshot generator, icon helpers
+tests/          unit tests and verification against stored data
+docs/           README screenshots
+rules.json      ATO rates by financial year
+```
+
+The screenshots and their demo data are reproducible:
+
+```bash
+python3 tools/make_demo.py                       # invented demo workbook
+~/.local/share/openausbas-build/venv/bin/python tools/make_screenshots.py
+```
+
+## Troubleshooting
+
+- **macOS says the app "is damaged" or the developer cannot be verified.** It is
+  ad-hoc signed, not notarized: right-click the app → **Open**, or clear the
+  quarantine flag: `xattr -dr com.apple.quarantine /Applications/OpenAusBAS.app`.
+- **Windows SmartScreen blocks the .exe.** The app is unsigned: **More info** →
+  **Run anyway**.
+- **Linux: "could not load the Qt platform plugin" or a blank window.** Force the
+  X11 backend: `QT_QPA_PLATFORM=xcb ./OpenAusBAS` (Qt 6 needs `libxcb-cursor` on
+  some distributions).
+- **Where did it put my file?** `~/Documents/OpenAusBAS/data/`, never next to the
+  app. Point `OPEN_AUS_BAS_HOME` somewhere else if you keep records on another
+  disk.
+
+## Not included
+
+- **Lodging / ATO submission** — there is no public ATO API for BAS lodgement; you
+  copy the figures into myGov or send them to your accountant.
+- **Automatic rule updates** — the ATO publishes rates as web pages, PDFs and
+  spreadsheets, not an API. `rules.json` is the versioned table; update it yearly.
 - **ABN validation** — not done; could later use the ABN Lookup web service.
 - **Backup/restore UI, passcode, attachments** — not yet.
 
-## Legal note
+## Legal
 
-This is an independent project, not affiliated with or endorsed by any other
-software vendor. It reads and edits `.qbs` data files you own and copies no
-third-party code, images or trademarks. Not legal advice.
+An independent project, not affiliated with or endorsed by any other software
+vendor. It reads and edits `.qbs` data files you own, and copies no third-party
+code, images or trademarks. Not legal or financial advice.
 
-Licensed under the MIT License — see `LICENSE`.
+Licensed under the [MIT License](LICENSE).

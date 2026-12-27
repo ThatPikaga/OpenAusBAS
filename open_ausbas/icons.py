@@ -1,4 +1,8 @@
 """Runtime-drawn icons for tabs and buttons (QPainter, no extra dependencies)."""
+import os
+import sys
+import tempfile
+
 from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import (QBrush, QColor, QIcon, QLinearGradient, QPainter,
                          QPainterPath, QPen, QPixmap)
@@ -231,3 +235,48 @@ def action_icon(name, size=32, color=None):
         p.drawLine(QPointF(s * 0.20, s * 0.76), QPointF(s * 0.80, s * 0.76))
     p.end()
     return QIcon(pm)
+
+
+def _cache_dir():
+    """A writable folder for the small PNGs that Qt style sheets must load."""
+    if sys.platform == "win32":
+        base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    elif sys.platform == "darwin":
+        base = os.path.join(os.path.expanduser("~"), "Library", "Caches")
+    else:
+        base = (os.environ.get("XDG_CACHE_HOME")
+                or os.path.join(os.path.expanduser("~"), ".cache"))
+    path = os.path.join(base, "OpenAusBAS")
+    try:
+        os.makedirs(path, exist_ok=True)
+        return path
+    except OSError:
+        path = os.path.join(tempfile.gettempdir(), "OpenAusBAS")
+        os.makedirs(path, exist_ok=True)
+        return path
+
+
+def chevron_png(color="#24324a", size=48, up=False):
+    """A chevron arrow written to a PNG, for QComboBox::down-arrow in QSS.
+
+    Qt style sheets can only show an image from a file, so the glyph is drawn
+    once and cached (a 48px file scaled down stays crisp on HiDPI screens).
+    """
+    ink = QColor(color)
+    tail = "up" if up else "down"
+    path = os.path.join(_cache_dir(), f"chevron-{tail}-{ink.name()[1:]}.png")
+    if os.path.exists(path):
+        return path
+    pm, p = _start(size)
+    s = float(size)
+    p.setPen(QPen(ink, max(2.0, s * 0.14), Qt.PenStyle.SolidLine,
+                   Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+    if up:
+        p.drawLine(QPointF(s * 0.22, s * 0.60), QPointF(s * 0.50, s * 0.35))
+        p.drawLine(QPointF(s * 0.50, s * 0.35), QPointF(s * 0.78, s * 0.60))
+    else:
+        p.drawLine(QPointF(s * 0.22, s * 0.40), QPointF(s * 0.50, s * 0.65))
+        p.drawLine(QPointF(s * 0.50, s * 0.65), QPointF(s * 0.78, s * 0.40))
+    p.end()
+    pm.save(path, "PNG")
+    return path

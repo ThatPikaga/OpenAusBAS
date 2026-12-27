@@ -124,6 +124,79 @@ def banner_style(bg, fg="#24324a", size=15):
             " font-weight: 600; padding: 8px 12px; border-radius: 5px; }")
 
 
+def _qss_path(path):
+    """Style sheets want URL paths with forward slashes."""
+    return path.replace(os.sep, "/")
+
+
+def app_stylesheet():
+    """The whole window look: rounded buttons, tabs, and matching dropdowns.
+
+    QComboBox picks up the same pill shape as QPushButton; its native
+    beveled arrow button is replaced by a chevron drawn in icons.chevron_png
+    so a combo no longer looks like a Windows XP control.
+    """
+    chevron = _qss_path(icons.chevron_png("#24324a"))
+    chevron_up = _qss_path(icons.chevron_png("#5f574b", up=True))
+    chevron_down = _qss_path(icons.chevron_png("#5f574b"))
+    return f"""
+QPushButton {{ padding: 5px 12px; border-radius: 9px;
+    border: 1px solid #d6cbb8; background-color: #faf6ee; }}
+QPushButton:hover {{ background-color: #e9f3ed; border-color: #1f9d78; }}
+QPushButton:pressed {{ background-color: #d6e9df; }}
+QPushButton:disabled {{ color: #9a9386; background-color: #efeae0; }}
+QPushButton:checked {{ background-color: #0a5a46; color: white;
+    border: 1px solid #074536; }}
+QTabWidget::pane {{ border: 1px solid #d9cfbd; }}
+QTabBar::tab {{ padding: 6px 14px; border-top-left-radius: 9px;
+    border-top-right-radius: 9px; margin-right: 2px;
+    background-color: #efe9dc; }}
+QTabBar::tab:selected {{ background-color: #fffdf8; font-weight: 600; }}
+QLineEdit, QDateEdit, QSpinBox, QDoubleSpinBox {{
+    border: 1px solid #d6cbb8; border-radius: 6px; padding: 3px 6px; }}
+QDateEdit {{ padding-right: 22px; }}
+QSpinBox, QDoubleSpinBox {{ padding-right: 20px; }}
+QDateEdit::drop-down {{ subcontrol-origin: padding;
+    subcontrol-position: center right; width: 20px; border: none;
+    background: transparent; }}
+QDateEdit::down-arrow {{ image: url({chevron}); width: 10px; height: 10px; }}
+QSpinBox::up-button, QDoubleSpinBox::up-button {{
+    subcontrol-origin: border; subcontrol-position: top right; width: 18px;
+    margin: 2px 3px 0 0; border: none; background: transparent; }}
+QSpinBox::down-button, QDoubleSpinBox::down-button {{
+    subcontrol-origin: border; subcontrol-position: bottom right; width: 18px;
+    margin: 0 3px 2px 0; border: none; background: transparent; }}
+QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {{
+    image: url({chevron_up}); width: 9px; height: 9px; }}
+QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {{
+    image: url({chevron_down}); width: 9px; height: 9px; }}
+QComboBox {{
+    color: #24324a; border: 1px solid #d6cbb8; border-radius: 9px;
+    padding: 4px 26px 4px 11px; background-color: #faf6ee; min-height: 19px; }}
+QComboBox:hover {{ background-color: #e9f3ed; border-color: #1f9d78; }}
+QComboBox:on, QComboBox:focus {{ background-color: #fffdf8; border-color: #1f9d78; }}
+QComboBox:disabled {{ color: #9a9386; background-color: #efeae0;
+    border-color: #e3dbcb; }}
+QComboBox QLineEdit {{ border: none; background: transparent; padding: 0; }}
+QComboBox::drop-down {{ subcontrol-origin: padding;
+    subcontrol-position: center right; width: 24px; border: none;
+    background: transparent; }}
+QComboBox::down-arrow {{ image: url({chevron}); width: 11px; height: 11px; }}
+QComboBox QAbstractItemView {{ background-color: #fffdf8;
+    border: 1px solid #d6cbb8; padding: 3px; outline: none;
+    selection-background-color: #cfe6da; selection-color: #24324a; }}
+QScrollBar:vertical {{ background: transparent; width: 10px; margin: 0; }}
+QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 0; }}
+QScrollBar::handle:vertical {{ background: #ded4c3; border-radius: 5px;
+    min-height: 26px; }}
+QScrollBar::handle:horizontal {{ background: #ded4c3; border-radius: 5px;
+    min-width: 26px; }}
+QScrollBar::handle:hover {{ background: #1f9d78; }}
+QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0;
+    border: none; background: none; }}
+QScrollBar::add-page, QScrollBar::sub-page {{ background: none; }}
+"""
+
 def dot_icon(color):
     pm = QPixmap(10, 10)
     pm.fill(QColor(color))
@@ -334,22 +407,7 @@ class App(QMainWindow):
         self.setWindowTitle("OpenAusBAS - " + os.path.basename(path))
         self.resize(1180, 760)
         self.setMinimumSize(860, 540)
-        self.setStyleSheet(
-            "QPushButton { padding: 5px 12px; border-radius: 9px;"
-            " border: 1px solid #d6cbb8; background-color: #faf6ee; }"
-            "QPushButton:hover { background-color: #e9f3ed; border-color: #1f9d78; }"
-            "QPushButton:pressed { background-color: #d6e9df; }"
-            "QPushButton:disabled { color: #9a9386; background-color: #efeae0; }"
-            "QPushButton:checked { background-color: #0a5a46; color: white;"
-            " border: 1px solid #074536; }"
-            "QTabWidget::pane { border: 1px solid #d9cfbd; }"
-            "QTabBar::tab { padding: 6px 14px; border-top-left-radius: 9px;"
-            " border-top-right-radius: 9px; margin-right: 2px;"
-            " background-color: #efe9dc; }"
-            "QTabBar::tab:selected { background-color: #fffdf8; font-weight: 600; }"
-            "QComboBox, QLineEdit, QDateEdit, QSpinBox, QDoubleSpinBox {"
-            " border: 1px solid #d6cbb8; border-radius: 6px; padding: 3px 6px; }"
-        )
+        self.setStyleSheet(app_stylesheet())
         self.db = DataFile(path, read_only=False)
         self.ws_list = []
         self.ws = None
