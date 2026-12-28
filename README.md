@@ -93,18 +93,7 @@ want one.
 
 ### macOS
 
-Apple Silicon:
-
-```bash
-tmp=$(mktemp -d)
-curl -fL https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-macOS-arm64.zip -o "$tmp/OpenAusBAS.zip"
-unzip -oq "$tmp/OpenAusBAS.zip" -d "$HOME/Applications"
-xattr -dr com.apple.quarantine "$HOME/Applications/OpenAusBAS.app"
-open "$HOME/Applications/OpenAusBAS.app"
-```
-
-Intel Macs: use `OpenAusBAS-macOS-x86_64.zip` in the same command. The app is
-ad-hoc signed, not notarized, so clearing the quarantine flag once is required.
+No prebuilt macOS artifact is published while GitHub's macOS runners are unavailable. Build it from a checkout with `./packaging/build-macos.sh`; the app code itself is unchanged.
 
 ### Windows
 

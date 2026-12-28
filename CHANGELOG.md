@@ -14,6 +14,8 @@
 
 - CI keeps the Python 3.9 job but runs it on `ubuntu-22.04`, where setup-python
   can still provide 3.9; 3.11 and 3.13 stay on the latest Ubuntu runner.
+- Release builds cover Linux and Windows while GitHub's macOS runners are
+  unavailable; macOS remains available via `packaging/build-macos.sh`.
 
 ## 0.3.0
 

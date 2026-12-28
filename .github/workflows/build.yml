@@ -16,10 +16,6 @@ jobs:
         include:
           - os: windows-latest
             name: Windows-x86_64
-          - os: macos-15-intel
-            name: macOS-x86_64
-          - os: macos-latest
-            name: macOS-arm64
           - os: ubuntu-latest
             name: Linux-x86_64
     runs-on: ${{ matrix.os }}
@@ -94,17 +90,6 @@ jobs:
             chmod +x ~/.local/opt/openausbas/OpenAusBAS
             ~/.local/opt/openausbas/OpenAusBAS
             ```
-
-            **macOS Apple Silicon**
-            ```bash
-            tmp=$(mktemp -d)
-            curl -fL https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-macOS-arm64.zip -o "$tmp/OpenAusBAS.zip"
-            unzip -oq "$tmp/OpenAusBAS.zip" -d "$HOME/Applications"
-            xattr -dr com.apple.quarantine "$HOME/Applications/OpenAusBAS.app"
-            open "$HOME/Applications/OpenAusBAS.app"
-            ```
-
-            **macOS Intel**: use `OpenAusBAS-macOS-x86_64.zip` in the same command.
 
             **Windows (PowerShell)**
             ```powershell
