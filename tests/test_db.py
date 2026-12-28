@@ -39,6 +39,22 @@ class TestDataFile(unittest.TestCase):
             f'SELECT * FROM "{table}" WHERE id = ?', (rid,)).fetchone()
         self.assertAlmostEqual(row["gst"], 150.0, places=2)
 
+    def test_backup_uses_sqlite_snapshot(self):
+        from open_ausbas import paths
+        old_root = paths._ROOT
+        paths._ROOT = self.tmp
+        try:
+            dest = self.df.backup()
+        finally:
+            paths._ROOT = old_root
+        self.assertTrue(os.path.exists(dest))
+        copy = db_mod.sqlite3.connect(dest)
+        try:
+            self.assertEqual(copy.execute("PRAGMA quick_check").fetchone()[0], "ok")
+            self.assertEqual(copy.execute("SELECT COUNT(*) FROM bas").fetchone()[0], 1)
+        finally:
+            copy.close()
+
     def test_bad_file_raises_valueerror(self):
         bad = os.path.join(self.tmp, "bad.qbs")
         with open(bad, "w") as f:
