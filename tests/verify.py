@@ -3,12 +3,12 @@
 
 Run: python3 tests/verify.py /path/to/data.qbs
 """
-import sys
 import os
+import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from open_ausbas.db import DataFile
 from open_ausbas import bas as bas_mod
+from open_ausbas.db import DataFile
 
 
 def main(path):

@@ -4,8 +4,16 @@ import sys
 import tempfile
 
 from PyQt6.QtCore import QPointF, QRectF, Qt
-from PyQt6.QtGui import (QBrush, QColor, QIcon, QLinearGradient, QPainter,
-                         QPainterPath, QPen, QPixmap)
+from PyQt6.QtGui import (
+    QBrush,
+    QColor,
+    QIcon,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+)
 
 TAB_COLORS = {
     "categories": "#b87a2f",

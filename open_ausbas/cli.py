@@ -5,9 +5,8 @@ import sys
 
 from . import abn as abn_mod
 from . import bas as bas_mod
-from . import paths
+from . import paths, reports
 from . import pdf as pdf_mod
-from . import reports
 from .db import DataFile
 
 

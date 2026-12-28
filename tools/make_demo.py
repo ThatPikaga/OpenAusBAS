@@ -19,7 +19,6 @@ from datetime import date
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from open_ausbas import paths  # noqa: E402
 from open_ausbas.db import DataFile  # noqa: E402
 
 BUSINESS = "Kangaroo Coast Coffee Roasters"

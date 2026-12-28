@@ -17,7 +17,7 @@ Label meanings (ATO standard BAS):
   9   Payment or refund (8A - 8B; negative = refund)
 """
 from datetime import date, datetime
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 
 from . import rules as rules_mod
 

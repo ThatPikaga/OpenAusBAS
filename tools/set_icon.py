@@ -28,7 +28,7 @@ def main():
     if len(sys.argv) < 2:
         print("usage: set_icon.py <image>")
         return 1
-    app = QGuiApplication.instance() or QGuiApplication(sys.argv)
+    _app = QGuiApplication.instance() or QGuiApplication(sys.argv)
     src = QImage(sys.argv[1])
     if src.isNull():
         print("could not read image:", sys.argv[1])

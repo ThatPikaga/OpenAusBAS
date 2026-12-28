@@ -16,7 +16,6 @@ import json
 import os
 import sys
 
-
 _ROOT = None
 
 

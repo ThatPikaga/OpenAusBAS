@@ -4,28 +4,56 @@ Cross-platform: same code runs on macOS and Arch Linux.
 All files OpenAusBAS creates stay inside its own folder (see paths.py).
 """
 import os
-import shutil
 import sys
 
-from PyQt6.QtCore import Qt, QDate, QSize, QEvent, QTimer, QThread, pyqtSignal
-from PyQt6.QtGui import (QColor, QPixmap, QIcon, QFont, QFontMetrics,
-                         QLinearGradient, QPainter, QPen, QBrush)
+from PyQt6.QtCore import QDate, QEvent, QSize, Qt, QThread, QTimer, pyqtSignal
+from PyQt6.QtGui import (
+    QBrush,
+    QColor,
+    QFont,
+    QFontMetrics,
+    QIcon,
+    QLinearGradient,
+    QPainter,
+    QPen,
+    QPixmap,
+)
 from PyQt6.QtWidgets import (
-    QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QComboBox,
-    QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QDialog,
-    QFormLayout, QDialogButtonBox, QLabel, QDateEdit, QDoubleSpinBox,
-    QSpinBox, QLineEdit, QFileDialog, QMessageBox, QAbstractItemView,
-    QHeaderView, QToolButton, QMenu, QCheckBox, QButtonGroup, QFrame,
-    QSizePolicy, QScrollArea,
+    QAbstractItemView,
+    QApplication,
+    QButtonGroup,
+    QCheckBox,
+    QComboBox,
+    QDateEdit,
+    QDialog,
+    QDialogButtonBox,
+    QDoubleSpinBox,
+    QFileDialog,
+    QFormLayout,
+    QFrame,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QLineEdit,
+    QMainWindow,
+    QMenu,
+    QMessageBox,
+    QPushButton,
+    QScrollArea,
+    QSizePolicy,
+    QSpinBox,
+    QTableWidget,
+    QTableWidgetItem,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
 )
 
 from . import abn as abn_mod
 from . import bas as bas_mod
-from . import paths
-from . import reports
-from . import rules as rules_mod
+from . import icons, paths, reports
 from . import pdf as pdf_mod
-from . import icons
+from . import rules as rules_mod
 from .db import DataFile
 from .ui_calculator import CalculatorTab
 

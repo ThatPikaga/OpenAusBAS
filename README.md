@@ -13,7 +13,7 @@
   <img alt="Linux, macOS and Windows" src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-2f7d64?style=flat-square">
   <img alt="Python 3.9 or newer" src="https://img.shields.io/badge/python-3.9%2B-3776AB?style=flat-square&logo=python&logoColor=white">
   <img alt="Qt 6 with PyQt6" src="https://img.shields.io/badge/Qt%206-PyQt6-41CD52?style=flat-square&logo=qt&logoColor=white">
-  <img alt="10 tests passing" src="https://img.shields.io/badge/tests-10%20passing-3fb950?style=flat-square">
+  <a href="https://github.com/ThatPikaga/OpenAusBAS/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ThatPikaga/OpenAusBAS/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue?style=flat-square">
   <img alt="Your data stays on your disk" src="https://img.shields.io/badge/data-stays%20on%20your%20disk-4a4a4a?style=flat-square">
 </p>

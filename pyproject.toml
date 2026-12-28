@@ -1,0 +1,20 @@
+[project]
+name = "openausbas"
+version = "0.2.0"
+description = "Australian BAS/GST bookkeeping for Linux, macOS and Windows"
+requires-python = ">=3.9"
+dependencies = ["PyQt6>=6.5"]
+
+[project.scripts]
+openausbas = "open_ausbas.cli:main"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.ruff]
+line-length = 100
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]

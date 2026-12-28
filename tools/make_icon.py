@@ -11,8 +11,16 @@ import subprocess
 import sys
 
 from PyQt6.QtCore import QPointF, QRectF, Qt
-from PyQt6.QtGui import (QBrush, QColor, QGuiApplication, QLinearGradient, QPainter,
-                         QPainterPath, QPen, QPixmap)
+from PyQt6.QtGui import (
+    QBrush,
+    QColor,
+    QGuiApplication,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSETS = os.path.join(ROOT, "open_ausbas", "assets")
@@ -220,8 +228,6 @@ def main():
         # build .icns with iconutil
         iconset = os.path.join(ROOT, "tools", "AppIcon.iconset")
         os.makedirs(iconset, exist_ok=True)
-        mapping = {16: "icon_16x16.png", 32: "icon_16x16@2x.png",
-                   32.5: "icon_32x32.png"}
         pairs = [(16, "icon_16x16.png"), (32, "icon_16x16@2x.png"),
                  (32, "icon_32x32.png"), (64, "icon_32x32@2x.png"),
                  (128, "icon_128x128.png"), (256, "icon_128x128@2x.png"),

@@ -1,7 +1,8 @@
 """CSV/HTML reports for a worksheet."""
 import csv
-import io
 import html
+import io
+
 from . import bas as bas_mod
 
 INCOME_HEAD = ["Date", "Category", "Income With GST", "GST-Free Income", "Export Income",
@@ -51,7 +52,6 @@ def expense_csv(rows, fy_end, quarter=None):
     for r in period_rows(rows, fy_end, quarter):
         t = (r.get("expense_type") or "").lower()
         amt = _f(r.get("amount"))
-        share = _f(r.get("business_use") if r.get("business_use") is not None else 100) / 100.0
         is_capital = ("capital" in t) and ("non-capital" not in t) and ("non capital" not in t)
         cap = amt if is_capital else 0.0
         noncap = 0.0 if is_capital else amt

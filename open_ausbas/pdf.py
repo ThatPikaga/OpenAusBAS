@@ -6,8 +6,7 @@ the CLI and the GUI without Qt or third-party packages.
 import zlib
 from datetime import datetime
 
-from . import __version__
-from . import abn
+from . import __version__, abn
 from . import bas as bas_mod
 from . import rules as rules_mod
 

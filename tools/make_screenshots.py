@@ -29,13 +29,12 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 os.environ["QT_QPA_PLATFORM"] = "offscreen"        # headless, deterministic size
 os.environ["OPEN_AUS_BAS_HOME"] = os.path.join(ROOT, "build", "demo")
 
+import make_demo  # noqa: E402
 from PyQt6.QtCore import QDate, QRect, Qt  # noqa: E402
 from PyQt6.QtGui import QColor, QImage, QPainter, QPen  # noqa: E402
-from PyQt6.QtWidgets import (QApplication, QDateEdit, QDoubleSpinBox,  # noqa: E402
-                             QSpinBox)
+from PyQt6.QtWidgets import QApplication, QDateEdit  # noqa: E402
 
 from open_ausbas import gui_qt  # noqa: E402
-import make_demo  # noqa: E402
 
 CANVAS_W, CANVAS_H = 1400, 820          # every image in the README
 FIT_W, FIT_H = 1280, 780                # largest a document may be on the canvas
