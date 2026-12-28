@@ -21,6 +21,8 @@
 
 - ABN modulus-89 checksum in the new-worksheet dialog and CLI list.
 - BAS Calculator tab with live workings, validation and PDF/copy export.
+- Data Health tab listing unplaceable rows, negative amounts, 0% business use
+  and missing categories, with an annual-vs-quarters reconciliation banner.
 - `rules.json` `checked_on` date, async launch-time update check, a manual
   "Check now" button and an amber stale-rates banner.
 - PDF metadata, Flate compression, "Page X of Y" footers, ABN checksum line,
