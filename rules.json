@@ -1,5 +1,7 @@
 {
   "_comment": "ATO rates by financial year. Verify each July against the ATO website. Edit this file - it is the 'up to date' part of the app.",
+  "schema": 1,
+  "checked_on": "2026-12-28",
   "sources": {
     "gst": "https://www.ato.gov.au/businesses-and-organisations/gst-excise-and-indirect-taxes/gst/how-gst-works",
     "super": "https://www.ato.gov.au/tax-rates-and-codes/key-superannuation-rates-and-thresholds/superannuation-guarantee-concessional-contributions-cap",

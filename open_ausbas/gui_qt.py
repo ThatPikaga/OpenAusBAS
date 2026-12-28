@@ -7,7 +7,7 @@ import os
 import shutil
 import sys
 
-from PyQt6.QtCore import Qt, QDate, QSize, QEvent, QTimer
+from PyQt6.QtCore import Qt, QDate, QSize, QEvent, QTimer, QThread, pyqtSignal
 from PyQt6.QtGui import (QColor, QPixmap, QIcon, QFont, QFontMetrics,
                          QLinearGradient, QPainter, QPen, QBrush)
 from PyQt6.QtWidgets import (
@@ -23,6 +23,7 @@ from . import abn as abn_mod
 from . import bas as bas_mod
 from . import paths
 from . import reports
+from . import rules as rules_mod
 from . import pdf as pdf_mod
 from . import icons
 from .db import DataFile
@@ -404,6 +405,19 @@ class TransactionDialog(QDialog):
                 "notes": notes}
 
 
+class RulesUpdateThread(QThread):
+    """Fetch the project rules table off the UI thread."""
+
+    done = pyqtSignal(object)
+
+    def run(self):
+        try:
+            path = rules_mod.check_for_update()
+        except Exception:
+            path = None
+        self.done.emit(path)
+
+
 # ---------------------------------------------------------------------------
 class App(QMainWindow):
     def __init__(self, path):
@@ -416,8 +430,10 @@ class App(QMainWindow):
         self.db = DataFile(path, read_only=False)
         self.ws_list = []
         self.ws = None
+        self._rules_thread = None
         self._build()
         self._load_worksheets()
+        QTimer.singleShot(1500, self._start_rules_check)
 
     # ---- chrome ---------------------------------------------------------
     def _build(self):
@@ -543,6 +559,24 @@ class App(QMainWindow):
         h.clicked.connect(self._export_bas_html)
         top.addWidget(h)
         v.addLayout(top)
+
+        self.rules_banner = QLabel("")
+        self.rules_banner.setWordWrap(True)
+        self.rules_banner.setStyleSheet(
+            "background-color:#f6e2a8; color:#5e4200; padding:7px 10px; "
+            "border-radius:5px; font-weight:600;")
+        self.rules_banner.hide()
+        v.addWidget(self.rules_banner)
+
+        rate_row = QHBoxLayout()
+        self.auto_update_rules = QCheckBox("Check for ATO rate updates on launch")
+        self.auto_update_rules.setChecked(True)
+        rate_row.addWidget(self.auto_update_rules)
+        self.rules_check_btn = QPushButton("Check now")
+        self.rules_check_btn.clicked.connect(self._check_rules_now)
+        rate_row.addWidget(self.rules_check_btn)
+        rate_row.addStretch(1)
+        v.addLayout(rate_row)
 
         self.bas_table = QTableWidget(0, 2)
         self.bas_table.setHorizontalHeaderLabels(["BAS field", "Amount"])
@@ -1514,6 +1548,46 @@ class App(QMainWindow):
         self._refresh_table()
         self._refresh_bas()
 
+    # ---- ATO rate table updates -----------------------------------------
+    def _refresh_rules_banner(self):
+        if not hasattr(self, "rules_banner"):
+            return
+        try:
+            data = rules_mod.load()
+            days = rules_mod.days_since_checked(data)
+        except Exception:
+            self.rules_banner.hide()
+            return
+        if days is not None and days > 365:
+            checked = data.get("checked_on", "unknown")
+            self.rules_banner.setText(
+                f"Rates last verified {checked} - re-check the ATO before lodging.")
+            self.rules_banner.show()
+        else:
+            self.rules_banner.hide()
+
+    def _start_rules_check(self):
+        if hasattr(self, "auto_update_rules") and not self.auto_update_rules.isChecked():
+            return
+        self._check_rules_now()
+
+    def _check_rules_now(self):
+        if self._rules_thread is not None and self._rules_thread.isRunning():
+            self.statusBar().showMessage("ATO rate check already running")
+            return
+        self._rules_thread = RulesUpdateThread(self)
+        self._rules_thread.done.connect(self._rules_checked)
+        self._rules_thread.start()
+
+    def _rules_checked(self, path):
+        if path:
+            try:
+                checked = rules_mod.load(path).get("checked_on", "unknown")
+            except Exception:
+                checked = "unknown"
+            self.statusBar().showMessage(f"ATO rates updated - checked {checked}", 8000)
+            self._refresh_rules_banner()
+
     # ---- BAS ------------------------------------------------------------
     def _values(self, quarter):
         return bas_mod.compute(
@@ -1524,6 +1598,7 @@ class App(QMainWindow):
             self.ws.tax_year, quarter)
 
     def _refresh_bas(self, *a):
+        self._refresh_rules_banner()
         if not self.ws:
             return
         q = self._quarter()
