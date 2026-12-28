@@ -15,3 +15,6 @@ data/
 backups/
 exports/
 *.qbs
+
+# Generated at build time (tools/make_icon.py)
+*.icns

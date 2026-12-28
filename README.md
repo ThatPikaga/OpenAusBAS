@@ -159,7 +159,7 @@ creates a fresh `.qbs` if there isn't one, and asks for your first worksheet. Th
 **CSV** opens in any spreadsheet. Exported income rows look like this:
 
 ```csv
-Date,Category,Income With GST,GST-Free Income,Export Income,Income Total,Income Nett GST,GST Received,Notes
+Date,Category,Income With GST,GST-Free Income,Export Income,Income Total,Income Net GST,GST Received,Notes
 2024-07-05,Wholesale Beans,6755.87,0.0,0.0,6755.87,6141.7,614.17,Wholesale order
 2024-07-08,Cafe Bar Sales,1905.06,0.0,0.0,1905.06,1731.87,173.19,Counter takings
 2024-07-12,Online Orders,1584.55,0.0,0.0,1584.55,1440.5,144.05,Web store payout
@@ -262,7 +262,7 @@ preferences
 - Two checks you can run yourself:
 
   ```bash
-  python3 tests/test_bas.py                        # unit tests for the BAS rules
+  python3 -m unittest discover -s tests -v         # unit tests for the rules and data layer
   python3 tests/verify.py data/OpenAusBAS.qbs      # arithmetic vs the stored rows
   ```
 
@@ -300,7 +300,11 @@ open_ausbas/
   db.py         .qbs (SQLite) reader/writer, schema-compatible worksheets
   reports.py    report tables, CSV and HTML
   pdf.py        dependency-free PDF 1.4 writer
+  calculator.py pure BAS calculator (no Qt)
   gui_qt.py     the window, tabs and dialogs (PyQt6)
+  ui_calculator.py  the Calculator tab
+  abn.py        ABN modulus-89 checksum
+  rules.py      rules.json loading and update checks
   paths.py      where data, backups and exports live
   icons.py      runtime-drawn icons and the QSS chevrons
   assets/       app icon (PNG / ICO)
@@ -308,8 +312,11 @@ packaging/      PyInstaller builder, per-OS build scripts, Omarchy installer
 tools/          demo data, screenshot generator, README link checker, icon helpers
 tests/          unit tests and verification against stored data
 docs/           README screenshots, all 1400x820
-rules.json      ATO rates by financial year
+rules.json      ATO rates by financial year, with a checked_on date
 ```
+
+The demo workbook uses ABN 51 824 753 556, the ATO's checksum-valid sample,
+because the old fictional number failed the modulus-89 check.
 
 The screenshots and their demo data are reproducible:
 
@@ -337,8 +344,10 @@ python3 tools/make_demo.py                       # invented demo workbook
 - **Lodging / ATO submission** — there is no public ATO API for BAS lodgement; you
   copy the figures into myGov or send them to your accountant.
 - **Automatic rule updates** — the ATO publishes rates as web pages, PDFs and
-  spreadsheets, not an API. `rules.json` is the versioned table; update it yearly.
-- **ABN validation** — not done; could later use the ABN Lookup web service.
+  spreadsheets, not an API. OpenAusBAS checks the project `rules.json` on launch,
+  but you should still verify rates against the ATO each July.
+- **ABN registration lookup** — the app checks the ABN checksum, not whether the
+  business is registered; use the ABN Lookup web service for that.
 - **Backup/restore UI, passcode, attachments** — not yet.
 
 ## Legal

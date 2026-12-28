@@ -6,9 +6,9 @@ import io
 from . import bas as bas_mod
 
 INCOME_HEAD = ["Date", "Category", "Income With GST", "GST-Free Income", "Export Income",
-               "Income Total", "Income Nett GST", "GST Received", "Notes"]
+               "Income Total", "Income Net GST", "GST Received", "Notes"]
 EXPENSE_HEAD = ["Date", "Category", "Non-Capital", "Capital", "% Business Use",
-                "Business Cost", "Nett GST", "GST Paid", "Notes"]
+                "Business Cost", "Net GST", "GST Paid", "Notes"]
 WAGES_HEAD = ["Date", "Employee", "Wage", "Withheld Type", "Withheld",
               "Superannuation", "Notes"]
 

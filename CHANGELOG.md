@@ -1,0 +1,37 @@
+# Changelog
+
+## 0.2.0
+
+### Fixed
+
+- Annual BAS figures now always equal the sum of the four quarters, including
+  worksheets that mix GST instalment options.
+- GST option 3 (instalment amount) is included in annual totals instead of
+  disappearing when only some quarters use it.
+- Editing a transaction now merges the existing row before recalculating GST,
+  so a note-only edit no longer wipes `gst` / `nett_gst`.
+- The worksheet GST rate (including legacy fractional rates) is used for
+  income/expense GST instead of a hard-coded 10%.
+- Opening a non-SQLite file renamed to `.qbs` raises a clear error and the GUI
+  shows a warning instead of a traceback.
+- Annual reports exclude rows whose dates fall outside the worksheet year.
+- Money rounding uses `Decimal` with `ROUND_HALF_UP`.
+
+### Added
+
+- ABN modulus-89 checksum in the new-worksheet dialog and CLI list.
+- BAS Calculator tab with live workings, validation and PDF/copy export.
+- `rules.json` `checked_on` date, async launch-time update check, a manual
+  "Check now" button and an amber stale-rates banner.
+- PDF metadata, Flate compression, "Page X of Y" footers, ABN checksum line,
+  rules date and BAS reconciliation.
+- CI workflow (ruff, tests on Python 3.9/3.11/3.13, demo verification, README
+  links) and tagged releases that attach demo data.
+- `pyproject.toml`, regression tests for the fixes, and SQLite-API backups
+  before destructive edits.
+
+### Changed
+
+- Display labels say "Net GST" (the database column stays `nett_gst`).
+- Demo workbook ABN changed to the ATO's checksum-valid sample 51 824 753 556.
+- The generated macOS `.icns` is no longer committed; the build regenerates it.

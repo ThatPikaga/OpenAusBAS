@@ -237,9 +237,9 @@ def dot_icon(color):
 TABLE_COLS = {
     "categories": ["Category", "Category Type", "Includes GST", "Super Percent", "Business Use"],
     "income": ["Date", "Category", "Income with GST", "GST-Free Income", "Export Income",
-               "Income Total", "Nett GST", "GST", "Notes"],
+               "Income Total", "Net GST", "GST", "Notes"],
     "expenses": ["Date", "Category", "Non-Capital", "Capital", "% Use", "Business Cost",
-                 "Nett GST", "GST Paid", "Notes"],
+                 "Net GST", "GST Paid", "Notes"],
     "wages": ["Date", "Employee", "Wage", "Withheld Type", "Withheld", "Super", "Notes"],
 }
 MONEY = {"amount", "nett_gst", "gst", "business_amount", "wage", "withheld",
@@ -1212,7 +1212,7 @@ class App(QMainWindow):
             form.addRow("GST", d["gst"])
             d["nett"] = QLabel("")
             d["nett"].setStyleSheet("color:#5f574b")
-            form.addRow("Nett GST", d["nett"])
+            form.addRow("Net GST", d["nett"])
         else:
             d["includes_gst"] = QCheckBox("Includes GST")
             d["includes_gst"].setChecked(True)
@@ -1744,7 +1744,7 @@ class App(QMainWindow):
         if q:
             sub += "  " + bas_mod.QUARTERS[q]
         if kind == "income":
-            head = ["Date", "Category", "Type", "Amount", "Nett GST", "GST", "Notes"]
+            head = ["Date", "Category", "Type", "Amount", "Net GST", "GST", "Notes"]
             body = [[r.get("entry_date"), r.get("income_category"), r.get("income_type"),
                      _money(r.get("amount")), _money(r.get("nett_gst")), _money(r.get("gst")),
                      r.get("notes") or ""] for r in rows]

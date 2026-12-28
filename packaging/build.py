@@ -48,6 +48,10 @@ def run_pyinstaller():
     ]
     if sys.platform == "darwin":
         icns = os.path.join(ROOT, "OpenAusBAS.app", "Contents", "Resources", "AppIcon.icns")
+        if not os.path.exists(icns):
+            env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
+            subprocess.run([sys.executable, os.path.join(ROOT, "tools", "make_icon.py")],
+                           check=False, cwd=ROOT, env=env)
         cmd += ["--windowed", "--osx-bundle-identifier", "au.openausbas.app"]
         if os.path.exists(icns):
             cmd += ["--icon", icns]
