@@ -126,3 +126,33 @@ class TestBAS(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class TestBasFixes(unittest.TestCase):
+    """Regression tests for the per-quarter refactor."""
+
+    def test_annual_equals_sum_of_quarters(self):
+        incs = [inc("2023-08-01", "Income with GST", 1100.00, 100.00),
+                inc("2024-08-01", "Income with GST", 5500.00, 500.00)]
+        check = bas_mod.annual_check(incs, [], [], [], 2024)
+        self.assertTrue(check["ok"])
+        self.assertEqual(check["annual"]["G1"], 1100.00)
+
+    def test_mixed_gst_option3_annual(self):
+        incs = [inc("2023-08-01", "Income with GST", 1100.00, 100.00)]
+        exts = [{"label": "gst_option", "quarter": 1, "amount": 3.0},
+                {"label": "G21", "quarter": 1, "amount": 400.0}]
+        v = bas_mod.compute(incs, [], [], exts, 2024)
+        self.assertEqual(v["1A"], 400.0)
+        self.assertEqual(v["1B"], 0.0)
+
+    def test_loose_date_formats(self):
+        self.assertEqual(bas_mod.quarter_of("2023-7-5", 2024), 1)
+        self.assertEqual(bas_mod.quarter_of("05/07/2023", 2024), 1)
+        self.assertIsNone(bas_mod.quarter_of("2023-01-01", 2024))
+
+    def test_out_of_fy_warning(self):
+        incs = [inc("2024-08-01", "Income with GST", 5500.00, 500.00)]
+        w = bas_mod.data_warnings(incs, [], [], 2024)
+        self.assertEqual(len(w), 1)
+        self.assertIn("outside", w[0])

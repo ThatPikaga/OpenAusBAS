@@ -375,13 +375,17 @@ class TransactionDialog(QDialog):
         return cb
 
     def _upd(self):
+        ws = getattr(self.parent(), "ws", None)
+        rate = DataFile._gst_rate(ws) if ws is not None else 0.10
         if self.kind == "income":
-            f = DataFile.derive_income(self.amount.value(), self.type.currentText())
-            self.preview.setText(f"Nett GST ${f['nett_gst']:,.2f}   GST ${f['gst']:,.2f}")
+            f = DataFile.derive_income(self.amount.value(), self.type.currentText(),
+                                       gst_rate=rate)
+            self.preview.setText(f"Net GST ${f['nett_gst']:,.2f}   GST ${f['gst']:,.2f}")
         elif self.kind == "expenses":
-            f = DataFile.derive_expense(self.amount.value(), self.buse.value(), self.type.currentText())
+            f = DataFile.derive_expense(self.amount.value(), self.buse.value(),
+                                        self.type.currentText(), gst_rate=rate)
             self.preview.setText(f"Business ${f['business_amount']:,.2f}   "
-                                 f"Nett GST ${f['nett_gst']:,.2f}   GST ${f['gst']:,.2f}")
+                                 f"Net GST ${f['nett_gst']:,.2f}   GST ${f['gst']:,.2f}")
 
     def data(self):
         d = self.date.date().toString("yyyy-MM-dd")
@@ -1183,8 +1187,10 @@ class App(QMainWindow):
         def recalc():
             if not self.ws:
                 return
+            rate = DataFile._gst_rate(self.ws) if self.ws else 0.10
             if kind == "income":
-                f = DataFile.derive_income(d["total"].value(), d["type"].currentText())
+                f = DataFile.derive_income(d["total"].value(), d["type"].currentText(),
+                                           gst_rate=rate)
                 d["gst"].setText(f"${f['gst']:,.2f}")
                 d["nett"].setText(f"${f['nett_gst']:,.2f}")
             else:
@@ -1192,17 +1198,16 @@ class App(QMainWindow):
                 t = d["type"].currentText()
                 buse = d["buse"].value()
                 if d["includes_gst"].isChecked():
-                    f = DataFile.derive_expense(total, buse, t)
+                    f = DataFile.derive_expense(total, buse, t, gst_rate=rate)
                     gst = f["gst"]
                     nett = f["nett_gst"]
                     bcost = f["business_amount"]
                 else:
                     no_gst = ("gst-free" in t.lower()) or ("gst free" in t.lower())
-                    rate = (self.ws.gst if self.ws else 10.0) / 100.0
                     gst = 0.0 if no_gst else round(total * rate, 2)
                     nett = total
                     bcost = round((total + gst) * buse / 100.0, 2)
-                d["preview"].setText(f"GST ${gst:,.2f}   Nett ${nett:,.2f}   Business ${bcost:,.2f}")
+                d["preview"].setText(f"GST ${gst:,.2f}   Net ${nett:,.2f}   Business ${bcost:,.2f}")
 
         def on_cat():
             if kind != "expenses" or not self.ws:
@@ -1291,7 +1296,7 @@ class App(QMainWindow):
             amount = total
         else:
             no_gst = ("gst-free" in t.lower()) or ("gst free" in t.lower())
-            rate = (self.ws.gst if self.ws else 10.0) / 100.0
+            rate = DataFile._gst_rate(self.ws) if self.ws else 0.10
             gst = 0.0 if no_gst else round(total * rate, 2)
             amount = round(total + gst, 2)
         return {"entry_date": ds, "expense_category": d["category"].currentText(),
@@ -1558,9 +1563,18 @@ class App(QMainWindow):
         self.open_path(dst)
 
     def open_path(self, path):
-        self.db.close()
+        old_path = self.path
+        old_db = self.db
+        old_db.close()
+        try:
+            new_db = DataFile(path, read_only=False)
+        except ValueError as exc:
+            QMessageBox.warning(self, "Open a .qbs file",
+                                f"Not a .qbs file: {exc}")
+            self.db = DataFile(old_path, read_only=False)
+            return
+        self.db = new_db
         self.path = path
-        self.db = DataFile(path, read_only=False)
         self.setWindowTitle("OpenAusBAS - " + os.path.basename(path))
         self._load_worksheets()
         self.statusBar().showMessage("Opened " + path)
@@ -1809,7 +1823,11 @@ def main(path=None):
         p = _first_run_path()
         if not p:
             return
-    win = App(p)
+    try:
+        win = App(p)
+    except ValueError as exc:
+        QMessageBox.warning(None, "Open a .qbs file", f"Not a .qbs file: {exc}")
+        return
     screen = app.primaryScreen()
     if screen is not None:
         avail = screen.availableGeometry()

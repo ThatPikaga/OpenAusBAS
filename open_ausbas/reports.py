@@ -21,8 +21,10 @@ def _f(v):
 
 def period_rows(rows, fy_end, quarter=None):
     if quarter is None:
-        return list(rows)
-    return [r for r in rows if bas_mod.quarter_of(r.get("entry_date"), fy_end) == quarter]
+        return [r for r in rows
+                if bas_mod.quarter_of(r.get("entry_date"), fy_end) in (1, 2, 3, 4)]
+    return [r for r in rows
+            if bas_mod.quarter_of(r.get("entry_date"), fy_end) == quarter]
 
 
 def income_csv(rows, fy_end, quarter=None):

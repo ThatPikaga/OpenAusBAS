@@ -16,6 +16,9 @@ Label meanings (ATO standard BAS):
   8A  Amounts you owe                 8B  Amounts the ATO owes
   9   Payment or refund (8A - 8B; negative = refund)
 """
+from datetime import date, datetime
+from decimal import Decimal, ROUND_HALF_UP
+
 from . import rules as rules_mod
 
 QUARTERS = {1: "Q1 Jul-Sep", 2: "Q2 Oct-Dec", 3: "Q3 Jan-Mar", 4: "Q4 Apr-Jun"}
@@ -23,6 +26,13 @@ QUARTERS = {1: "Q1 Jul-Sep", 2: "Q2 Oct-Dec", 3: "Q3 Jan-Mar", 4: "Q4 Apr-Jun"}
 # extras labels that are amounts (as opposed to per-quarter options)
 EXTRA_FIELDS = ["1C", "1D", "1E", "1F", "5A", "5B", "6A", "6B", "7", "7C", "7D",
                 "G21", "G22", "G23", "G24", "T1", "T2", "T3", "T4", "T4a", "T7", "T8", "T9", "T11"]
+
+FIELD_KEYS = (
+    ["G1", "G2", "G3", "G10", "G11", "1A", "1B",
+     "W1", "W2", "W3", "W4", "W5"]
+    + EXTRA_FIELDS
+    + ["8A", "8B", "9"]
+)
 
 # ATO sample BAS (NAT 4189): 8A = 1A + 4(W5) + 5A + 7, 8B = 1B + 5B.
 # Form variants add WET/LCT/FBT/fuel-credit labels to the same summary.
@@ -48,14 +58,37 @@ BAS_LABELS = {
 }
 
 
+def parse_date(value):
+    """Parse ISO or common Australian date formats. Returns date or None."""
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    s = str(value).strip()
+    if not s:
+        return None
+    for candidate in (s, s[:10]):
+        try:
+            return date.fromisoformat(candidate)
+        except ValueError:
+            pass
+    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y",
+                "%Y/%m/%d", "%d %b %Y", "%d %B %Y", "%Y%m%d"):
+        try:
+            return datetime.strptime(s, fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
 def quarter_of(date_str, fy_end):
-    """Quarter 1..4 of financial year ending fy_end, or None if outside it."""
-    if not date_str:
+    """Quarter 1..4 of the financial year ending `fy_end`, or None if out of range."""
+    d = parse_date(date_str)
+    if d is None:
         return None
-    try:
-        y, m = int(date_str[:4]), int(date_str[5:7])
-    except (ValueError, TypeError):
-        return None
+    y, m = d.year, d.month
     start_year = fy_end - 1
     if m >= 7:
         if y != start_year:
@@ -66,6 +99,14 @@ def quarter_of(date_str, fy_end):
     return 3 if m <= 3 else 4
 
 
+def _r2(x):
+    try:
+        return float(Decimal(str(x)).quantize(Decimal("0.01"),
+                                              rounding=ROUND_HALF_UP))
+    except Exception:
+        return 0.0
+
+
 def _f(v, default=0.0):
     try:
         return float(v) if v is not None else default
@@ -73,21 +114,19 @@ def _f(v, default=0.0):
         return default
 
 
-def _in_quarter(row, quarter, fy_end):
-    if quarter is None:
-        return True
-    return quarter_of(row.get("entry_date"), fy_end) == quarter
+def _opt(extras, q, label):
+    for r in extras or []:
+        if r.get("label") == label and int(r.get("quarter") or 0) == q:
+            return _f(r.get("amount"))
+    return 0.0
 
 
-def compute(income, expenses, wages, extras, fy_end, quarter=None):
-    """Compute BAS fields. quarter=None means the whole financial year."""
-    out = {k: 0.0 for k in (
-        ["G1", "G2", "G3", "G10", "G11", "1A", "1B", "W1", "W2", "W3", "W4", "W5"]
-        + EXTRA_FIELDS + ["8A", "8B", "9"])}
+def _compute_quarter(income, expenses, wages, extras, fy_end, q):
+    out = {k: 0.0 for k in FIELD_KEYS}
 
-    # --- income ---------------------------------------------------------
+    # ---- income -------
     for r in income:
-        if not _in_quarter(r, quarter, fy_end):
+        if quarter_of(r.get("entry_date"), fy_end) != q:
             continue
         amt = _f(r.get("amount"))
         gst = _f(r.get("gst"))
@@ -101,16 +140,18 @@ def compute(income, expenses, wages, extras, fy_end, quarter=None):
         if not no_gst:
             out["1A"] += gst
 
-    # --- expenses -------------------------------------------------------
+    # ---- expenses -----
     for r in expenses:
-        if not _in_quarter(r, quarter, fy_end):
+        if quarter_of(r.get("entry_date"), fy_end) != q:
             continue
         share = _f(r.get("business_use"), 100.0) / 100.0
         amount = _f(r.get("amount"))
         bcost = _f(r.get("business_amount"), amount * share)
         gst = _f(r.get("gst")) * share
         etype = (r.get("expense_type") or "").lower()
-        is_capital = ("capital" in etype) and ("non-capital" not in etype) and ("non capital" not in etype)
+        is_capital = (("capital" in etype)
+                      and ("non-capital" not in etype)
+                      and ("non capital" not in etype))
         is_gst_free = ("gst-free" in etype) or ("gst free" in etype)
         if is_capital:
             out["G10"] += bcost
@@ -119,9 +160,9 @@ def compute(income, expenses, wages, extras, fy_end, quarter=None):
         if not is_gst_free:
             out["1B"] += gst
 
-    # --- wages ----------------------------------------------------------
+    # ---- wages --------
     for r in wages:
-        if not _in_quarter(r, quarter, fy_end):
+        if quarter_of(r.get("entry_date"), fy_end) != q:
             continue
         out["W1"] += _f(r.get("wage"))
         wh = _f(r.get("withheld"))
@@ -131,78 +172,90 @@ def compute(income, expenses, wages, extras, fy_end, quarter=None):
         else:
             out["W3"] += wh
 
-    # --- extras (per quarter stored rows) --------------------------------
+    # ---- extras for this quarter -----
     for r in extras or []:
+        if int(r.get("quarter") or 0) != q:
+            continue
         label = r.get("label")
-        q = int(r.get("quarter") or 0)
-        if label not in EXTRA_FIELDS and label != "W4":
-            continue
-        if quarter is not None and q != quarter:
-            continue
-        if quarter is None and q not in (1, 2, 3, 4):
-            continue
-        out[label] += _f(r.get("amount"))
+        if label in EXTRA_FIELDS or label == "W4":
+            out[label] += _f(r.get("amount"))
 
     out["W5"] = out["W2"] + out["W3"] + out["W4"]
 
-    # --- ATO sample form (NAT 4189) option rules -------------------------
-    exts = extras or []
-
-    def opt(q, label):
-        for r in exts:
-            if r.get("label") == label and int(r.get("quarter") or 0) == q:
-                return _f(r.get("amount"))
-        return 0.0
-
-    quarters = [quarter] if quarter is not None else [1, 2, 3, 4]
-
-    # 5A PAYG income tax instalment: direct 5A, else T9 (varied), T7 (ATO amount),
-    # T11 (T1 x T2/T3).  Option 1 uses T7/T8/T9, option 2 uses T1/T2/T3/T11.
+    # ---- 5A PAYG instalment: direct, else T9/T8/T7/T11/T1 x T2 or T3 -----
     if out["5A"] == 0:
-        total_5a = 0.0
-        for q in quarters:
-            v = opt(q, "5A")
-            if not v:
-                t9 = opt(q, "T9")
-                t8 = opt(q, "T8")
-                t7 = opt(q, "T7")
-                t11 = opt(q, "T11")
-                t1, t2, t3 = opt(q, "T1"), opt(q, "T2"), opt(q, "T3")
-                if t9:
-                    v = t9
-                elif t8:
-                    v = t8
-                elif t7:
-                    v = t7
-                elif t11:
-                    v = t11
-                elif t1 and (t2 or t3):
-                    v = t1 * ((t3 or t2) / 100.0)
-            total_5a += v
-        out["5A"] = total_5a
+        v = _opt(extras, q, "5A")
+        if not v:
+            t9 = _opt(extras, q, "T9")
+            t8 = _opt(extras, q, "T8")
+            t7 = _opt(extras, q, "T7")
+            t11 = _opt(extras, q, "T11")
+            t1, t2, t3 = (_opt(extras, q, "T1"),
+                          _opt(extras, q, "T2"),
+                          _opt(extras, q, "T3"))
+            if t9:
+                v = t9
+            elif t8:
+                v = t8
+            elif t7:
+                v = t7
+            elif t11:
+                v = t11
+            elif t1 and (t2 or t3):
+                v = t1 * ((t3 or t2) / 100.0)
+        out["5A"] = v
 
-    # GST option 3 (pay instalment amount): report G21 (or G23 if varied) at 1A
-    # and do NOT complete 1B. Options 1 and 2 report normal 1A/1B.
-    if quarter is not None:
-        if opt(quarter, "gst_option") == 3:
-            g23, g21 = opt(quarter, "G23"), opt(quarter, "G21")
-            out["1A"] = g23 if g23 else g21
-            out["1B"] = 0.0
-    else:
-        if all(opt(q, "gst_option") == 3 for q in (1, 2, 3, 4)):
-            total_1a = 0.0
-            for q in (1, 2, 3, 4):
-                g23, g21 = opt(q, "G23"), opt(q, "G21")
-                total_1a += g23 if g23 else g21
-            out["1A"] = total_1a
-            out["1B"] = 0.0
+    # ---- GST option 3: report G21/G23 at 1A and leave 1B blank -----
+    if _opt(extras, q, "gst_option") == 3:
+        g23, g21 = _opt(extras, q, "G23"), _opt(extras, q, "G21")
+        out["1A"] = g23 if g23 else g21
+        out["1B"] = 0.0
 
     out["8A"] = sum(out[k] for k in PAYABLE)
     out["8B"] = sum(out[k] for k in RECEIVABLE)
-    out["9"] = round(out["8A"] - out["8B"], 2)
-    for k in list(out):
-        if isinstance(out[k], float):
-            out[k] = round(out[k], 2)
+    out["9"] = out["8A"] - out["8B"]
+    return out
+
+
+def compute(income, expenses, wages, extras, fy_end, quarter=None):
+    """Compute BAS fields. quarter=None means the whole financial year."""
+    if quarter is not None:
+        out = _compute_quarter(income, expenses, wages, extras, fy_end, quarter)
+    else:
+        parts = [_compute_quarter(income, expenses, wages, extras, fy_end, q)
+                 for q in (1, 2, 3, 4)]
+        out = {k: sum(p[k] for p in parts) for k in FIELD_KEYS}
+    for k in FIELD_KEYS:
+        out[k] = _r2(out[k])
+    return out
+
+
+def annual_check(income, expenses, wages, extras, fy_end):
+    """Return {'ok', 'annual', 'sum_of_quarters', 'differences'} for the annual view."""
+    annual = compute(income, expenses, wages, extras, fy_end, None)
+    parts = [compute(income, expenses, wages, extras, fy_end, q)
+             for q in (1, 2, 3, 4)]
+    sums = {k: _r2(sum(p[k] for p in parts)) for k in annual}
+    diffs = {k: _r2(annual[k] - sums[k])
+             for k in annual if abs(annual[k] - sums[k]) > 0.005}
+    return {"ok": not diffs, "annual": annual,
+            "sum_of_quarters": sums, "differences": diffs}
+
+
+def data_warnings(income, expenses, wages, fy_end):
+    """Rows that cannot be placed in any quarter, with a visible reason."""
+    out = []
+    for kind, rows in (("income", income), ("expenses", expenses), ("wages", wages)):
+        for r in rows:
+            raw = r.get("entry_date")
+            if not raw:
+                out.append(f"{kind} row {r.get('id')}: missing date")
+                continue
+            if parse_date(raw) is None:
+                out.append(f"{kind} row {r.get('id')}: cannot parse date {raw!r}")
+            elif quarter_of(raw, fy_end) is None:
+                out.append(f"{kind} row {r.get('id')}: {raw} is outside "
+                           f"FY {fy_end - 1}-{str(fy_end)[2:]}")
     return out
 
 

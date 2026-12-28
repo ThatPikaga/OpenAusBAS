@@ -6,10 +6,10 @@ the file is made before the first change.
 """
 import os
 import re
-import shutil
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal, ROUND_HALF_UP
 
 DEFAULT_SCHEMAS = {
     "income": ('CREATE TABLE "{name}" (id INTEGER PRIMARY KEY AUTOINCREMENT, '
@@ -43,7 +43,14 @@ PREFERENCES_SCHEMA = (
 
 
 def _r2(x):
-    return round(float(x), 2)
+    try:
+        return float(Decimal(str(x)).quantize(Decimal("0.01"),
+                                              rounding=ROUND_HALF_UP))
+    except Exception:
+        return 0.0
+
+
+_IDENT = re.compile(r"^[A-Za-z0-9_]+$")
 
 
 def _now():
@@ -73,19 +80,30 @@ class DataFile:
         self.path = path
         self.read_only = read_only
         self._fresh = False
-        if read_only:
-            self.con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
-        else:
-            # A brand-new / empty file has nothing to back up and needs the
-            # base tables created before a worksheet can be added.
-            fresh = (not os.path.exists(path)) or os.path.getsize(path) == 0
-            parent = os.path.dirname(os.path.abspath(path))
-            if parent:
-                os.makedirs(parent, exist_ok=True)
-            self.con = sqlite3.connect(path)
-            if fresh:
-                self._fresh = True
-                self._init_schema()
+        self.con = None
+        try:
+            if read_only:
+                self.con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+            else:
+                # A brand-new / empty file has nothing to back up and needs the
+                # base tables created before a worksheet can be added.
+                fresh = (not os.path.exists(path)) or os.path.getsize(path) == 0
+                parent = os.path.dirname(os.path.abspath(path))
+                if parent:
+                    os.makedirs(parent, exist_ok=True)
+                self.con = sqlite3.connect(path)
+                if fresh:
+                    self._fresh = True
+                    self._init_schema()
+            self.con.execute("PRAGMA quick_check").fetchone()
+            try:
+                self.con.execute("PRAGMA trusted_schema=OFF")
+            except sqlite3.DatabaseError:
+                pass
+        except sqlite3.DatabaseError as exc:
+            if self.con is not None:
+                self.con.close()
+            raise ValueError(f"{path} is not a valid .qbs (SQLite) file") from exc
         self.con.row_factory = sqlite3.Row
         self._backed_up = False
 
@@ -97,13 +115,19 @@ class DataFile:
     def backup(self):
         """Copy the .qbs to a timestamped backup inside OpenAusBAS/backups/.
 
-        Backups stay in OpenAusBAS's own folder, never next to any other app.
+        Uses SQLite's online backup API so a consistent snapshot is taken even
+        if another connection has uncommitted pages. Backups stay in
+        OpenAusBAS's own folder, never next to any other app.
         """
         from . import paths
         stem = os.path.splitext(os.path.basename(self.path))[0]
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         dest = os.path.join(paths.backups_dir(), f"{stem}-{stamp}.qbs")
-        shutil.copy2(self.path, dest)
+        dst = sqlite3.connect(dest)
+        try:
+            self.con.backup(dst)
+        finally:
+            dst.close()
         return dest
 
     def _ensure_writable(self):
@@ -125,6 +149,23 @@ class DataFile:
         self.close()
 
     # ---- schema helpers -------------------------------------------------
+    @staticmethod
+    def _table(ws, kind):
+        name = getattr(ws, "bas_name", "") or ""
+        if not _IDENT.match(name):
+            raise ValueError(f"worksheet name {name!r} is not a safe SQL identifier")
+        return f"{name}_{kind}"
+
+    @staticmethod
+    def _gst_rate(ws):
+        try:
+            g = float(ws.gst or 10.0)
+        except (TypeError, ValueError):
+            g = 10.0
+        if g <= 1.0:          # legacy files storing 0.10 as a fraction
+            g *= 100.0
+        return g / 100.0
+
     def _cols(self, table):
         try:
             return {r["name"] for r in self.con.execute(f'PRAGMA table_info("{table}")')}
@@ -182,7 +223,7 @@ class DataFile:
     }
 
     def transactions(self, ws, kind):
-        table = f"{ws.bas_name}_{kind}"
+        table = self._table(ws, kind)
         if not self._has(table):
             return []
         if kind == "categories":
@@ -204,20 +245,20 @@ class DataFile:
 
     # ---- derived fields (must match the stored arithmetic) --------
     @staticmethod
-    def derive_income(amount, income_type):
+    def derive_income(amount, income_type, gst_rate=0.10):
         amount = float(amount or 0)
         t = (income_type or "").lower()
         no_gst = ("gst-free" in t) or ("gst free" in t) or ("export" in t)
-        gst = 0.0 if no_gst else _r2(amount / 11)
+        gst = 0.0 if no_gst else _r2(amount * gst_rate / (1 + gst_rate))
         return {"nett_gst": _r2(amount - gst), "gst": gst}
 
     @staticmethod
-    def derive_expense(amount, business_use, expense_type):
+    def derive_expense(amount, business_use, expense_type, gst_rate=0.10):
         amount = float(amount or 0)
         use = 100.0 if business_use in (None, "") else float(business_use)
         t = (expense_type or "").lower()
         no_gst = ("gst-free" in t) or ("gst free" in t)
-        gst = 0.0 if no_gst else _r2(amount / 11)
+        gst = 0.0 if no_gst else _r2(amount * gst_rate / (1 + gst_rate))
         return {
             "business_use": use,
             "business_amount": _r2(amount * use / 100.0),
@@ -251,13 +292,16 @@ class DataFile:
     def add_transaction(self, ws, kind, data):
         """kind: income | expenses | wages. Derives GST/business fields."""
         self._ensure_writable()
-        table = f"{ws.bas_name}_{kind}"
+        table = self._table(ws, kind)
         d = dict(data)
+        gst_rate = self._gst_rate(ws)
         if kind == "income":
-            d.update(self.derive_income(d.get("amount"), d.get("income_type")))
+            d.update(self.derive_income(d.get("amount"), d.get("income_type"),
+                                        gst_rate=gst_rate))
             d.setdefault("notes", "")
         elif kind == "expenses":
-            d.update(self.derive_expense(d.get("amount"), d.get("business_use"), d.get("expense_type")))
+            d.update(self.derive_expense(d.get("amount"), d.get("business_use"),
+                                         d.get("expense_type"), gst_rate=gst_rate))
             d.setdefault("notes", "")
         elif kind == "wages":
             d.setdefault("notes", "")
@@ -266,30 +310,45 @@ class DataFile:
 
     def update_transaction(self, ws, kind, row_id, data):
         self._ensure_writable()
-        table = f"{ws.bas_name}_{kind}"
-        d = dict(data)
+        table = self._table(ws, kind)
+        row = self.con.execute(
+            f'SELECT * FROM "{table}" WHERE id = ?', (row_id,)
+        ).fetchone()
+        if row is None:
+            raise KeyError(f"no {kind} row with id {row_id}")
+
+        merged = dict(row)
+        merged.update(data)
+
+        gst_rate = self._gst_rate(ws)
+        payload = dict(data)
         if kind == "income":
-            d.update(self.derive_income(d.get("amount"), d.get("income_type")))
+            payload.update(self.derive_income(
+                merged.get("amount"), merged.get("income_type"), gst_rate=gst_rate))
         elif kind == "expenses":
-            d.update(self.derive_expense(d.get("amount"), d.get("business_use"), d.get("expense_type")))
-        self._update(table, row_id, d)
+            payload.update(self.derive_expense(
+                merged.get("amount"), merged.get("business_use"),
+                merged.get("expense_type"), gst_rate=gst_rate))
+        self._update(table, row_id, payload)
 
     def delete_transaction(self, ws, kind, row_id):
         self._ensure_writable()
-        table = f"{ws.bas_name}_{kind}"
+        table = self._table(ws, kind)
+        self.backup()
         self.con.execute(f'DELETE FROM "{table}" WHERE id = ?', (row_id,))
         self.con.commit()
 
     def add_category(self, ws, data):
         self._ensure_writable()
-        table = f"{ws.bas_name}_categories"
+        table = self._table(ws, "categories")
         d = dict(data)
         d.setdefault("category_type", "EXPENSE")
         return self._insert(table, d)
 
     def delete_category(self, ws, rowid):
         self._ensure_writable()
-        self.con.execute(f'DELETE FROM "{ws.bas_name}_categories" WHERE rowid = ?', (rowid,))
+        table = self._table(ws, "categories")
+        self.con.execute(f'DELETE FROM "{table}" WHERE rowid = ?', (rowid,))
         self.con.commit()
 
     def _update_rowid(self, table, rowid, data):
@@ -308,7 +367,7 @@ class DataFile:
         Returns the number of transaction rows updated.
         """
         self._ensure_writable()
-        table = f"{ws.bas_name}_categories"
+        table = self._table(ws, "categories")
         d = dict(data)
         old = self.con.execute(
             f'SELECT category, category_type FROM "{table}" WHERE rowid = ?', (rowid,)
@@ -322,8 +381,8 @@ class DataFile:
                        "EXPENSE": ("expenses", "expense_category"),
                        "EMPLOYEE": ("wages", "employee")}
             kind, col = mapping.get(ctype, (None, None))
-            if kind and self._has(f"{ws.bas_name}_{kind}"):
-                tgt = f"{ws.bas_name}_{kind}"
+            tgt = self._table(ws, kind) if kind else ""
+            if kind and self._has(tgt):
                 cur = self.con.execute(
                     f'UPDATE "{tgt}" SET "{col}" = ? WHERE "{col}" = ?',
                     (new_name, old["category"]))
@@ -333,7 +392,7 @@ class DataFile:
 
     def set_extra(self, ws, label, quarter, amount):
         self._ensure_writable()
-        table = f"{ws.bas_name}_extras"
+        table = self._table(ws, "extras")
         row = self.con.execute(
             f'SELECT id FROM "{table}" WHERE label = ? AND quarter = ?', (label, quarter)
         ).fetchone()
@@ -428,8 +487,10 @@ class DataFile:
     def delete_worksheet(self, ws):
         """Delete a worksheet and its five tables."""
         self._ensure_writable()
-        for kind in KINDS:
-            self.con.execute(f'DROP TABLE IF EXISTS "{ws.bas_name}_{kind}"')
+        tables = [self._table(ws, kind) for kind in KINDS]
+        self.backup()
+        for table in tables:
+            self.con.execute(f'DROP TABLE IF EXISTS "{table}"')
         self.con.execute("DELETE FROM bas WHERE bas_name = ?", (ws.bas_name,))
         self.con.commit()
 

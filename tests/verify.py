@@ -20,11 +20,12 @@ def main(path):
             inc = db.transactions(w, "income")
             exp = db.transactions(w, "expenses")
             wag = db.transactions(w, "wages")
-            # stored gst must equal amount/11 for GST-inclusive income
+            # stored gst must use the worksheet's own GST rate
+            rate = DataFile._gst_rate(w)
             bad = 0
             for r in inc:
                 if "with gst" in (r.get("income_type") or "").lower():
-                    expected = round(float(r["amount"]) / 11, 2)
+                    expected = round(float(r["amount"]) * rate / (1 + rate), 2)
                     if abs(expected - float(r["gst"])) > 0.02:
                         bad += 1
             # nett + gst must equal amount
