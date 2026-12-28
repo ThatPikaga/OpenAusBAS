@@ -56,6 +56,7 @@ from . import pdf as pdf_mod
 from . import rules as rules_mod
 from .db import DataFile
 from .ui_calculator import CalculatorTab
+from .ui_health import DataHealthTab
 
 INCOME_TYPES = ["Income with GST", "GST-Free Income", "Export Income"]
 EXPENSE_TYPES = ["Non-Capital Expense", "Capital Expense", "GST-Free Expense"]
@@ -562,6 +563,7 @@ class App(QMainWindow):
 
         self._build_bas_tab()
         self._build_calculator_tab()
+        self._build_health_tab()
         self._build_reports_tab()
         self.statusBar()
         self.safety = QLabel("All OpenAusBAS files stay in " + paths.root() +
@@ -632,6 +634,10 @@ class App(QMainWindow):
             get_data=lambda: (self.db, self.ws),
             get_quarter=self._quarter)
         self.tabs.addTab(self.calc_tab, icons.tab_icon("bas"), "Calculator")
+
+    def _build_health_tab(self):
+        self.health_tab = DataHealthTab(get_data=lambda: (self.db, self.ws))
+        self.tabs.addTab(self.health_tab, icons.tab_icon("categories"), "Data Health")
 
     def _current_worksheet(self):
         return self.ws
@@ -1461,6 +1467,8 @@ class App(QMainWindow):
         self._refresh_table()
         self._refresh_bas()
         self._refresh_report()
+        if hasattr(self, "health_tab"):
+            self.health_tab.refresh()
         self.statusBar().showMessage(
             f"{self.ws.business_name}  |  FY {self.ws.fy}  |  ABN {self.ws.abn}  |  "
             f"{'complete' if self.ws.complete else 'open'}")

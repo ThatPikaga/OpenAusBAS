@@ -243,19 +243,31 @@ def annual_check(income, expenses, wages, extras, fy_end):
 
 
 def data_warnings(income, expenses, wages, fy_end):
-    """Rows that cannot be placed in any quarter, with a visible reason."""
+    """Rows that need attention, with a visible reason."""
     out = []
     for kind, rows in (("income", income), ("expenses", expenses), ("wages", wages)):
         for r in rows:
+            rid = r.get("id")
             raw = r.get("entry_date")
             if not raw:
-                out.append(f"{kind} row {r.get('id')}: missing date")
-                continue
-            if parse_date(raw) is None:
-                out.append(f"{kind} row {r.get('id')}: cannot parse date {raw!r}")
+                out.append(f"{kind} row {rid}: missing date")
+            elif parse_date(raw) is None:
+                out.append(f"{kind} row {rid}: cannot parse date {raw!r}")
             elif quarter_of(raw, fy_end) is None:
-                out.append(f"{kind} row {r.get('id')}: {raw} is outside "
+                out.append(f"{kind} row {rid}: {raw} is outside "
                            f"FY {fy_end - 1}-{str(fy_end)[2:]}")
+
+            amount = _f(r.get("wage") if kind == "wages" else r.get("amount"))
+            if amount < 0:
+                out.append(f"{kind} row {rid}: negative amount {amount:,.2f}")
+            if kind == "expenses" and _f(r.get("business_use"), 100.0) == 0:
+                out.append(f"expenses row {rid}: 0% business use")
+            if kind == "income" and not (r.get("income_category") or "").strip():
+                out.append(f"income row {rid}: missing category")
+            if kind == "expenses" and not (r.get("expense_category") or "").strip():
+                out.append(f"expenses row {rid}: missing category")
+            if kind == "wages" and not (r.get("employee") or "").strip():
+                out.append(f"wages row {rid}: missing employee")
     return out
 
 
