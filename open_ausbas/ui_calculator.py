@@ -238,7 +238,7 @@ QLabel#calcHint  { color: #6b7280; }
             db.transactions(ws, "income"), db.transactions(ws, "expenses"),
             db.transactions(ws, "wages"), db.transactions(ws, "extras"),
             ws.tax_year, q)
-        for key in INPUT_FIELDS:
+        for key, _label in INPUT_FIELDS:
             self.inputs[key].setValue(values.get(key, 0.0))
         self.option.setCurrentIndex(0)
         extras = db.transactions(ws, "extras")

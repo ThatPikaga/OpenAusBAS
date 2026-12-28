@@ -61,6 +61,8 @@ class TestDataFile(unittest.TestCase):
             f.write("not a database")
         with self.assertRaises(ValueError):
             db_mod.DataFile(bad, read_only=True)
+        with self.assertRaises(ValueError):
+            db_mod.DataFile(bad, read_only=False)
 
 
 if __name__ == "__main__":

@@ -151,6 +151,19 @@ class TestBasFixes(unittest.TestCase):
         self.assertEqual(bas_mod.quarter_of("05/07/2023", 2024), 1)
         self.assertIsNone(bas_mod.quarter_of("2023-01-01", 2024))
 
+    def test_data_health_warnings(self):
+        rows = [{"id": 7, "entry_date": "2024-01-10", "income_category": "",
+                 "income_type": "Income with GST", "amount": -5.0, "gst": 0.0}]
+        exps = [exp("2024-01-11", "Non-Capital Expense", 110.0, business_use=0)]
+        wags = [{"id": 9, "entry_date": "2024-01-12", "employee": "",
+                 "wage": 100.0, "withheld": 10.0}]
+        warnings = bas_mod.data_warnings(rows, exps, wags, 2024)
+        text = " | ".join(warnings)
+        self.assertIn("negative amount", text)
+        self.assertIn("0% business use", text)
+        self.assertIn("missing category", text)
+        self.assertIn("missing employee", text)
+
     def test_out_of_fy_warning(self):
         incs = [inc("2024-08-01", "Income with GST", 5500.00, 500.00)]
         w = bas_mod.data_warnings(incs, [], [], 2024)

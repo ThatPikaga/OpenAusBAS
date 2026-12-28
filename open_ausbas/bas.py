@@ -221,12 +221,14 @@ def compute(income, expenses, wages, extras, fy_end, quarter=None):
     """Compute BAS fields. quarter=None means the whole financial year."""
     if quarter is not None:
         out = _compute_quarter(income, expenses, wages, extras, fy_end, quarter)
+        for k in FIELD_KEYS:
+            out[k] = _r2(out[k])
     else:
-        parts = [_compute_quarter(income, expenses, wages, extras, fy_end, q)
+        # The annual view is deliberately the sum of the four shown quarter
+        # values, not a separate unrounded calculation, so it always reconciles.
+        parts = [compute(income, expenses, wages, extras, fy_end, q)
                  for q in (1, 2, 3, 4)]
-        out = {k: sum(p[k] for p in parts) for k in FIELD_KEYS}
-    for k in FIELD_KEYS:
-        out[k] = _r2(out[k])
+        out = {k: _r2(sum(p[k] for p in parts)) for k in FIELD_KEYS}
     return out
 
 
