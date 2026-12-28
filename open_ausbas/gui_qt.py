@@ -6,7 +6,7 @@ All files OpenAusBAS creates stay inside its own folder (see paths.py).
 import os
 import sys
 
-from PyQt6.QtCore import QDate, QEvent, QSize, Qt, QThread, QTimer, pyqtSignal
+from PyQt6.QtCore import QDate, QEvent, QSettings, QSize, Qt, QThread, QTimer, pyqtSignal
 from PyQt6.QtGui import (
     QBrush,
     QColor,
@@ -51,7 +51,7 @@ from PyQt6.QtWidgets import (
 
 from . import abn as abn_mod
 from . import bas as bas_mod
-from . import icons, paths, reports
+from . import icons, paths, reports, theme
 from . import pdf as pdf_mod
 from . import rules as rules_mod
 from .db import DataFile
@@ -66,43 +66,12 @@ QUARTER_FILTERS = ["All year", bas_mod.QUARTERS[1], bas_mod.QUARTERS[2],
 
 TAB_TITLES = [("income", "Income"), ("expenses", "Expenses"), ("wages", "Wages")]
 
-# Colour palette for the BAS screens.
-# Palette drawn from the app icon (kangaroo fur, briefcase navy, jade background).
-PALETTE = {
-    "categories": "#f7f0e1",
-    "categories_head": "#ecd9b8",
-    "income": "#e8f4ee",
-    "income_head": "#c3e2d3",
-    "expenses": "#f9ece0",
-    "expenses_head": "#efd0b0",
-    "wages": "#fbf4dd",
-    "wages_head": "#f5e1a8",
-    "bas": "#e9eef5",
-    "bas_head": "#c5d4e6",
-    "reports": "#edf2ef",
-    "reports_head": "#cddcd5",
-    "tab_income": "#1f9d78",
-    "tab_expenses": "#a8552b",
-    "tab_wages": "#a67c1a",
-    "tab_bas": "#24324a",
-    "tab_reports": "#33486b",
-    "tab_categories": "#b87a2f",
-    "tab_worksheets": "#0a5a46",
-}
+# Colour palette for the BAS screens lives in theme.py so the whole window
+# can switch between the original light look and the dark theme.
 
 
 def table_style(palette_key):
-    return (
-        "QTableWidget {"
-        f" background-color: #ffffff; alternate-background-color: {PALETTE[palette_key]};"
-        " gridline-color: #e7dfd1; selection-background-color: #f3dfa4;"
-        " selection-color: #24324a; }"
-        "QHeaderView::section {"
-        f" background-color: {PALETTE[palette_key]}; color: #24324a; padding: 5px 6px;"
-        " border: none; border-right: 1px solid #d9cfbd; font-weight: 600; }"
-        "QTableCornerButton::section {"
-        f" background-color: {PALETTE[palette_key]}; border: none; }}"
-    )
+    return theme.table_style(palette_key)
 
 
 class FancyText(QWidget):
@@ -151,7 +120,10 @@ def scroll_page():
     return scroll, content, v
 
 
-def banner_style(bg, fg="#24324a", size=15):
+def banner_style(bg_key, fg=None, size=15):
+    c = theme.colors()
+    bg = theme.palette().get(bg_key, bg_key)
+    fg = fg or c["text"]
     return (f"QLabel {{ background-color: {bg}; color: {fg}; font-size: {size}px;"
             " font-weight: 600; padding: 8px 12px; border-radius: 5px; }")
 
@@ -162,30 +134,39 @@ def _qss_path(path):
 
 
 def app_stylesheet():
-    """The whole window look: rounded buttons, tabs, and matching dropdowns.
-
-    QComboBox picks up the same pill shape as QPushButton; its native
-    beveled arrow button is replaced by a chevron drawn in icons.chevron_png
-    so a combo no longer looks like a Windows XP control.
-    """
-    chevron = _qss_path(icons.chevron_png("#24324a"))
-    chevron_up = _qss_path(icons.chevron_png("#5f574b", up=True))
-    chevron_down = _qss_path(icons.chevron_png("#5f574b"))
+    """The whole window look, rebuilt whenever the theme changes."""
+    c = theme.colors()
+    chevron = _qss_path(icons.chevron_png(c["chevron"]))
+    chevron_up = _qss_path(icons.chevron_png(c["chevron_muted"], up=True))
+    chevron_down = _qss_path(icons.chevron_png(c["chevron_muted"]))
     return f"""
-QPushButton {{ padding: 5px 12px; border-radius: 9px;
-    border: 1px solid #d6cbb8; background-color: #faf6ee; }}
-QPushButton:hover {{ background-color: #e9f3ed; border-color: #1f9d78; }}
-QPushButton:pressed {{ background-color: #d6e9df; }}
-QPushButton:disabled {{ color: #9a9386; background-color: #efeae0; }}
-QPushButton:checked {{ background-color: #0a5a46; color: white;
-    border: 1px solid #074536; }}
-QTabWidget::pane {{ border: 1px solid #d9cfbd; }}
+QMainWindow, QDialog {{ background-color: {c['bg']}; }}
+QWidget {{ color: {c['text']}; }}
+QLabel {{ color: {c['text']}; }}
+QScrollArea {{ background: transparent; border: none; }}
+QScrollArea > QWidget > QWidget {{ background-color: {c['bg']}; }}
+QStatusBar {{ background-color: {c['surface']}; color: {c['muted']}; }}
+QStatusBar::item {{ border: none; }}
+QPushButton {{ color: {c['text']}; padding: 5px 12px; border-radius: 9px;
+    border: 1px solid {c['border']}; background-color: {c['button_bg']}; }}
+QPushButton:hover {{ background-color: {c['button_hover']}; border-color: {c['accent']}; }}
+QPushButton:pressed {{ background-color: {c['button_pressed']}; }}
+QPushButton:disabled {{ color: {c['muted']}; background-color: {c['disabled_bg']}; }}
+QPushButton:checked {{ background-color: {c['accent_dark']}; color: #ffffff;
+    border: 1px solid {c['accent_dark']}; }}
+QPushButton#themeSwitch {{ border-radius: 15px; padding: 2px;
+    background-color: {c['button_bg']}; }}
+QPushButton#themeSwitch:hover {{ background-color: {c['button_hover']};
+    border-color: {c['accent']}; }}
+QTabWidget::pane {{ border: 1px solid {c['border']}; background-color: {c['surface']}; }}
 QTabBar::tab {{ padding: 6px 14px; border-top-left-radius: 9px;
-    border-top-right-radius: 9px; margin-right: 2px;
-    background-color: #efe9dc; }}
-QTabBar::tab:selected {{ background-color: #fffdf8; font-weight: 600; }}
+    border-top-right-radius: 9px; margin-right: 2px; color: {c['muted']};
+    background-color: {c['tab_bg']}; }}
+QTabBar::tab:selected {{ background-color: {c['tab_selected']};
+    color: {c['text']}; font-weight: 600; }}
 QLineEdit, QDateEdit, QSpinBox, QDoubleSpinBox {{
-    border: 1px solid #d6cbb8; border-radius: 6px; padding: 3px 6px; }}
+    color: {c['text']}; background-color: {c['input_bg']};
+    border: 1px solid {c['border']}; border-radius: 6px; padding: 3px 6px; }}
 QDateEdit {{ padding-right: 22px; }}
 QSpinBox, QDoubleSpinBox {{ padding-right: 20px; }}
 QDateEdit::drop-down {{ subcontrol-origin: padding;
@@ -203,31 +184,59 @@ QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {{
 QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {{
     image: url({chevron_down}); width: 9px; height: 9px; }}
 QComboBox {{
-    color: #24324a; border: 1px solid #d6cbb8; border-radius: 9px;
-    padding: 4px 26px 4px 11px; background-color: #faf6ee; min-height: 19px; }}
-QComboBox:hover {{ background-color: #e9f3ed; border-color: #1f9d78; }}
-QComboBox:on, QComboBox:focus {{ background-color: #fffdf8; border-color: #1f9d78; }}
-QComboBox:disabled {{ color: #9a9386; background-color: #efeae0;
-    border-color: #e3dbcb; }}
+    color: {c['text']}; border: 1px solid {c['border']}; border-radius: 9px;
+    padding: 4px 26px 4px 11px; background-color: {c['button_bg']}; min-height: 19px; }}
+QComboBox:hover {{ background-color: {c['button_hover']}; border-color: {c['accent']}; }}
+QComboBox:on, QComboBox:focus {{ background-color: {c['input_bg']};
+    border-color: {c['accent']}; }}
+QComboBox:disabled {{ color: {c['muted']}; background-color: {c['disabled_bg']};
+    border-color: {c['border_soft']}; }}
 QComboBox QLineEdit {{ border: none; background: transparent; padding: 0; }}
 QComboBox::drop-down {{ subcontrol-origin: padding;
     subcontrol-position: center right; width: 24px; border: none;
     background: transparent; }}
 QComboBox::down-arrow {{ image: url({chevron}); width: 11px; height: 11px; }}
-QComboBox QAbstractItemView {{ background-color: #fffdf8;
-    border: 1px solid #d6cbb8; padding: 3px; outline: none;
-    selection-background-color: #cfe6da; selection-color: #24324a; }}
+QComboBox QAbstractItemView {{ background-color: {c['input_bg']};
+    color: {c['text']}; border: 1px solid {c['border']}; padding: 3px; outline: none;
+    selection-background-color: {c['selection_bg']}; selection-color: {c['selection_text']}; }}
+QCheckBox, QRadioButton {{ color: {c['text']}; }}
+QMenu {{ background-color: {c['surface']}; color: {c['text']};
+    border: 1px solid {c['border']}; }}
+QMenu::item:selected {{ background-color: {c['selection_bg']};
+    color: {c['selection_text']}; }}
+QToolTip {{ background-color: {c['surface']}; color: {c['text']};
+    border: 1px solid {c['border']}; }}
 QScrollBar:vertical {{ background: transparent; width: 10px; margin: 0; }}
 QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 0; }}
-QScrollBar::handle:vertical {{ background: #ded4c3; border-radius: 5px;
+QScrollBar::handle:vertical {{ background: {c['scroll']}; border-radius: 5px;
     min-height: 26px; }}
-QScrollBar::handle:horizontal {{ background: #ded4c3; border-radius: 5px;
+QScrollBar::handle:horizontal {{ background: {c['scroll']}; border-radius: 5px;
     min-width: 26px; }}
-QScrollBar::handle:hover {{ background: #1f9d78; }}
+QScrollBar::handle:hover {{ background: {c['accent']}; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0;
     border: none; background: none; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: none; }}
+QLabel#muted {{ color: {c['muted']}; }}
+QLabel#sectionTitle {{ color: {c['text']}; font-weight: 700; font-size: 14px; }}
+QLabel#warn {{ color: {c['warning_fg']}; }}
+QLabel#warningBanner {{ background-color: {c['warning_bg']};
+    color: {c['warning_fg']}; padding: 7px 10px; border-radius: 5px;
+    font-weight: 600; }}
+QLabel#ok {{ color: {c['ok']}; font-weight: 600; }}
+QLabel#bad {{ color: {c['bad']}; font-weight: 600; }}
+QFrame#calcCard {{ background-color: {c['surface']};
+    border: 1px solid {c['border']}; border-radius: 10px; }}
+QLabel#calcHeading {{ color: {c['text']}; font-weight: 800; font-size: 20px; }}
+QLabel#calcTitle {{ color: {c['text']}; font-weight: 700; font-size: 13px; }}
+QLabel#calcSection {{ color: {c['accent_dark']}; font-weight: 800; font-size: 14px; }}
+QLabel#calcBig {{ color: {c['text']}; font-weight: 700; font-size: 22px; }}
+QLabel#calcValue {{ color: {c['text']}; font-weight: 700; font-size: 14px; }}
+QLabel#calcHint {{ color: {c['muted']}; }}
+QLabel#calcCode {{ color: {c['text']}; font-weight: 700; }}
+QLabel#calcError {{ color: {c['bad']}; font-weight: 600; }}
+QLabel#calcWorking {{ color: {c['text']}; font-family: monospace; }}
 """
+
 
 def dot_icon(color):
     pm = QPixmap(10, 10)
@@ -333,7 +342,7 @@ class TransactionDialog(QDialog):
 
         self.notes = QLineEdit(self.row.get("notes") or "")
         self.preview = QLabel("")
-        self.preview.setStyleSheet("color:#5f574b")
+        self.preview.setObjectName("muted")
 
         if kind == "income":
             names = [c["category"] for c in categories if (c.get("category_type") or "").upper() == "INCOME"]
@@ -456,6 +465,9 @@ class App(QMainWindow):
         self.setWindowTitle("OpenAusBAS - " + os.path.basename(path))
         self.resize(1180, 760)
         self.setMinimumSize(860, 540)
+        self.settings = QSettings("OpenAusBAS", "OpenAusBAS")
+        saved = str(self.settings.value("theme", "light"))
+        theme.set_theme(saved if saved in ("light", "dark") else "light")
         self.setStyleSheet(app_stylesheet())
         self.db = DataFile(path, read_only=False)
         self.ws_list = []
@@ -500,6 +512,7 @@ class App(QMainWindow):
         self.entries = {}
         self.cat_tables = {}
         self.cat_edit_id = None
+        self.banners = []
         self.report_kind = "income"
         self.report_period = "quarterly"
         self.report_mode = "inc"
@@ -508,7 +521,8 @@ class App(QMainWindow):
             cols = TABLE_COLS[kind]
             page, _content, v = scroll_page()
             banner = QLabel(title.upper())
-            banner.setStyleSheet(banner_style(PALETTE[kind + "_head"]))
+            banner.setStyleSheet(banner_style(kind + "_head"))
+            self.banners.append((banner, kind + "_head"))
             v.addWidget(banner)
             top = QHBoxLayout()
             top.addWidget(QLabel("Period:"))
@@ -568,14 +582,26 @@ class App(QMainWindow):
         self.statusBar()
         self.safety = QLabel("All OpenAusBAS files stay in " + paths.root() +
                              "  |  backups go to backups/ before the first change.")
-        self.safety.setStyleSheet("color:#6b6254")
+        self.safety.setObjectName("muted")
         self.safety.setContentsMargins(8, 4, 8, 4)
-        lay.addWidget(self.safety)
+        bottom = QHBoxLayout()
+        bottom.addWidget(self.safety, 1)
+        self.theme_btn = QPushButton()
+        self.theme_btn.setObjectName("themeSwitch")
+        self.theme_btn.setFixedSize(30, 30)
+        self.theme_btn.setIcon(icons.theme_toggle_icon(theme.colors()["text"]))
+        self.theme_btn.setIconSize(QSize(20, 20))
+        self.theme_btn.setToolTip(
+            "Switch to light mode" if theme.is_dark() else "Switch to dark mode")
+        self.theme_btn.clicked.connect(self._toggle_theme)
+        bottom.addWidget(self.theme_btn)
+        lay.addLayout(bottom)
 
     def _build_bas_tab(self):
         page, _content, v = scroll_page()
         banner = QLabel("BAS")
-        banner.setStyleSheet(banner_style(PALETTE["bas_head"]))
+        banner.setStyleSheet(banner_style("bas_head"))
+        self.banners.append((banner, "bas_head"))
         v.addWidget(banner)
         top = QHBoxLayout()
         top.addWidget(QLabel("Period:"))
@@ -594,9 +620,7 @@ class App(QMainWindow):
 
         self.rules_banner = QLabel("")
         self.rules_banner.setWordWrap(True)
-        self.rules_banner.setStyleSheet(
-            "background-color:#f6e2a8; color:#5e4200; padding:7px 10px; "
-            "border-radius:5px; font-weight:600;")
+        self.rules_banner.setObjectName("warningBanner")
         self.rules_banner.hide()
         v.addWidget(self.rules_banner)
 
@@ -624,7 +648,7 @@ class App(QMainWindow):
                       "This app does not lodge anything - verify every figure against the ATO "
                       "or your accountant before submitting a BAS.")
         note.setWordWrap(True)
-        note.setStyleSheet("color:#7d4f1c")
+        note.setObjectName("warn")
         v.addWidget(note)
         self.tabs.addTab(page, icons.tab_icon("bas"), "BAS")
 
@@ -633,7 +657,7 @@ class App(QMainWindow):
             get_worksheet=self._current_worksheet,
             get_data=lambda: (self.db, self.ws),
             get_quarter=self._quarter)
-        self.tabs.addTab(self.calc_tab, icons.tab_icon("bas"), "Calculator")
+        self.tabs.addTab(self.calc_tab, icons.tab_icon("calculator"), "Calculator")
 
     def _build_health_tab(self):
         self.health_tab = DataHealthTab(get_data=lambda: (self.db, self.ws))
@@ -642,6 +666,34 @@ class App(QMainWindow):
     def _current_worksheet(self):
         return self.ws
 
+    def _toggle_theme(self):
+        name = theme.toggle_name()
+        theme.set_theme(name)
+        self.settings.setValue("theme", name)
+        self.settings.sync()
+        self._apply_theme()
+
+    def _apply_theme(self):
+        c = theme.colors()
+        self.setStyleSheet(app_stylesheet())
+        for kind, (table, _cols) in self.tables.items():
+            table.setStyleSheet(table_style(kind))
+        for ctype, table in self.cat_tables.items():
+            table.setStyleSheet(table_style(self.cat_palette[ctype]))
+        self.bas_table.setStyleSheet(table_style("bas"))
+        self.report_table.setStyleSheet(table_style("reports"))
+        for label, key in self.banners:
+            label.setStyleSheet(banner_style(key, size=13 if key in
+                                             ("income_head", "expenses_head",
+                                              "wages_head") else 15))
+        self.theme_btn.setIcon(icons.theme_toggle_icon(c["text"]))
+        self.theme_btn.setToolTip(
+            "Switch to light mode" if theme.is_dark() else "Switch to dark mode")
+        if hasattr(self, "calc_tab"):
+            self.calc_tab.apply_theme()
+        if hasattr(self, "health_tab"):
+            self.health_tab.apply_theme()
+
     def _make_watermark(self):
         return FancyText("OpenAusBAS")
 
@@ -649,7 +701,8 @@ class App(QMainWindow):
     def _build_categories_tab(self):
         page, _content, v = scroll_page()
         banner = QLabel("CATEGORIES")
-        banner.setStyleSheet(banner_style(PALETTE["categories_head"]))
+        banner.setStyleSheet(banner_style("categories_head"))
+        self.banners.append((banner, "categories_head"))
         v.addWidget(banner)
 
         body = QHBoxLayout()
@@ -662,7 +715,7 @@ class App(QMainWindow):
         pv = QVBoxLayout(panel)
         pv.setContentsMargins(0, 0, 8, 0)
         self.cat_title = QLabel("New")
-        self.cat_title.setStyleSheet("font-weight:bold; font-size:15px")
+        self.cat_title.setObjectName("sectionTitle")
         pv.addWidget(self.cat_title)
         self.cat_sub = QLabel("Add a new category or employee")
         self.cat_sub.setWordWrap(True)
@@ -719,7 +772,8 @@ class App(QMainWindow):
             self.cat_palette[ctype] = pkey
             col = QVBoxLayout()
             lbl = QLabel(heading)
-            lbl.setStyleSheet(banner_style(PALETTE[pkey + "_head"], size=13))
+            lbl.setStyleSheet(banner_style(pkey + "_head", size=13))
+            self.banners.append((lbl, pkey + "_head"))
             col.addWidget(lbl)
             t = QTableWidget(0, len(cols))
             t.setHorizontalHeaderLabels(cols)
@@ -963,7 +1017,7 @@ class App(QMainWindow):
         pv = QVBoxLayout(panel)
         pv.setContentsMargins(0, 0, 8, 0)
         title = QLabel("Choose a Report to Run")
-        title.setStyleSheet("font-weight:bold; font-size:14px")
+        title.setObjectName("sectionTitle")
         pv.addWidget(title)
         self.report_kind_buttons = {}
         for kind, label in [("income", "Income"), ("expenses", "Expenses"),
@@ -976,7 +1030,7 @@ class App(QMainWindow):
             self.report_kind_buttons[kind] = b
 
         opt = QLabel("Options")
-        opt.setStyleSheet("font-weight:bold; font-size:14px")
+        opt.setObjectName("sectionTitle")
         pv.addWidget(opt)
         prow = QHBoxLayout()
         self.report_period_group = QButtonGroup(self)
@@ -1015,7 +1069,8 @@ class App(QMainWindow):
         right = QVBoxLayout()
         header = QHBoxLayout()
         self.report_title = QLabel("")
-        self.report_title.setStyleSheet(banner_style(PALETTE["reports_head"], size=15))
+        self.report_title.setStyleSheet(banner_style("reports_head", size=15))
+        self.banners.append((self.report_title, "reports_head"))
         self.report_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.report_title.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         header.addWidget(self.report_title, 1)
@@ -1183,7 +1238,7 @@ class App(QMainWindow):
         v = QVBoxLayout(box)
         v.setContentsMargins(0, 0, 8, 0)
         title = QLabel("New")
-        title.setStyleSheet("font-weight:bold; font-size:15px")
+        title.setObjectName("sectionTitle")
         v.addWidget(title)
         sub = QLabel("Enter a new Income Transaction" if kind == "income"
                      else "Enter a new Expense Transaction")
@@ -1217,7 +1272,7 @@ class App(QMainWindow):
             d["gst"].setAlignment(Qt.AlignmentFlag.AlignRight)
             form.addRow("GST", d["gst"])
             d["nett"] = QLabel("")
-            d["nett"].setStyleSheet("color:#5f574b")
+            d["nett"].setObjectName("muted")
             form.addRow("Net GST", d["nett"])
         else:
             d["includes_gst"] = QCheckBox("Includes GST")
@@ -1229,7 +1284,7 @@ class App(QMainWindow):
             d["buse"].setValue(100)
             form.addRow("Business Use", d["buse"])
             d["preview"] = QLabel("")
-            d["preview"].setStyleSheet("color:#5f574b")
+            d["preview"].setObjectName("muted")
             d["preview"].setWordWrap(True)
             form.addRow("", d["preview"])
 
@@ -1832,7 +1887,7 @@ class NewWorksheetDialog(QDialog):
         hint = QLabel("Columns are cloned from an existing worksheet so the file stays "
                       "compatible with other BAS software.")
         hint.setWordWrap(True)
-        hint.setStyleSheet("color:#6b6254")
+        hint.setObjectName("muted")
         form.addRow("", hint)
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
                               | QDialogButtonBox.StandardButton.Cancel)
@@ -1847,10 +1902,12 @@ class NewWorksheetDialog(QDialog):
             return
         if abn_mod.valid_abn(text):
             self.abn_status.setText("\u2713 ABN checksum valid")
-            self.abn_status.setStyleSheet("color:#1f7a4d; font-weight:600")
+            self.abn_status.setStyleSheet(
+                f"color:{theme.colors()['ok']}; font-weight:600")
         else:
             self.abn_status.setText("\u2717 ABN checksum invalid")
-            self.abn_status.setStyleSheet("color:#b3261e; font-weight:600")
+            self.abn_status.setStyleSheet(
+                f"color:{theme.colors()['bad']}; font-weight:600")
 
     def data(self):
         return {"business_name": self.business.text().strip(), "abn": self.abn.text().strip(),

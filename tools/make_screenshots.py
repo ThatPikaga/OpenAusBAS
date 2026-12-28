@@ -122,6 +122,11 @@ def save_fitted(source, name):
 
 def gui_shots(app):
     win = gui_qt.App(ensure_demo())
+    # README screenshots are always the light theme, whatever this machine uses.
+    win.settings.setValue("theme", "light")
+    win.settings.sync()
+    gui_qt.theme.set_theme("light")
+    win._apply_theme()
     win.resize(CANVAS_W, CANVAS_H)
     win.show()
     app.processEvents()

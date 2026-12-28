@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.0
+
+### Added
+
+- Light and dark themes with a half-moon/half-sun switch in the bottom-right
+  corner. The choice is remembered between launches.
+- Redesigned BAS Calculator matching the QuickBAS layout: GST and PAYG panels,
+  amounts-you-owe / amounts-the-ATO-owes summaries, payment-or-refund total, and
+  the full WET/LCT/FBT/fuel-credit/PAYG installment field set.
+- "Does G1 include GST?" Yes/No switch in the calculator.
+
+### Changed
+
+- The Calculator tab now uses a dedicated calculator icon.
+- Calculator cards and reports follow the active theme instead of hard-coded
+  light colours.
+
 ## 0.2.0
 
 ### Fixed

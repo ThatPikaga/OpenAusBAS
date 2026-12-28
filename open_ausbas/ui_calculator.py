@@ -1,9 +1,16 @@
-"""BAS Calculator tab (PyQt6 UI over calculator.calculate)."""
+"""BAS Calculator tab (PyQt6 UI over calculator.calculate).
+
+The screen follows the familiar QuickBAS layout: a GST column, a PAYG column,
+the "amounts you owe" and "amounts the ATO owes" summaries, then the payment or
+refund at the bottom. Styling comes from the application theme so the same
+screen works in light and dark mode.
+"""
 import os
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QApplication,
+    QButtonGroup,
     QComboBox,
     QDoubleSpinBox,
     QFileDialog,
@@ -13,33 +20,51 @@ from PyQt6.QtWidgets import (
     QLabel,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
 
 from . import bas as bas_mod
-from . import calculator, paths
+from . import calculator, paths, theme
 from . import pdf as pdf_mod
 
-INPUT_FIELDS = [
-    ("G1", "G1 Total sales"),
-    ("G2", "G2 Export sales"),
-    ("G3", "G3 Other GST-free sales"),
-    ("G10", "G10 Capital purchases"),
-    ("G11", "G11 Non-capital purchases"),
-    ("W1", "W1 Total salary and wages"),
-    ("W2", "W2 Withheld from W1"),
-    ("W3", "W3 Other amounts withheld"),
-    ("W4", "W4 Withheld, no ABN"),
-    ("5A", "5A PAYG instalment"),
+GST_FIELDS = [
+    ("G1", "G1", "Total sales"),
+    ("G2", "G2", "Export sales"),
+    ("G3", "G3", "Other GST-free sales"),
+    ("G10", "G10", "Capital purchases"),
+    ("G11", "G11", "Non-capital purchases"),
 ]
+PAYG_FIELDS = [
+    ("W1", "W1", "Total wages and salary"),
+    ("W2", "W2", "Amount withheld from W1"),
+    ("W4", "W4", "Withheld, no ABN quoted"),
+    ("W3", "W3", "Other amounts withheld"),
+]
+OWE_FIELDS = [
+    ("1C", "1C", "Wine equalisation tax"),
+    ("1E", "1E", "Luxury car tax"),
+    ("5A", "5A", "PAYG income tax instalment"),
+    ("6A", "6A", "FBT instalment"),
+    ("7", "7", "Deferred company instalment"),
+    ("7C", "7C", "Fuel tax credit over-claim"),
+]
+OWES_FIELDS = [
+    ("1D", "1D", "Wine equalisation tax refundable"),
+    ("1F", "1F", "Luxury car tax refundable"),
+    ("5B", "5B", "Credit from PAYG variation"),
+    ("6B", "6B", "Credit from FBT variation"),
+    ("7D", "7D", "Fuel tax credit"),
+]
+ALL_EDIT_FIELDS = GST_FIELDS + PAYG_FIELDS + OWE_FIELDS + OWES_FIELDS
 OUTPUT_FIELDS = [
-    ("1A", "GST on sales (1A)"),
-    ("1B", "GST on purchases (1B)"),
-    ("W5", "Total withheld (W5)"),
-    ("8A", "Amounts you owe (8A)"),
-    ("8B", "Amounts the ATO owes (8B)"),
-    ("9", "Payment or refund (9)"),
+    ("1A", "GST on sales"),
+    ("1B", "GST on purchases"),
+    ("W5", "Total withheld"),
+    ("8A", "Amounts you owe"),
+    ("8B", "Amounts the ATO owes"),
+    ("9", "Payment or refund"),
 ]
 
 
@@ -52,19 +77,21 @@ class CalculatorTab(QWidget):
         self.get_quarter = get_quarter or (lambda: None)
         self.inputs = {}
         self.outputs = {}
-
-        self.setStyleSheet("""
-QFrame#calcCard { background: #ffffff; border: 1px solid #d9cfbd;
-                  border-radius: 10px; }
-QLabel#calcTitle { color: #24324a; font-weight: 700; font-size: 13px; }
-QLabel#calcBig   { color: #24324a; font-weight: 700; font-size: 22px; }
-QLabel#calcHint  { color: #6b7280; }
-""")
+        self.output_labels = {}
+        self.option_widgets = []
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(8, 8, 8, 8)
 
         top = QHBoxLayout()
+        heading = QLabel("BAS CALCULATOR")
+        heading.setObjectName("calcHeading")
+        top.addWidget(heading)
+        top.addSpacing(16)
+        self.hint = QLabel("")
+        self.hint.setObjectName("calcHint")
+        top.addWidget(self.hint)
+        top.addStretch(1)
         load = QPushButton("Load from worksheet")
         load.clicked.connect(self._load_from_worksheet)
         top.addWidget(load)
@@ -77,103 +104,177 @@ QLabel#calcHint  { color: #6b7280; }
         copy = QPushButton("Copy summary")
         copy.clicked.connect(self._copy_summary)
         top.addWidget(copy)
-        top.addStretch(1)
-        self.hint = QLabel("")
-        self.hint.setObjectName("calcHint")
-        top.addWidget(self.hint)
         outer.addLayout(top)
 
-        cards = QHBoxLayout()
-        outer.addLayout(cards, 1)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        content = QWidget()
+        cards = QGridLayout(content)
+        cards.setContentsMargins(0, 0, 0, 0)
+        cards.setSpacing(12)
+        cards.setColumnStretch(0, 1)
+        cards.setColumnStretch(1, 1)
+        cards.addWidget(self._build_gst_card(), 0, 0)
+        cards.addWidget(self._build_payg_card(), 0, 1)
+        cards.addWidget(self._build_owe_card(), 1, 0)
+        cards.addWidget(self._build_owes_card(), 1, 1)
+        scroll.setWidget(content)
+        outer.addWidget(scroll, 1)
 
-        left = QFrame()
-        left.setObjectName("calcCard")
-        lv = QVBoxLayout(left)
-        t = QLabel("What you know")
-        t.setObjectName("calcTitle")
-        lv.addWidget(t)
-        grid = QGridLayout()
-        for i, (key, label) in enumerate(INPUT_FIELDS):
-            lbl = QLabel(label)
-            lbl.setObjectName("calcHint")
-            spin = QDoubleSpinBox()
-            spin.setRange(0, 99999999.99)
-            spin.setDecimals(2)
-            spin.setPrefix("$ ")
-            spin.setGroupSeparatorShown(True)
-            spin.setMinimumWidth(120)
-            spin.valueChanged.connect(self._recalc)
-            self.inputs[key] = spin
-            row, col = divmod(i, 2)
-            grid.addWidget(lbl, row, col * 2)
-            grid.addWidget(spin, row, col * 2 + 1)
-        lv.addLayout(grid)
+        outer.addWidget(self._build_payment_card())
+        self._recalc()
 
-        lv.addWidget(QLabel("GST option"))
+    # ---- card helpers ----------------------------------------------------
+    def _card(self, title):
+        frame = QFrame()
+        frame.setObjectName("calcCard")
+        v = QVBoxLayout(frame)
+        v.setContentsMargins(14, 12, 14, 12)
+        v.setSpacing(7)
+        heading = QLabel(title)
+        heading.setObjectName("calcSection")
+        v.addWidget(heading)
+        return frame, v
+
+    def _spin(self, key):
+        spin = QDoubleSpinBox()
+        spin.setRange(0, 99999999.99)
+        spin.setDecimals(2)
+        spin.setPrefix("$ ")
+        spin.setGroupSeparatorShown(True)
+        spin.setMinimumWidth(130)
+        spin.valueChanged.connect(self._recalc)
+        self.inputs[key] = spin
+        return spin
+
+    def _row(self, grid, row, label, code, widget):
+        lbl = QLabel(label)
+        lbl.setObjectName("calcHint")
+        lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        code_lbl = QLabel(code)
+        code_lbl.setObjectName("calcCode")
+        grid.addWidget(lbl, row, 0)
+        grid.addWidget(code_lbl, row, 1)
+        grid.addWidget(widget, row, 2)
+
+    def _value(self, key):
+        label = QLabel("$ 0.00")
+        label.setObjectName("calcValue")
+        label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.output_labels.setdefault(key, []).append(label)
+        self.outputs.setdefault(key, label)
+        return label
+
+    def _build_gst_card(self):
+        frame, v = self._card("GST")
+        head = QHBoxLayout()
+        head.addStretch(1)
         self.option = QComboBox()
-        self.option.addItem("1 - calculate GST from sales", 1)
-        self.option.addItem("3 - use instalment amount", 3)
+        self.option.addItem("Option 1: calculate GST and report quarterly", 1)
+        self.option.addItem("Option 3: use instalment amount", 3)
         self.option.currentIndexChanged.connect(self._option_changed)
-        lv.addWidget(self.option)
+        head.addWidget(self.option)
+        v.addLayout(head)
 
-        self.option_extra = QWidget()
-        oh = QHBoxLayout(self.option_extra)
-        oh.setContentsMargins(0, 0, 0, 0)
+        grid = QGridLayout()
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(2, 1)
+        self._row(grid, 0, "Total sales", "G1", self._spin("G1"))
+
+        include = QWidget()
+        ih = QHBoxLayout(include)
+        ih.setContentsMargins(0, 0, 0, 0)
+        ih.setSpacing(4)
+        self.gst_yes = QPushButton("Yes")
+        self.gst_no = QPushButton("No")
+        self.gst_group = QButtonGroup(self)
+        for btn in (self.gst_yes, self.gst_no):
+            btn.setCheckable(True)
+            btn.setMaximumWidth(52)
+            self.gst_group.addButton(btn)
+            ih.addWidget(btn)
+        self.gst_yes.setChecked(True)
+        self.gst_group.buttonToggled.connect(lambda *_: self._recalc())
+        ih.addStretch(1)
+        self._row(grid, 1, "Does G1 include GST?", "", include)
+
+        for i, (key, code, label) in enumerate(GST_FIELDS[1:], start=2):
+            self._row(grid, i, label, code, self._spin(key))
+        row = len(GST_FIELDS) + 1
         for key in ("G21", "G23"):
-            oh.addWidget(QLabel(key))
-            spin = QDoubleSpinBox()
-            spin.setRange(0, 99999999.99)
-            spin.setDecimals(2)
-            spin.setPrefix("$ ")
-            spin.setGroupSeparatorShown(True)
-            spin.valueChanged.connect(self._recalc)
-            self.inputs[key] = spin
-            oh.addWidget(spin)
-        self.option_extra.setVisible(False)
-        lv.addWidget(self.option_extra)
+            spin = self._spin(key)
+            self._row(grid, row, "Instalment amount" if key == "G21"
+                      else "Varied instalment amount", key, spin)
+            self.option_widgets.extend([spin, grid.itemAtPosition(row, 0).widget(),
+                                        grid.itemAtPosition(row, 1).widget()])
+            row += 1
+        for widget in self.option_widgets:
+            widget.setVisible(False)
+        v.addLayout(grid)
+        return frame
 
+    def _build_payg_card(self):
+        frame, v = self._card("PAYG TAX WITHHELD")
+        grid = QGridLayout()
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(2, 1)
+        for i, (key, code, label) in enumerate(PAYG_FIELDS):
+            self._row(grid, i, label, code, self._spin(key))
+        self._row(grid, len(PAYG_FIELDS), "Total withheld", "W5", self._value("W5"))
+        v.addLayout(grid)
+        return frame
+
+    def _build_owe_card(self):
+        frame, v = self._card("SUMMARY - AMOUNTS YOU OWE THE ATO")
+        grid = QGridLayout()
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(2, 1)
+        self._row(grid, 0, "GST on sales", "1A", self._value("1A"))
+        for i, (key, code, label) in enumerate(OWE_FIELDS[:2], start=1):
+            self._row(grid, i, label, code, self._spin(key))
+        self._row(grid, 3, "PAYG tax withheld", "W5", self._value("W5"))
+        for i, (key, code, label) in enumerate(OWE_FIELDS[2:], start=4):
+            self._row(grid, i, label, code, self._spin(key))
+        self._row(grid, len(OWE_FIELDS) + 2, "Total owed", "8A", self._value("8A"))
+        v.addLayout(grid)
+        return frame
+
+    def _build_owes_card(self):
+        frame, v = self._card("SUMMARY - AMOUNTS THE ATO OWES YOU")
+        grid = QGridLayout()
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(2, 1)
+        self._row(grid, 0, "GST on purchases", "1B", self._value("1B"))
+        for i, (key, code, label) in enumerate(OWES_FIELDS, start=1):
+            self._row(grid, i, label, code, self._spin(key))
+        self._row(grid, len(OWES_FIELDS) + 1, "Total owing to you", "8B",
+                  self._value("8B"))
+        v.addLayout(grid)
+        return frame
+
+    def _build_payment_card(self):
+        frame, v = self._card("PAYMENT OR REFUND?")
+        row = QHBoxLayout()
+        self.payment_note = QLabel("")
+        self.payment_note.setObjectName("calcHint")
+        self.payment_note.setWordWrap(True)
+        row.addWidget(self.payment_note, 1)
+        row.addWidget(QLabel("9"))
+        amount = self._value("9")
+        amount.setObjectName("calcBig")
+        row.addWidget(amount)
+        v.addLayout(row)
         self.error_label = QLabel("")
-        self.error_label.setStyleSheet("color:#b3261e; font-weight:600")
+        self.error_label.setObjectName("calcError")
         self.error_label.setWordWrap(True)
         self.error_label.hide()
-        lv.addWidget(self.error_label)
-        lv.addStretch(1)
-        cards.addWidget(left, 1)
-
-        right = QFrame()
-        right.setObjectName("calcCard")
-        rv = QVBoxLayout(right)
-        t2 = QLabel("What it means")
-        t2.setObjectName("calcTitle")
-        rv.addWidget(t2)
-        for key, label in OUTPUT_FIELDS:
-            row = QHBoxLayout()
-            lbl = QLabel(label)
-            lbl.setObjectName("calcHint")
-            row.addWidget(lbl)
-            row.addStretch(1)
-            val = QLabel("$ 0.00")
-            val.setObjectName("calcBig")
-            val.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            row.addWidget(val)
-            rv.addLayout(row)
-            self.outputs[key] = val
-        rv.addStretch(1)
-        cards.addWidget(right, 1)
-
-        workings = QFrame()
-        workings.setObjectName("calcCard")
-        wv = QVBoxLayout(workings)
-        wt = QLabel("Working")
-        wt.setObjectName("calcTitle")
-        wv.addWidget(wt)
+        v.addWidget(self.error_label)
         self.workings = QLabel("")
+        self.workings.setObjectName("calcWorking")
         self.workings.setWordWrap(True)
-        self.workings.setStyleSheet("font-family: monospace; color:#24324a")
-        wv.addWidget(self.workings)
-        outer.addWidget(workings)
-
-        self._recalc()
+        v.addWidget(self.workings)
+        return frame
 
     # ---- inputs / outputs ------------------------------------------------
     def _values(self):
@@ -181,8 +282,6 @@ QLabel#calcHint  { color: #6b7280; }
 
     def _recalc(self, *a):
         vals = self._values()
-        self.inputs["G21"].setValue(vals.get("G21", 0.0))
-        self.inputs["G23"].setValue(vals.get("G23", 0.0))
         r = calculator.calculate(
             g1=vals.get("G1", 0), g2=vals.get("G2", 0), g3=vals.get("G3", 0),
             g10=vals.get("G10", 0), g11=vals.get("G11", 0),
@@ -190,6 +289,12 @@ QLabel#calcHint  { color: #6b7280; }
             w4=vals.get("W4", 0), payg_5a=vals.get("5A", 0),
             gst_option=self.option.currentData(),
             g21=vals.get("G21", 0), g23=vals.get("G23", 0),
+            g1_includes_gst=self.gst_yes.isChecked(),
+            wet_1c=vals.get("1C", 0), wet_refund_1d=vals.get("1D", 0),
+            luxury_1e=vals.get("1E", 0), luxury_refund_1f=vals.get("1F", 0),
+            payg_credit_5b=vals.get("5B", 0), fbt_6a=vals.get("6A", 0),
+            fbt_credit_6b=vals.get("6B", 0), deferred_7=vals.get("7", 0),
+            fuel_over_7c=vals.get("7C", 0), fuel_credit_7d=vals.get("7D", 0),
             gst_rate=0.10)
 
         if r["error"]:
@@ -198,15 +303,24 @@ QLabel#calcHint  { color: #6b7280; }
         else:
             self.error_label.hide()
 
-        for key, label in self.outputs.items():
-            label.setText(f"$ {r[key]:,.2f}")
-        nine = self.outputs["9"]
-        if r["9"] < 0:
-            nine.setStyleSheet("color:#1f7d4d")
-        elif r["9"] > 0:
-            nine.setStyleSheet("color:#b3261e")
+        for key, labels in self.output_labels.items():
+            for label in labels:
+                label.setText(f"$ {r[key]:,.2f}")
+
+        if r["9"] > 0:
+            self.payment_note.setText(
+                "8A is more than 8B: the amount is payable to the ATO.")
+            color = theme.colors()["bad"]
+        elif r["9"] < 0:
+            self.payment_note.setText(
+                "8B is more than 8A: the amount is refundable to you.")
+            color = theme.colors()["ok"]
         else:
-            nine.setStyleSheet("color:#24324a")
+            self.payment_note.setText("8A and 8B are equal: nothing payable or refundable.")
+            color = theme.colors()["muted"]
+        self.payment_note.setStyleSheet(f"color:{color}; font-weight:600")
+        self.outputs["9"].setStyleSheet(
+            f"color:{color}; font-size:22px; font-weight:700")
 
         w = r["workings"]
         self.workings.setText(
@@ -216,20 +330,23 @@ QLabel#calcHint  { color: #6b7280; }
             f"9 = 8A {r['8A']:,.2f} - 8B {r['8B']:,.2f} = {r['9']:,.2f}")
 
     def _option_changed(self, *a):
-        self.option_extra.setVisible(self.option.currentData() == 3)
+        show = self.option.currentData() == 3
+        for widget in self.option_widgets:
+            widget.setVisible(show)
         self._recalc()
 
     def _clear(self):
         for spin in self.inputs.values():
             spin.setValue(0.0)
         self.option.setCurrentIndex(0)
+        self.gst_yes.setChecked(True)
         self.hint.setText("")
+        self._recalc()
 
     # ---- worksheet integration ------------------------------------------
     def _load_from_worksheet(self):
-        ws = self.get_worksheet()
-        db, ws2 = self.get_data()
-        ws = ws or ws2
+        db, ws = self.get_data()
+        ws = self.get_worksheet() or ws
         if ws is None or db is None:
             QMessageBox.information(self, "Calculator", "Open a worksheet first.")
             return
@@ -238,10 +355,12 @@ QLabel#calcHint  { color: #6b7280; }
             db.transactions(ws, "income"), db.transactions(ws, "expenses"),
             db.transactions(ws, "wages"), db.transactions(ws, "extras"),
             ws.tax_year, q)
-        for key, _label in INPUT_FIELDS:
+        for key, _code, _label in ALL_EDIT_FIELDS:
             self.inputs[key].setValue(values.get(key, 0.0))
-        self.option.setCurrentIndex(0)
+        self.gst_yes.setChecked(True)
+
         extras = db.transactions(ws, "extras")
+        self.option.setCurrentIndex(0)
         if q is not None:
             for r in extras:
                 if r.get("label") == "gst_option" and int(r.get("quarter") or 0) == q:
@@ -258,13 +377,13 @@ QLabel#calcHint  { color: #6b7280; }
 
     def _summary_lines(self):
         lines = [f"BAS calculator - {self.hint.text() or 'scratch'}"]
-        for key, _label in INPUT_FIELDS:
-            lines.append(f"{key}: ${self.inputs[key].value():,.2f}")
+        for key, _code, label in ALL_EDIT_FIELDS:
+            lines.append(f"{key} {label}: ${self.inputs[key].value():,.2f}")
         if self.option.currentData() == 3:
             lines.append(f"G21: ${self.inputs['G21'].value():,.2f}")
             lines.append(f"G23: ${self.inputs['G23'].value():,.2f}")
         for key, label in OUTPUT_FIELDS:
-            lines.append(f"{label}: {self.outputs[key].text()}")
+            lines.append(f"{label} ({key}): {self.outputs[key].text()}")
         return "\n".join(lines)
 
     def _copy_summary(self):
@@ -273,7 +392,8 @@ QLabel#calcHint  { color: #6b7280; }
 
     def _export_pdf(self):
         ws = self.get_worksheet()
-        subtitle = f"{ws.business_name}  ABN {ws.abn}  FY {ws.fy}" if ws else "Scratch calculation"
+        subtitle = (f"{ws.business_name}  ABN {ws.abn}  FY {ws.fy}"
+                    if ws else "Scratch calculation")
         default = os.path.join(paths.exports_dir(), "BAS_calculator.pdf")
         path, _ = QFileDialog.getSaveFileName(self, "Export calculator PDF", default,
                                               "PDF (*.pdf)")
@@ -281,10 +401,20 @@ QLabel#calcHint  { color: #6b7280; }
             return
         if not path.lower().endswith(".pdf"):
             path += ".pdf"
-        rows = [[label, self.outputs[key].text()] for key, label in OUTPUT_FIELDS]
-        rows += [["Working: 1A", self.workings.text().splitlines()[0]]]
+        rows = []
+        for key, _code, label in ALL_EDIT_FIELDS:
+            rows.append([label, self.inputs[key].text()])
+        if self.option.currentData() == 3:
+            rows += [["G21 instalment", self.inputs["G21"].text()],
+                     ["G23 varied instalment", self.inputs["G23"].text()]]
+        for key, label in OUTPUT_FIELDS:
+            rows.append([label, self.outputs[key].text()])
         pdf_mod.table_pdf("BAS calculator", subtitle,
                           ["Field", "Amount"], rows, path,
                           widths=[4, 2], right_cols={1},
                           note="Scratch calculator - not financial advice.")
         self.hint.setText("Wrote " + path)
+
+    def apply_theme(self):
+        if hasattr(self, "payment_note"):
+            self._recalc()

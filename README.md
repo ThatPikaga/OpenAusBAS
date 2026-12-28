@@ -135,6 +135,10 @@ creates a fresh `.qbs` if there isn't one, and asks for your first worksheet. Th
 
 ## What it does
 
+- **Light and dark themes** — the half-moon / half-sun button in the bottom-right
+  corner switches the whole window, and the choice is remembered.
+- **BAS Calculator** — the QuickBAS-style GST, PAYG and owe/owed panels, including
+  WET, LCT, FBT, fuel tax credits and PAYG instalments.
 - **Worksheets** — one per business per financial year. New worksheets clone the
   table columns and categories from an existing one, so the file stays
   compatible with other BAS software.

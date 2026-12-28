@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import (
 )
 
 from . import bas as bas_mod
+from . import theme
 
 
 class DataHealthTab(QWidget):
@@ -34,6 +35,7 @@ class DataHealthTab(QWidget):
 
         self.table = QTableWidget(0, 2)
         self.table.setHorizontalHeaderLabels(["", "Issue"])
+        self.table.setStyleSheet(theme.table_style("reports"))
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setAlternatingRowColors(True)
@@ -46,12 +48,17 @@ class DataHealthTab(QWidget):
 
         self.refresh()
 
+    def apply_theme(self):
+        self.table.setStyleSheet(theme.table_style("reports"))
+        self.refresh()
+
     def refresh(self):
         db, ws = self.get_data()
         self.table.setRowCount(0)
         if ws is None or db is None:
             self.summary.setText("No worksheet open")
-            self.summary.setStyleSheet("color:#6b7280; font-weight:700")
+            self.summary.setStyleSheet(
+                f"color:{theme.colors()['muted']}; font-weight:700")
             return
 
         income = db.transactions(ws, "income")
@@ -62,13 +69,15 @@ class DataHealthTab(QWidget):
         check = bas_mod.annual_check(income, expenses, wages, extras, ws.tax_year)
         if check["ok"]:
             self.summary.setText("annual = sum of quarters \u2713")
-            self.summary.setStyleSheet("color:#1f7d4d; font-weight:700; font-size:14px")
+            self.summary.setStyleSheet(
+                f"color:{theme.colors()['ok']}; font-weight:700; font-size:14px")
         else:
             n = len(check["differences"])
             self.summary.setText(
                 f"annual = sum of quarters \u2717 - {n} difference"
                 f"{'s' if n != 1 else ''}")
-            self.summary.setStyleSheet("color:#b3261e; font-weight:700; font-size:14px")
+            self.summary.setStyleSheet(
+                f"color:{theme.colors()['bad']}; font-weight:700; font-size:14px")
             for key, diff in sorted(check["differences"].items()):
                 warnings.append(f"annual vs quarters: {key} differs by {diff:,.2f}")
 

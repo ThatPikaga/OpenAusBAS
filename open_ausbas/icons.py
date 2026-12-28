@@ -150,15 +150,23 @@ def tab_icon(kind, size=64):
         p.drawLine(QPointF(s * 0.73, s * 0.52), QPointF(s * 0.73, s * 0.76))
         p.drawLine(QPointF(s * 0.27, s * 0.76), QPointF(s * 0.73, s * 0.76))
     elif kind == "calculator":
+        # A calculator: outline body, display strip and a 3x2 keypad plus a
+        # wide zero key. This reads clearly even at 20 px in the tab bar.
         p.setPen(QPen(WHITE, s * 0.07))
         p.setBrush(Qt.BrushStyle.NoBrush)
-        p.drawRoundedRect(QRectF(s * 0.22, s * 0.20, s * 0.56, s * 0.60), s * 0.08, s * 0.08)
+        p.drawRoundedRect(QRectF(s * 0.20, s * 0.12, s * 0.60, s * 0.76), s * 0.08, s * 0.08)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(WHITE)
-        p.drawRoundedRect(QRectF(s * 0.30, s * 0.28, s * 0.40, s * 0.12), s * 0.03, s * 0.03)
-        for gx in (0.32, 0.50):
-            for gy in (0.50, 0.66):
-                p.drawRoundedRect(QRectF(s * gx, s * gy, s * 0.12, s * 0.10), s * 0.02, s * 0.02)
+        p.drawRoundedRect(QRectF(s * 0.28, s * 0.20, s * 0.44, s * 0.14), s * 0.03, s * 0.03)
+        for gy in (0.43, 0.57):
+            for gx in (0.29, 0.45, 0.61):
+                p.drawRoundedRect(QRectF(s * gx, s * gy, s * 0.10, s * 0.09),
+                                  s * 0.02, s * 0.02)
+        p.drawRoundedRect(QRectF(s * 0.29, s * 0.71, s * 0.26, s * 0.09),
+                          s * 0.02, s * 0.02)
+        # equals key
+        p.drawRoundedRect(QRectF(s * 0.61, s * 0.71, s * 0.10, s * 0.09),
+                          s * 0.02, s * 0.02)
     elif kind == "help":
         p.setPen(QPen(WHITE, s * 0.08))
         p.setBrush(Qt.BrushStyle.NoBrush)
@@ -170,6 +178,39 @@ def tab_icon(kind, size=64):
     else:
         _star(p, s * 0.5, s * 0.5, s * 0.22)
 
+    p.end()
+    return QIcon(pm)
+
+
+def theme_toggle_icon(color="#24324a", size=64):
+    """A half-moon / half-sun glyph for the light/dark theme switch."""
+    ink = QColor(color)
+    pm, p = _start(size)
+    s = float(size)
+    p.setPen(QPen(ink, s * 0.065, Qt.PenStyle.SolidLine,
+                  Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawEllipse(QPointF(s * 0.50, s * 0.50), s * 0.38, s * 0.38)
+
+    # Left half: crescent moon.
+    moon = QPainterPath()
+    moon.addEllipse(QPointF(s * 0.38, s * 0.50), s * 0.17, s * 0.17)
+    cut = QPainterPath()
+    cut.addEllipse(QPointF(s * 0.46, s * 0.43), s * 0.15, s * 0.15)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(ink)
+    p.drawPath(moon.subtracted(cut))
+
+    # Right half: sun with short rays.
+    cx, cy = s * 0.69, s * 0.50
+    p.drawEllipse(QPointF(cx, cy), s * 0.085, s * 0.085)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.setPen(QPen(ink, s * 0.055, Qt.PenStyle.SolidLine,
+                  Qt.PenCapStyle.RoundCap))
+    for dx, dy in ((0, -1), (0.95, -0.31), (0.59, 0.81),
+                   (-0.59, 0.81), (-0.95, -0.31)):
+        p.drawLine(QPointF(cx + dx * s * 0.135, cy + dy * s * 0.135),
+                   QPointF(cx + dx * s * 0.19, cy + dy * s * 0.19))
     p.end()
     return QIcon(pm)
 
