@@ -27,6 +27,7 @@ from . import rules as rules_mod
 from . import pdf as pdf_mod
 from . import icons
 from .db import DataFile
+from .ui_calculator import CalculatorTab
 
 INCOME_TYPES = ["Income with GST", "GST-Free Income", "Export Income"]
 EXPENSE_TYPES = ["Non-Capital Expense", "Capital Expense", "GST-Free Expense"]
@@ -532,6 +533,7 @@ class App(QMainWindow):
             self.tabs.addTab(page, icons.tab_icon(kind), title)
 
         self._build_bas_tab()
+        self._build_calculator_tab()
         self._build_reports_tab()
         self.statusBar()
         self.safety = QLabel("All OpenAusBAS files stay in " + paths.root() +
@@ -595,6 +597,16 @@ class App(QMainWindow):
         note.setStyleSheet("color:#7d4f1c")
         v.addWidget(note)
         self.tabs.addTab(page, icons.tab_icon("bas"), "BAS")
+
+    def _build_calculator_tab(self):
+        self.calc_tab = CalculatorTab(
+            get_worksheet=self._current_worksheet,
+            get_data=lambda: (self.db, self.ws),
+            get_quarter=self._quarter)
+        self.tabs.addTab(self.calc_tab, icons.tab_icon("bas"), "Calculator")
+
+    def _current_worksheet(self):
+        return self.ws
 
     def _make_watermark(self):
         return FancyText("OpenAusBAS")
