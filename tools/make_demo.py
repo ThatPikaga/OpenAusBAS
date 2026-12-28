@@ -23,7 +23,7 @@ from open_ausbas import paths  # noqa: E402
 from open_ausbas.db import DataFile  # noqa: E402
 
 BUSINESS = "Kangaroo Coast Coffee Roasters"
-ABN = "12 345 678 901"
+ABN = "51 824 753 556"
 TAX_YEAR = 2025               # FY 2024-25
 FY_START = date(2024, 7, 1)
 

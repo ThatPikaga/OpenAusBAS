@@ -3,6 +3,7 @@ import argparse
 import os
 import sys
 
+from . import abn as abn_mod
 from . import bas as bas_mod
 from . import paths
 from . import pdf as pdf_mod
@@ -18,7 +19,9 @@ def cmd_list(args):
     with _load(args.qbs) as db:
         for w in db.worksheets():
             done = "done" if w.complete else "open"
-            print(f"{w.tax_year}  {w.fy}  {w.business_name:<24} {w.abn:<14} GST {w.gst:g}%  {done}")
+            abn_note = "ABN \u2713" if abn_mod.valid_abn(w.abn) else "ABN \u2717 (checksum)"
+            print(f"{w.tax_year}  {w.fy}  {w.business_name:<24} {w.abn:<14} "
+                  f"{abn_note:<16} GST {w.gst:g}%  {done}")
 
 
 def _values(db, w, quarter):

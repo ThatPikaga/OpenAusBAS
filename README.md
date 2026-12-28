@@ -207,13 +207,13 @@ That makes it easy to script or check a file on a server:
 python3 -m open_ausbas.cli list   data/OpenAusBAS.qbs
 python3 -m open_ausbas.cli bas    data/OpenAusBAS.qbs --year 2025 --quarter 2
 python3 -m open_ausbas.cli export data/OpenAusBAS.qbs --year 2025 --out ./exports
-python3 -m open_ausbas.cli new    data/OpenAusBAS.qbs --business "My Biz" --year 2026 --abn "12 345 678 901"
+python3 -m open_ausbas.cli new    data/OpenAusBAS.qbs --business "My Biz" --year 2026 --abn "51 824 753 556"
 ```
 
 ```text
 $ python3 -m open_ausbas.cli bas data/OpenAusBAS.qbs --year 2025 --quarter 2
 Kangaroo Coast Coffee Roasters  2024-25  Q2 Oct-Dec
-ABN: 12 345 678 901
+ABN: 51 824 753 556
 --------------------------------------------------------
 Total sales (G1)                            83,583.59
 Export sales (G2)                           22,400.00

@@ -19,6 +19,7 @@ from PyQt6.QtWidgets import (
     QSizePolicy, QScrollArea,
 )
 
+from . import abn as abn_mod
 from . import bas as bas_mod
 from . import paths
 from . import reports
@@ -1677,8 +1678,17 @@ class NewWorksheetDialog(QDialog):
         self.business.setPlaceholderText("Business name")
         form.addRow("Business name", self.business)
         self.abn = QLineEdit(current.abn if current else "")
-        self.abn.setPlaceholderText("e.g. 12 345 678 901")
-        form.addRow("ABN", self.abn)
+        self.abn.setPlaceholderText("e.g. 51 824 753 556")
+        self.abn_status = QLabel("")
+        self.abn_status.setToolTip(
+            "Checksum validates format only - it does not confirm the business "
+            "is registered.")
+        abn_row = QHBoxLayout()
+        abn_row.addWidget(self.abn, 1)
+        abn_row.addWidget(self.abn_status, 0)
+        self.abn.textChanged.connect(self._update_abn_status)
+        self._update_abn_status()
+        form.addRow("ABN", abn_row)
         self.year = QSpinBox()
         self.year.setRange(2000, 2100)
         self.year.setPrefix("FY ending 30 June ")
@@ -1706,6 +1716,18 @@ class NewWorksheetDialog(QDialog):
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
         form.addRow(bb)
+
+    def _update_abn_status(self, *a):
+        text = self.abn.text().strip()
+        if not text:
+            self.abn_status.setText("")
+            return
+        if abn_mod.valid_abn(text):
+            self.abn_status.setText("\u2713 ABN checksum valid")
+            self.abn_status.setStyleSheet("color:#1f7a4d; font-weight:600")
+        else:
+            self.abn_status.setText("\u2717 ABN checksum invalid")
+            self.abn_status.setStyleSheet("color:#b3261e; font-weight:600")
 
     def data(self):
         return {"business_name": self.business.text().strip(), "abn": self.abn.text().strip(),
