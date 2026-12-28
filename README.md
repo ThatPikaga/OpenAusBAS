@@ -66,16 +66,58 @@ flowchart LR
 
 ## Quick start
 
-**Prebuilt — no Python needed.** Grab the file for your system from
-[Releases](../../releases):
+**Install the latest GitHub release. No Python needed.** These commands always
+fetch the newest published build, and every asset is also listed on
+[Releases](../../releases).
 
-| System | Download | Then |
-|---|---|---|
-| Arch / Linux | `OpenAusBAS-Linux-x86_64.tar.gz` | extract anywhere, run `./OpenAusBAS` |
-| Omarchy / Arch, as an app | same tarball | `./install-desktop.sh` adds a launcher entry |
-| macOS, Apple Silicon | `OpenAusBAS-macOS-arm64.zip` | unzip, drag to Applications, right-click → **Open** once |
-| macOS, Intel | `OpenAusBAS-macOS-x86_64.zip` | same |
-| Windows | `OpenAusBAS-Windows-x86_64.exe` | double-click; SmartScreen → **More info** → **Run anyway** |
+### Omarchy / Arch
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/packaging/install-omarchy.sh | sh -s -- --release
+```
+
+This puts the app in `~/.local/opt/openausbas`, links `~/.local/bin/OpenAusBAS`
+and adds an app-launcher entry.
+
+### Other Linux (x86_64)
+
+```bash
+mkdir -p ~/.local/opt/openausbas
+curl -fL https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-Linux-x86_64.tar.gz | tar -xz -C ~/.local/opt/openausbas
+chmod +x ~/.local/opt/openausbas/OpenAusBAS
+~/.local/opt/openausbas/OpenAusBAS
+```
+
+Add a launcher entry with `~/.local/opt/openausbas/install-desktop.sh` if you
+want one.
+
+### macOS
+
+Apple Silicon:
+
+```bash
+tmp=$(mktemp -d)
+curl -fL https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-macOS-arm64.zip -o "$tmp/OpenAusBAS.zip"
+unzip -oq "$tmp/OpenAusBAS.zip" -d "$HOME/Applications"
+xattr -dr com.apple.quarantine "$HOME/Applications/OpenAusBAS.app"
+open "$HOME/Applications/OpenAusBAS.app"
+```
+
+Intel Macs: use `OpenAusBAS-macOS-x86_64.zip` in the same command. The app is
+ad-hoc signed, not notarized, so clearing the quarantine flag once is required.
+
+### Windows
+
+In PowerShell:
+
+```powershell
+$out = "$env:USERPROFILE\Downloads\OpenAusBAS.exe"
+Invoke-WebRequest "https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-Windows-x86_64.exe" -OutFile $out
+Start-Process $out
+```
+
+SmartScreen may warn because the executable is unsigned: choose **More info**,
+then **Run anyway**.
 
 **From a checkout, one script per OS** — it builds and drops the artifact in
 `~/Downloads`:

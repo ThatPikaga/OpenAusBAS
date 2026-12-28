@@ -29,6 +29,8 @@
   rules date and BAS reconciliation.
 - CI workflow (ruff, tests on Python 3.9/3.11/3.13, demo verification, README
   links) and tagged releases that attach demo data.
+- Per-OS install commands that fetch the latest GitHub release, including a
+  no-build `install-omarchy.sh --release` path.
 - `pyproject.toml`, regression tests for the fixes, and SQLite-API backups
   before destructive edits.
 
