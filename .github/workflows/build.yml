@@ -78,3 +78,37 @@ jobs:
             release/*
             build/demo/OpenAusBAS-demo.qbs
           generate_release_notes: true
+          append_body: true
+          body: |
+            ## Install from GitHub
+
+            **Omarchy / Arch**
+            ```bash
+            curl -fsSL https://raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/packaging/install-omarchy.sh | sh -s -- --release
+            ```
+
+            **Other Linux (x86_64)**
+            ```bash
+            mkdir -p ~/.local/opt/openausbas
+            curl -fL https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-Linux-x86_64.tar.gz | tar -xz -C ~/.local/opt/openausbas
+            chmod +x ~/.local/opt/openausbas/OpenAusBAS
+            ~/.local/opt/openausbas/OpenAusBAS
+            ```
+
+            **macOS Apple Silicon**
+            ```bash
+            tmp=$(mktemp -d)
+            curl -fL https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-macOS-arm64.zip -o "$tmp/OpenAusBAS.zip"
+            unzip -oq "$tmp/OpenAusBAS.zip" -d "$HOME/Applications"
+            xattr -dr com.apple.quarantine "$HOME/Applications/OpenAusBAS.app"
+            open "$HOME/Applications/OpenAusBAS.app"
+            ```
+
+            **macOS Intel**: use `OpenAusBAS-macOS-x86_64.zip` in the same command.
+
+            **Windows (PowerShell)**
+            ```powershell
+            $out = "$env:USERPROFILE\Downloads\OpenAusBAS.exe"
+            Invoke-WebRequest "https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-Windows-x86_64.exe" -OutFile $out
+            Start-Process $out
+            ```
