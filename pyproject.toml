@@ -1,6 +1,6 @@
 [project]
 name = "openausbas"
-version = "0.3.0"
+version = "0.4.0"
 description = "Australian BAS/GST bookkeeping for Linux, macOS and Windows"
 requires-python = ">=3.9"
 dependencies = ["PyQt6>=6.5"]

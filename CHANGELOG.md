@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.0
+
+### Fixed
+
+- Button icons (Add, Edit, Delete, Cancel, Save, PDF, CSV and the toolbar
+  actions) now follow the theme and turn light in dark mode.
+- File and folder pickers always use the light dialog style, so filenames stay
+  readable when the app is in dark mode.
+- Category table header space follows the active theme instead of staying white.
+
+### Changed
+
+- CI keeps the Python 3.9 job but runs it on `ubuntu-22.04`, where setup-python
+  can still provide 3.9; 3.11 and 3.13 stay on the latest Ubuntu runner.
+
 ## 0.3.0
 
 ### Added

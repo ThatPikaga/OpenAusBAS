@@ -28,7 +28,6 @@ from PyQt6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QDoubleSpinBox,
-    QFileDialog,
     QFormLayout,
     QFrame,
     QHBoxLayout,
@@ -51,7 +50,7 @@ from PyQt6.QtWidgets import (
 
 from . import abn as abn_mod
 from . import bas as bas_mod
-from . import icons, paths, reports, theme
+from . import file_dialog, icons, paths, reports, theme
 from . import pdf as pdf_mod
 from . import rules as rules_mod
 from .db import DataFile
@@ -473,6 +472,7 @@ class App(QMainWindow):
         self.ws_list = []
         self.ws = None
         self._rules_thread = None
+        self._icon_buttons = []
         self._build()
         self._load_worksheets()
         QTimer.singleShot(1500, self._start_rules_check)
@@ -490,13 +490,13 @@ class App(QMainWindow):
         self.pick.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.pick.currentIndexChanged.connect(self._on_pick)
         bar.addWidget(self.pick, 1)
-        self.new_btn = QPushButton(icons.action_icon("new"), "New worksheet")
+        self.new_btn = self._action_button("new", "New worksheet")
         self.new_btn.clicked.connect(self._new_worksheet)
         bar.addWidget(self.new_btn)
-        self.del_btn = QPushButton(icons.action_icon("delete"), "Delete worksheet")
+        self.del_btn = self._action_button("delete", "Delete worksheet")
         self.del_btn.clicked.connect(self._delete_worksheet)
         bar.addWidget(self.del_btn)
-        self.import_btn = QPushButton(icons.action_icon("import"), "Import .qbs")
+        self.import_btn = self._action_button("import", "Import .qbs")
         self.import_btn.clicked.connect(self._import_qbs)
         bar.addWidget(self.import_btn)
         bar.addStretch(1)
@@ -538,19 +538,19 @@ class App(QMainWindow):
             top.addWidget(search)
             self.search_boxes[kind] = search
             if kind == "wages":
-                add = QPushButton(icons.action_icon("add"), "Add")
+                add = self._action_button("add", "Add")
                 add.clicked.connect(lambda: self._add(kind))
                 top.addWidget(add)
-            edit = QPushButton(icons.action_icon("edit"), "Edit")
+            edit = self._action_button("edit", "Edit")
             edit.clicked.connect(lambda: self._edit(kind))
             top.addWidget(edit)
-            rm = QPushButton(icons.action_icon("delete"), "Delete")
+            rm = self._action_button("delete", "Delete")
             rm.clicked.connect(lambda: self._delete(kind))
             top.addWidget(rm)
-            exp = QPushButton(icons.action_icon("pdf"), "Export PDF")
+            exp = self._action_button("pdf", "Export PDF")
             exp.clicked.connect(lambda: self._export_table_pdf(kind))
             top.addWidget(exp)
-            csvb = QPushButton(icons.action_icon("csv"), "Export CSV")
+            csvb = self._action_button("csv", "Export CSV")
             csvb.clicked.connect(lambda: self._export_table_csv(kind))
             top.addWidget(csvb)
             top.addStretch(1)
@@ -610,10 +610,10 @@ class App(QMainWindow):
         self.period.currentIndexChanged.connect(self._refresh_bas)
         top.addWidget(self.period)
         top.addStretch(1)
-        b = QPushButton(icons.action_icon("pdf"), "Export BAS PDF")
+        b = self._action_button("pdf", "Export BAS PDF")
         b.clicked.connect(self._export_bas_pdf)
         top.addWidget(b)
-        h = QPushButton(icons.action_icon("export"), "Export BAS HTML")
+        h = self._action_button("export", "Export BAS HTML")
         h.clicked.connect(self._export_bas_html)
         top.addWidget(h)
         v.addLayout(top)
@@ -666,6 +666,12 @@ class App(QMainWindow):
     def _current_worksheet(self):
         return self.ws
 
+    def _action_button(self, name, text="", size=32):
+        button = QPushButton(
+            icons.action_icon(name, size, theme.colors()["text"]), text)
+        self._icon_buttons.append((button, name, size))
+        return button
+
     def _toggle_theme(self):
         name = theme.toggle_name()
         theme.set_theme(name)
@@ -686,6 +692,8 @@ class App(QMainWindow):
             label.setStyleSheet(banner_style(key, size=13 if key in
                                              ("income_head", "expenses_head",
                                               "wages_head") else 15))
+        for button, name, size in self._icon_buttons:
+            button.setIcon(icons.action_icon(name, size, c["text"]))
         self.theme_btn.setIcon(icons.theme_toggle_icon(c["text"]))
         self.theme_btn.setToolTip(
             "Switch to light mode" if theme.is_dark() else "Switch to dark mode")
@@ -749,12 +757,12 @@ class App(QMainWindow):
         pv.addLayout(form)
 
         btns = QHBoxLayout()
-        self.cat_cancel = QPushButton(icons.action_icon("cancel"), "Cancel")
-        self.cat_save = QPushButton(icons.action_icon("save"), "Update")
+        self.cat_cancel = self._action_button("cancel", "Cancel")
+        self.cat_save = self._action_button("save", "Update")
         btns.addWidget(self.cat_cancel)
         btns.addWidget(self.cat_save)
         pv.addLayout(btns)
-        self.cat_delete = QPushButton(icons.action_icon("delete"), "Delete Category")
+        self.cat_delete = self._action_button("delete", "Delete Category")
         pv.addWidget(self.cat_delete)
         pv.addStretch(1)
         body.addWidget(panel)
@@ -1074,7 +1082,7 @@ class App(QMainWindow):
         self.report_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.report_title.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         header.addWidget(self.report_title, 1)
-        self.export_btn = QPushButton(icons.action_icon("exportall"), "Export")
+        self.export_btn = self._action_button("exportall", "Export")
         self.export_btn.setToolTip("Export this report as PDF, CSV or HTML")
         self.export_btn.clicked.connect(self._report_export_menu)
         header.addWidget(self.export_btn, 0, Qt.AlignmentFlag.AlignTop)
@@ -1307,8 +1315,8 @@ class App(QMainWindow):
         v.addLayout(form)
 
         btns = QHBoxLayout()
-        clear = QPushButton(icons.action_icon("cancel"), "Clear")
-        add = QPushButton(icons.action_icon("add"), "Add")
+        clear = self._action_button("cancel", "Clear")
+        add = self._action_button("add", "Add")
         btns.addWidget(clear)
         btns.addWidget(add)
         v.addLayout(btns)
@@ -1730,8 +1738,8 @@ class App(QMainWindow):
     # ---- exports --------------------------------------------------------
     def _import_qbs(self):
         start = paths.data_dir()
-        src, _ = QFileDialog.getOpenFileName(self, "Import a .qbs into OpenAusBAS/data", start,
-                                             "BAS data (*.qbs)")
+        src = file_dialog.get_open_file_name(
+            self, "Import a .qbs into OpenAusBAS/data", start, "BAS data (*.qbs)")
         if not src:
             return
         try:
@@ -1760,8 +1768,7 @@ class App(QMainWindow):
 
     def _asksave(self, default_name, flt):
         start = os.path.join(paths.exports_dir(), default_name)
-        path, _ = QFileDialog.getSaveFileName(self, "Save", start, flt)
-        return path or None
+        return file_dialog.get_save_file_name(self, "Save", start, flt)
 
     def _export_bas_pdf(self):
         if not self.ws:
@@ -1985,13 +1992,13 @@ def _first_run_path():
     if clicked is None or clicked is quit_btn:
         return None
     if clicked is choose_btn:
-        folder = QFileDialog.getExistingDirectory(
+        folder = file_dialog.get_existing_directory(
             None, "Choose a folder for OpenAusBAS data", os.path.expanduser("~"))
         if not folder:
             return None
         paths.set_saved_root(folder)
     elif clicked is open_btn:
-        src, _ = QFileDialog.getOpenFileName(
+        src = file_dialog.get_open_file_name(
             None, "Open a .qbs file", paths.data_dir(), "BAS data (*.qbs)")
         if not src:
             return None

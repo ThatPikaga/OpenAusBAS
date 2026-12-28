@@ -128,6 +128,7 @@ def table_style(palette_key="reports"):
         f" color: {c['text']}; gridline-color: {c['border_soft']};"
         f" selection-background-color: {c['selection_bg']};"
         f" selection-color: {c['selection_text']}; }}"
+        f"QHeaderView {{ background-color: {head}; }}"
         "QHeaderView::section {"
         f" background-color: {head}; color: {c['text']}; padding: 5px 6px;"
         f" border: none; border-right: 1px solid {c['border']}; font-weight: 600; }}"

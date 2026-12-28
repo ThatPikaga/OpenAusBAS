@@ -13,7 +13,6 @@ from PyQt6.QtWidgets import (
     QButtonGroup,
     QComboBox,
     QDoubleSpinBox,
-    QFileDialog,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -26,7 +25,7 @@ from PyQt6.QtWidgets import (
 )
 
 from . import bas as bas_mod
-from . import calculator, paths, theme
+from . import calculator, file_dialog, paths, theme
 from . import pdf as pdf_mod
 
 GST_FIELDS = [
@@ -395,8 +394,8 @@ class CalculatorTab(QWidget):
         subtitle = (f"{ws.business_name}  ABN {ws.abn}  FY {ws.fy}"
                     if ws else "Scratch calculation")
         default = os.path.join(paths.exports_dir(), "BAS_calculator.pdf")
-        path, _ = QFileDialog.getSaveFileName(self, "Export calculator PDF", default,
-                                              "PDF (*.pdf)")
+        path = file_dialog.get_save_file_name(
+            self, "Export calculator PDF", default, "PDF (*.pdf)")
         if not path:
             return
         if not path.lower().endswith(".pdf"):

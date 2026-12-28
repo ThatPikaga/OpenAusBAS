@@ -15,6 +15,8 @@ from PyQt6.QtGui import (
     QPixmap,
 )
 
+from . import theme
+
 TAB_COLORS = {
     "categories": "#b87a2f",
     "income": "#1f9d78",
@@ -27,7 +29,6 @@ TAB_COLORS = {
     "help": "#9c7714",
 }
 
-INK = QColor("#24324a")
 WHITE = QColor("#ffffff")
 
 
@@ -217,7 +218,7 @@ def theme_toggle_icon(color="#24324a", size=64):
 
 def action_icon(name, size=32, color=None):
     """Small monochrome outline glyph for buttons."""
-    ink = QColor(color) if color else INK
+    ink = QColor(color) if color else QColor(theme.colors()["text"])
     pm, p = _start(size)
     s = float(size)
     pen = QPen(ink, max(2.0, s * 0.10), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
