@@ -3,15 +3,15 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleName</key>
-	<string>OpenAusBAS-Desktop</string>
+	<string>OpenAusBAS</string>
 	<key>CFBundleDisplayName</key>
-	<string>OpenAusBAS-Desktop</string>
+	<string>OpenAusBAS</string>
 	<key>CFBundleIdentifier</key>
 	<string>au.openausbas.app</string>
 	<key>CFBundleVersion</key>
-	<string>0.5.0</string>
+	<string>0.6.0</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.5.0</string>
+	<string>0.6.0</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleExecutable</key>
@@ -21,7 +21,7 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSDocumentsFolderUsageDescription</key>
-	<string>OpenAusBAS-Desktop keeps its data, backups and code in your Documents folder.</string>
+	<string>OpenAusBAS keeps its data, backups and code in your Documents folder.</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>10.15</string>
 	<key>NSPrincipalClass</key>

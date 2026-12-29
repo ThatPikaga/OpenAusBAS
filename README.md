@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="open_ausbas/assets/icon_256.png" width="112" alt="OpenAusBAS-Desktop app icon: gold kangaroo head with Southern Cross stars on a deep blue-teal rounded square">
+  <img src="open_ausbas/assets/icon_256.png" width="112" alt="OpenAusBAS app icon: gold kangaroo head with Southern Cross stars on a deep blue-teal rounded square">
 </p>
 
-<h1 align="center">OpenAusBAS-Desktop</h1>
+<h1 align="center">OpenAusBAS</h1>
 
 <p align="center">
   <em>The desktop companion to the <a href="https://github.com/ThatPikaga/OpenAusBAS.mobile">mobile OpenAusBAS app</a>: read, edit and calculate an Australian Business Activity Statement from your own <code>.qbs</code> file.<br>
@@ -48,7 +48,7 @@
 
 Your BAS software writes a `.qbs` file. It is a **plain SQLite 3 database** — your
 records are already open, portable and yours, but the tool that made it is the
-only thing that can read it back. OpenAusBAS-Desktop reads and edits that file
+only thing that can read it back. OpenAusBAS reads and edits that file
 directly and applies the ATO's published BAS rules to it. No subscription or
 vendor account, and the optional Google Drive backup uses the app's own Google
 OAuth client via Sign in with Google and stays off until you connect it.
@@ -61,7 +61,7 @@ OAuth client via Sign in with Google and stays off until you connect it.
 
 ```mermaid
 flowchart LR
-    qbs[".qbs file<br/>(SQLite 3)"] --> app["OpenAusBAS-Desktop"]
+    qbs[".qbs file<br/>(SQLite 3)"] --> app["OpenAusBAS"]
     rules["rules.json<br/>(ATO rates)"] --> app
     app --> bas["BAS figures<br/>G1 · 1A · 1B · W1–W5 · 8A · 9"]
     app --> out["PDF · CSV · HTML"]
@@ -85,32 +85,46 @@ Google Drive backup.
 curl -fsSL https://raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/packaging/install-omarchy.sh | sh -s -- --release
 ```
 
-This puts the app in `~/.local/opt/openausbas-desktop`, links
-`~/.local/bin/OpenAusBAS-Desktop` and adds an app-launcher entry.
+This puts the app in `~/.local/opt/openausbas`, links
+`~/.local/bin/OpenAusBAS` and adds an app-launcher entry. Existing
+`~/.local/opt/openausbas-desktop` installs are migrated to the new launcher.
 
-### Other Linux (x86_64)
+### Other Linux (x86_64 or arm64)
 
 ```bash
-mkdir -p ~/.local/opt/openausbas-desktop
-curl -fL https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-Desktop-Linux-x86_64.tar.gz | tar -xz -C ~/.local/opt/openausbas-desktop
-chmod +x ~/.local/opt/openausbas-desktop/OpenAusBAS-Desktop
-~/.local/opt/openausbas-desktop/OpenAusBAS-Desktop
+# Use OpenAusBAS-Linux-arm64.tar.gz on arm64.
+mkdir -p ~/.local/opt/openausbas
+curl -fL https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-Linux-x86_64.tar.gz | tar -xz -C ~/.local/opt/openausbas
+chmod +x ~/.local/opt/openausbas/OpenAusBAS
+~/.local/opt/openausbas/OpenAusBAS
 ```
 
 Add a launcher entry with
-`~/.local/opt/openausbas-desktop/install-desktop.sh` if you want one.
+`~/.local/opt/openausbas/install-desktop.sh` if you want one.
 
 ### macOS
 
-No prebuilt macOS artifact is published while GitHub's macOS runners are unavailable. Build it from a checkout with `./packaging/build-macos.sh`; it produces `OpenAusBAS-Desktop-macOS-<arch>.zip` containing `OpenAusBAS-Desktop.app`.
+Download the disk image (recommended) or the zip from the
+[Releases](../../releases) page:
+
+- `OpenAusBAS-macOS-arm64.dmg` (Apple Silicon) or `OpenAusBAS-macOS-x86_64.dmg` (Intel):
+  open it and drag `OpenAusBAS.app` into Applications.
+- `OpenAusBAS-macOS-arm64.zip` / `OpenAusBAS-macOS-x86_64.zip`: unzip and drag
+  `OpenAusBAS.app` into Applications.
+
+The app is ad-hoc signed, not notarized: right-click `OpenAusBAS.app` and choose
+**Open** the first time. You can also build it from a checkout with
+`./packaging/build-macos.sh`; it produces both the `.zip` and `.dmg` for your Mac's
+architecture.
 
 ### Windows
 
 In PowerShell:
 
 ```powershell
-$out = "$env:USERPROFILE\Downloads\OpenAusBAS-Desktop.exe"
-Invoke-WebRequest "https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-Desktop-Windows-x86_64.exe" -OutFile $out
+# Use OpenAusBAS-Windows-arm64.exe on Windows on Arm.
+$out = "$env:USERPROFILE\Downloads\OpenAusBAS.exe"
+Invoke-WebRequest "https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-Windows-x86_64.exe" -OutFile $out
 Start-Process $out
 ```
 
@@ -122,8 +136,8 @@ then **Run anyway**.
 
 ```text
 ./packaging/build-linux.sh       # Linux tarball
-./packaging/build-macos.sh       # macOS app zip, arm64 on Apple Silicon, x86_64 on Intel
-./packaging/install-omarchy.sh   # Omarchy: build, install to ~/.local/opt/openausbas-desktop, add launcher
+./packaging/build-macos.sh       # macOS .dmg + .zip, arm64 on Apple Silicon, x86_64 on Intel
+./packaging/install-omarchy.sh   # Omarchy: build, install to ~/.local/opt/openausbas, add launcher
 packaging\build-windows.bat      # Windows: double-click for the .exe
 ```
 
@@ -168,9 +182,15 @@ layout, sound and Google Drive settings.
   `rules.json`.
 - **Data safety** — the API is read-only by default; the GUI opens a file for
   editing and writes a timestamped copy to `backups/` before the first change.
+- **Built-in updater** — checks the project's GitHub releases on launch (and
+  silently ignores offline/rate-limit errors). When a newer build exists it
+  offers the release notes and can download and install the right asset for
+  Linux, Windows or macOS, with a release-page fallback if the install folder
+  is read-only or the app is running from source. No telemetry.
 - **Local by default** — no analytics, no telemetry and no ATO API (there isn't
-  a public one for lodging). The only network calls are the ATO rate-table check
-  and Google Drive sync, and Drive stays off until you connect it.
+  a public one for lodging). The only network calls are the ATO rate-table check,
+  the GitHub release update check and Google Drive sync, and Drive stays off
+  until you connect it.
 
 ## Settings, layouts and sound
 
@@ -359,7 +379,7 @@ Amounts withheld from W1 (W2)                6,774.00
 
 ```
 ~/Documents/OpenAusBAS/
-  data/       working copy of the .qbs OpenAusBAS-Desktop opens
+  data/       working copy of the .qbs OpenAusBAS opens
   backups/    timestamped copies and Google Drive conflict copies
   exports/    PDF / CSV / HTML output
 ```
@@ -408,10 +428,10 @@ dependencies, builds, and copies the result to `~/Downloads`:
 
 | System | Run this | Lands in `~/Downloads` |
 |---|---|---|
-| Arch / Linux | `./packaging/build-linux.sh` | `OpenAusBAS-Desktop-Linux-<arch>.tar.gz` |
-| Omarchy / Arch, as an app | `./packaging/install-omarchy.sh` | the tarball, and installs to `~/.local/opt/openausbas-desktop` with a launcher entry |
-| macOS | `./packaging/build-macos.sh` | `OpenAusBAS-Desktop-macOS-<arch>.zip` |
-| Windows | `packaging\build-windows.bat` | `OpenAusBAS-Desktop-Windows-x86_64.exe` |
+| Arch / Linux | `./packaging/build-linux.sh` | `OpenAusBAS-Linux-<arch>.tar.gz` |
+| Omarchy / Arch, as an app | `./packaging/install-omarchy.sh` | the tarball, and installs to `~/.local/opt/openausbas` with a launcher entry |
+| macOS | `./packaging/build-macos.sh` | `OpenAusBAS-macOS-<arch>.dmg` and `OpenAusBAS-macOS-<arch>.zip` |
+| Windows | `packaging\build-windows.bat` | `OpenAusBAS-Windows-<arch>.exe` |
 
 The first run downloads PySide6 and PyInstaller (about 200 MB) and needs network
 access; later runs reuse the virtualenv. Under the hood they all call the same
@@ -425,7 +445,8 @@ python3 -m venv ~/.local/share/openausbas-build/venv
 
 PyInstaller cannot cross-compile, so each artifact must be built on the OS it runs
 on. [`.github/workflows/build.yml`](.github/workflows/build.yml) builds Linux,
-Windows, macOS Intel and macOS Apple Silicon on a `v*` tag or on demand.
+Windows, macOS Intel and macOS Apple Silicon (x86_64 and arm64) on a `v*` tag or
+on demand, and attaches every artifact plus `OpenAusBAS-demo.qbs` to the release.
 
 ## Repo layout
 
@@ -441,13 +462,15 @@ open_ausbas/
   ui_settings.py    Settings dialog (theme/layout, UI style, Qt style, sound, Google Drive)
   sound.py      subtle QSoundEffect sounds with headless fallback
   cloud_sync.py Google Drive appdata sync engine/client
+  updates.py    GitHub release check, asset selection and self-installer (no Qt)
+  ui_update.py  non-blocking update prompt, download/install QThreads and startup hook
   abn.py        ABN modulus-89 checksum
   rules.py      rules.json loading and update checks
   paths.py      where data, backups, exports and config live
   theme.py      light/dark themes, 7 layouts, UI styles and metrics
   icons.py      runtime-drawn icons and the QSS chevrons
   assets/       dark blue & gold app icon (PNG / ICO), UI sound WAVs, google_oauth.json
-packaging/      PyInstaller builder, per-OS build scripts, Omarchy installer
+packaging/      PyInstaller builder (OpenAusBAS exe/.app/.dmg/tarball), per-OS build scripts, Omarchy installer
 tools/          demo data, screenshot generator, README link checker, icon helpers
 tests/          unit tests and verification against stored data
 docs/           README screenshots, all 1400x820
@@ -469,17 +492,19 @@ python3 tools/make_demo.py                       # invented demo workbook
 
 - **macOS says the app is damaged or the developer cannot be verified.** It is
   ad-hoc signed, not notarized: right-click the app → **Open**, or clear the
-  quarantine flag with `xattr -dr com.apple.quarantine /Applications/OpenAusBAS-Desktop.app`.
+  quarantine flag with `xattr -dr com.apple.quarantine /Applications/OpenAusBAS.app`.
 - **Windows SmartScreen blocks the .exe.** The app is unsigned: **More info** →
   **Run anyway**.
 - **Linux shows no window or a Qt platform plugin error.** Force the X11 backend:
-  `QT_QPA_PLATFORM=xcb ./OpenAusBAS-Desktop`. Qt 6 needs `libxcb-cursor` on some
+  `QT_QPA_PLATFORM=xcb ./OpenAusBAS`. Qt 6 needs `libxcb-cursor` on some
   distributions.
 - **Where did it put my file?** `~/Documents/OpenAusBAS/data/`, never next to the
   app. Point `OPEN_AUS_BAS_HOME` elsewhere if you keep records on another disk.
-- **Upgrading from OpenAusBAS 0.4.x?** Your `~/Documents/OpenAusBAS` data,
-  `config.json` home choice, theme setting and Google token path are preserved;
-  the app just now displays as OpenAusBAS-Desktop.
+- **Upgrading from OpenAusBAS-Desktop or OpenAusBAS 0.4.x?** Your
+  `~/Documents/OpenAusBAS` data, `config.json` home choice, theme setting and
+  Google token path are preserved; the app now displays and installs as OpenAusBAS.
+  Old `~/.local/opt/openausbas-desktop` installs and the `OpenAusBAS-Desktop`
+  command keep working.
 - **"Sign in with Google is not configured in this build."** This build has no
   bundled OAuth client credentials. Release builders should follow
   [Publisher setup](#publisher-setup-one-time-for-release-builders); end users
