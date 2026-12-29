@@ -194,9 +194,9 @@ class DataFile:
             out.append(
                 Worksheet(
                     tax_year=int(r["tax_year"]),
-                    business_name=r["business_name"] or "",
-                    abn=r["abn"] or "",
-                    bas_name=r["bas_name"] or "",
+                    business_name=str(r["business_name"] or ""),
+                    abn="" if r["abn"] is None else str(r["abn"]),
+                    bas_name=str(r["bas_name"] or ""),
                     gst=float(r["gst"] or 10.0),
                     complete=str(r["complete"]).upper() == "TRUE",
                 )
@@ -472,15 +472,39 @@ class DataFile:
         self.con.execute(sql)
         return True
 
+    @staticmethod
+    def _resolve_source_worksheet(source, existing):
+        """Resolve an explicit source worksheet (object or bas_name) from existing."""
+        if source is None:
+            return None
+        bas_name = getattr(source, "bas_name", None)
+        if bas_name is None and isinstance(source, str):
+            bas_name = source
+        if not bas_name:
+            raise ValueError("source worksheet is not valid")
+        for w in existing:
+            if w.bas_name == bas_name:
+                return w
+        if isinstance(source, str):
+            matches = [w for w in existing
+                       if w.business_name.lower() == source.strip().lower()]
+            if len(matches) == 1:
+                return matches[0]
+        raise ValueError(f"source worksheet {bas_name!r} was not found")
+
     def create_worksheet(self, business_name, abn="", tax_year=None, gst=10.0,
-                         copy_categories=True):
+                         copy_categories=True, source=None, copy_from=None):
         """Create a worksheet for business_name / financial year ending tax_year.
 
         Table names and columns mirror an existing worksheet so the file stays
-        compatible with other BAS software. Categories are copied from the most recent
-        worksheet for the same business (or the latest overall).
+        compatible with other BAS software. When ``source`` (or ``copy_from``)
+        is given, its table schemas and categories are used explicitly;
+        otherwise categories are copied from the most recent worksheet for the
+        same business (or the latest overall) when copy_categories is true.
         """
         self._ensure_writable()
+        if source is None:
+            source = copy_from
         business_name = (business_name or "").strip()
         if not business_name:
             raise ValueError("business name is required")
@@ -492,6 +516,7 @@ class DataFile:
                for w in existing):
             raise ValueError(f"a worksheet already exists for {business_name} in "
                              f"{tax_year - 1}-{str(tax_year)[2:]}")
+        explicit_source = self._resolve_source_worksheet(source, existing)
         prefix = re.sub(r"[^a-z0-9]", "", business_name.lower()) or "business"
         base = f"{prefix}{tax_year}"
         bas_name = base
@@ -500,9 +525,12 @@ class DataFile:
             n += 1
             bas_name = f"{base}_{n}"
 
-        same = [w for w in existing if w.business_name.lower() == business_name.lower()]
-        tmpl = (max(same, key=lambda w: w.tax_year) if same else
-                (max(existing, key=lambda w: w.tax_year) if existing else None))
+        if explicit_source is not None:
+            tmpl = explicit_source
+        else:
+            same = [w for w in existing if w.business_name.lower() == business_name.lower()]
+            tmpl = (max(same, key=lambda w: w.tax_year) if same else
+                    (max(existing, key=lambda w: w.tax_year) if existing else None))
         for kind in KINDS:
             new_t = f"{bas_name}_{kind}"
             cloned = False
@@ -520,23 +548,100 @@ class DataFile:
         if copy_categories and tmpl:
             src = f"{tmpl.bas_name}_categories"
             dst = f"{bas_name}_categories"
-            scols = self._cols(src)
-            dcols = self._cols(dst)
-            keep = [c for c in ("category", "category_type", "includes_gst", "super_percent",
-                                "business_use", "cogs", "capital")
-                    if c in scols and c in dcols]
-            if keep:
-                names = ", ".join(f'"{c}"' for c in keep)
-                rows = self.con.execute(f'SELECT {names} FROM "{src}"').fetchall()
-                ph = ", ".join("?" for _ in keep)
-                for r in rows:
-                    self.con.execute(f'INSERT INTO "{dst}" ({names}) VALUES ({ph})',
-                                     [r[c] for c in keep])
+            if self._has(src) and self._has(dst):
+                scols = self._cols(src)
+                dcols = self._cols(dst)
+                keep = [c for c in ("category", "category_type", "includes_gst",
+                                    "super_percent", "business_use", "cogs", "capital")
+                        if c in scols and c in dcols]
+                if keep:
+                    names = ", ".join(f'"{c}"' for c in keep)
+                    rows = self.con.execute(f'SELECT {names} FROM "{src}"').fetchall()
+                    ph = ", ".join("?" for _ in keep)
+                    for r in rows:
+                        self.con.execute(
+                            f'INSERT INTO "{dst}" ({names}) VALUES ({ph})',
+                            [r[c] for c in keep])
         self.con.commit()
         for w in self.worksheets():
             if w.bas_name == bas_name:
                 return w
         raise RuntimeError("worksheet creation failed")
+
+    def update_worksheet(self, ws, business_name=None, abn=None, tax_year=None,
+                         gst=None):
+        """Update a worksheet's business details while keeping its tables.
+
+        The bas_name / table identifiers stay unchanged so existing data and
+        .qbs compatibility are preserved. Returns the updated Worksheet and
+        also mutates ``ws`` when possible.
+        """
+        self._ensure_writable()
+        if isinstance(business_name, dict):
+            data = business_name
+            business_name = data.get("business_name")
+            abn = data.get("abn")
+            tax_year = data.get("tax_year")
+            gst = data.get("gst")
+        existing = self.worksheets()
+        bas_name = getattr(ws, "bas_name", ws if isinstance(ws, str) else None)
+        match = next((w for w in existing if w.bas_name == bas_name), None)
+        if match is None:
+            raise KeyError(f"no worksheet {bas_name!r}")
+        new_name = match.business_name if business_name is None else str(business_name).strip()
+        if not new_name:
+            raise ValueError("business name is required")
+        new_abn = match.abn if abn is None else str(abn).strip()
+        new_year = match.tax_year if tax_year is None else int(tax_year)
+        new_gst = match.gst if gst is None else float(gst)
+        if any(w.bas_name != match.bas_name and w.tax_year == new_year
+               and w.business_name.lower() == new_name.lower()
+               for w in existing):
+            raise ValueError(f"a worksheet already exists for {new_name} in "
+                             f"{new_year - 1}-{str(new_year)[2:]}")
+        self.con.execute(
+            "UPDATE bas SET business_name = ?, abn = ?, tax_year = ?, gst = ? "
+            "WHERE bas_name = ?",
+            (new_name, new_abn, new_year, new_gst, match.bas_name))
+        self.con.commit()
+        updated = Worksheet(new_year, new_name, new_abn, match.bas_name,
+                            new_gst, match.complete)
+        try:
+            ws.tax_year = updated.tax_year
+            ws.business_name = updated.business_name
+            ws.abn = updated.abn
+            ws.gst = updated.gst
+        except Exception:
+            pass
+        return updated
+
+    def set_worksheet_complete(self, ws, complete=True):
+        """Persist a worksheet's Completed status in bas.complete (TRUE/FALSE)."""
+        self._ensure_writable()
+        bas_name = getattr(ws, "bas_name", ws if isinstance(ws, str) else None)
+        if not bas_name:
+            raise KeyError("worksheet is required")
+        row = self.con.execute(
+            "SELECT bas_name FROM bas WHERE bas_name = ?", (bas_name,)).fetchone()
+        if row is None:
+            raise KeyError(f"no worksheet {bas_name!r}")
+        if isinstance(complete, str):
+            value = complete.strip().upper() in (
+                "TRUE", "1", "YES", "Y", "COMPLETE", "COMPLETED")
+        else:
+            value = bool(complete)
+        flag = "TRUE" if value else "FALSE"
+        self.con.execute(
+            "UPDATE bas SET complete = ? WHERE bas_name = ?", (flag, bas_name))
+        self.con.commit()
+        try:
+            ws.complete = value
+        except Exception:
+            pass
+        for w in self.worksheets():
+            if w.bas_name == bas_name:
+                return w
+        return None
 
     def delete_worksheet(self, ws):
         """Delete a worksheet and its five tables."""
@@ -548,9 +653,28 @@ class DataFile:
         self.con.execute("DELETE FROM bas WHERE bas_name = ?", (ws.bas_name,))
         self.con.commit()
 
-    def duplicate_worksheet(self, ws, tax_year=None, business_name=None):
-        """Create a new worksheet mirroring ws (categories only, not transactions)."""
+    def duplicate_worksheet(self, ws=None, tax_year=None, business_name=None,
+                            gst=None, abn=None, copy_categories=True,
+                            source=None):
+        """Create a new worksheet mirroring ws (schemas/categories, no transactions).
+
+        The explicit source worksheet supplies the cloned schemas and, when
+        copy_categories is true, the category rows copied into the new
+        worksheet. The new worksheet is for tax_year (default: source year + 1).
+        """
         self._ensure_writable()
-        return self.create_worksheet(business_name or ws.business_name, ws.abn,
-                                     tax_year or (ws.tax_year + 1), ws.gst,
-                                     copy_categories=True)
+        src = ws if ws is not None else source
+        if src is None:
+            raise ValueError("source worksheet is required")
+        if isinstance(src, str):
+            match = next((w for w in self.worksheets() if w.bas_name == src), None)
+            if match is None:
+                raise ValueError(f"source worksheet {src!r} was not found")
+            src = match
+        return self.create_worksheet(
+            business_name if business_name is not None else src.business_name,
+            src.abn if abn is None else abn,
+            (src.tax_year + 1) if tax_year is None else tax_year,
+            src.gst if gst is None else gst,
+            copy_categories=copy_categories,
+            source=src)

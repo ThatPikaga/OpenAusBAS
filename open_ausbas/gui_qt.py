@@ -60,6 +60,7 @@ from .sound import SoundPlayer
 from .ui_calculator import CalculatorTab
 from .ui_health import DataHealthTab
 from .ui_settings import SettingsDialog
+from .ui_worksheets import WorksheetsTab
 
 SETTINGS_ORG = "OpenAusBAS"
 SETTINGS_APP = __app_name__
@@ -656,6 +657,10 @@ class App(QMainWindow):
         self.pick.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.pick.currentIndexChanged.connect(self._on_pick)
         bar.addWidget(self.pick, 1)
+        self.manage_btn = self._action_button("edit", "Manage worksheets")
+        self.manage_btn.clicked.connect(self._show_worksheets_tab)
+        self.manage_worksheets_btn = self.manage_btn
+        bar.addWidget(self.manage_btn)
         self.new_btn = self._action_button("new", "New worksheet")
         self.new_btn.clicked.connect(self._new_worksheet)
         bar.addWidget(self.new_btn)
@@ -668,6 +673,13 @@ class App(QMainWindow):
         bar.addStretch(1)
         bar.addWidget(self._make_watermark())
         lay.addLayout(bar)
+
+        self.no_worksheet_banner = QLabel(
+            "No worksheet open. Create a new worksheet or open one from Manage worksheets.")
+        self.no_worksheet_banner.setObjectName("warningBanner")
+        self.no_worksheet_banner.setWordWrap(True)
+        self.no_worksheet_banner.hide()
+        lay.addWidget(self.no_worksheet_banner)
 
         self.tabs = QTabWidget()
         icon_size = theme.metrics()["tab_icon"]
@@ -707,13 +719,10 @@ class App(QMainWindow):
             self.search_boxes[kind] = search
             if kind == "wages":
                 add = self._action_button("add", "Add")
-                add.clicked.connect(lambda: self._add(kind))
+                add.clicked.connect(lambda _c=False, k=kind: self._add(k))
                 top.addWidget(add)
-            edit = self._action_button("edit", "Edit")
-            edit.clicked.connect(lambda: self._edit(kind))
-            top.addWidget(edit)
             rm = self._action_button("delete", "Delete")
-            rm.clicked.connect(lambda: self._delete(kind))
+            rm.clicked.connect(lambda _c=False, k=kind: self._delete(k))
             top.addWidget(rm)
             exp = self._action_button("pdf", "Export PDF")
             exp.clicked.connect(lambda _c=False, k=kind: self._export_table_pdf(k))
@@ -749,6 +758,7 @@ class App(QMainWindow):
         self._build_calculator_tab()
         self._build_health_tab()
         self._build_reports_tab()
+        self._build_worksheets_tab()
         self.statusBar()
         self.safety = QLabel(f"All {__app_name__} files stay in " + paths.root() +
                              "  |  backups go to backups/ before the first change.")
@@ -841,6 +851,31 @@ class App(QMainWindow):
     def _build_health_tab(self):
         self.health_tab = DataHealthTab(get_data=lambda: (self.db, self.ws))
         self.tabs.addTab(self.health_tab, icons.tab_icon("categories"), "Data Health")
+
+    def _build_worksheets_tab(self):
+        self.worksheets_tab = WorksheetsTab(
+            get_data=lambda: (self.db, self.ws),
+            reload=self._worksheet_manager_reload,
+            import_qbs=self._import_qbs,
+            data_changed=self._mark_data_changed,
+            status=lambda msg: self.statusBar().showMessage(msg),
+        )
+        self.ws_manager = self.worksheets_tab
+        self.worksheet_manager = self.worksheets_tab
+        self.worksheets_page = self.worksheets_tab
+        self.tabs.addTab(self.worksheets_tab, icons.tab_icon("worksheets"),
+                         "Worksheets")
+
+    def _show_worksheets_tab(self):
+        idx = self.tabs.indexOf(self.worksheets_tab)
+        if idx >= 0:
+            self.tabs.setCurrentIndex(idx)
+
+    def _worksheet_manager_reload(self, select_bas_name=None, keep_active=False):
+        active_name = (self.ws.bas_name
+                       if (keep_active and self.ws is not None) else None)
+        target = select_bas_name if select_bas_name is not None else active_name
+        self._load_worksheets(select_bas_name=target)
 
     def _current_worksheet(self):
         return self.ws
@@ -1277,6 +1312,8 @@ class App(QMainWindow):
             self.calc_tab.apply_theme()
         if hasattr(self, "health_tab"):
             self.health_tab.apply_theme()
+        if hasattr(self, "worksheets_tab"):
+            self.worksheets_tab.apply_theme()
         overlay = getattr(self, "_tutorial_overlay", None)
         if overlay is not None:
             try:
@@ -1575,6 +1612,12 @@ class App(QMainWindow):
 
     def _refresh_categories(self):
         if not self.ws:
+            for t in self.cat_tables.values():
+                t.blockSignals(True)
+                t.setRowCount(0)
+                t.clearSelection()
+                t.setCurrentItem(None)
+                t.blockSignals(False)
             return
         rows = self.db.transactions(self.ws, "categories")
         for ct, t in self.cat_tables.items():
@@ -1744,6 +1787,12 @@ class App(QMainWindow):
 
     def _refresh_report(self, *a):
         if not self.ws:
+            self.report_data = None
+            if hasattr(self, "report_title"):
+                self.report_title.setText("No worksheet open")
+            if hasattr(self, "report_table"):
+                self.report_table.setRowCount(0)
+                self.report_table.clearSelection()
             return
         kind, period, mode = self.report_kind, self.report_period, self.report_mode
         pl_period = None
@@ -2163,6 +2212,15 @@ class App(QMainWindow):
 
     def _refresh_entry_categories(self):
         if not self.ws:
+            for kind in ("income", "expenses"):
+                d = self.entries.get(kind)
+                if not d:
+                    continue
+                cb = d.get("category")
+                if cb is not None:
+                    cb.blockSignals(True)
+                    cb.clear()
+                    cb.blockSignals(False)
             return
         cats = self.db.transactions(self.ws, "categories")
         inc = [c.get("category") for c in cats
@@ -2185,6 +2243,80 @@ class App(QMainWindow):
                 d["_recalc"]()
 
     # ---- data -----------------------------------------------------------
+    def _clear_table_selection(self, table):
+        if table is None:
+            return
+        table.clearSelection()
+        table.setCurrentItem(None)
+
+    def _set_calc_load_enabled(self, enabled):
+        if not hasattr(self, "calc_tab"):
+            return
+        for button in self.calc_tab.findChildren(QPushButton):
+            if button.text() == "Load from worksheet":
+                button.setEnabled(bool(enabled))
+                break
+
+    def _clear_worksheet_views(self):
+        """Empty every worksheet-dependent view when no worksheet is open."""
+        for table, _cols in self.tables.values():
+            table.blockSignals(True)
+            table.setRowCount(0)
+            self._clear_table_selection(table)
+            table.blockSignals(False)
+        for table in self.cat_tables.values():
+            table.blockSignals(True)
+            table.setRowCount(0)
+            self._clear_table_selection(table)
+            table.blockSignals(False)
+        self.cat_edit_id = None
+        if hasattr(self, "cat_title"):
+            self._cat_new_mode()
+        self.bas_table.setRowCount(0)
+        if hasattr(self, "report_table"):
+            self.report_table.setRowCount(0)
+            self._clear_table_selection(self.report_table)
+        if hasattr(self, "report_title"):
+            self.report_title.setText("No worksheet open")
+        self.report_data = None
+        for kind, d in self.entries.items():
+            cb = d.get("category")
+            if cb is not None:
+                cb.blockSignals(True)
+                cb.clear()
+                cb.blockSignals(False)
+            if "_clear" in d:
+                d["_clear"]()
+            else:
+                if d.get("total") is not None:
+                    d["total"].setValue(0.0)
+                if d.get("notes") is not None:
+                    d["notes"].clear()
+            if kind == "income":
+                if d.get("gst") is not None:
+                    d["gst"].setText("")
+                if d.get("nett") is not None:
+                    d["nett"].setText("")
+            else:
+                if d.get("preview") is not None:
+                    d["preview"].setText("")
+        if hasattr(self, "health_tab"):
+            self.health_tab.refresh()
+        if hasattr(self, "calc_tab"):
+            try:
+                self.calc_tab._clear()
+            except Exception:
+                pass
+            if hasattr(self.calc_tab, "hint"):
+                self.calc_tab.hint.setText("")
+        self._set_calc_load_enabled(False)
+        if hasattr(self, "no_worksheet_banner"):
+            self.no_worksheet_banner.show()
+        if hasattr(self, "del_btn"):
+            self.del_btn.setEnabled(False)
+        self.statusBar().showMessage(
+            "No worksheet open. Create a new worksheet or open one from Manage worksheets.")
+
     def _load_worksheets(self, select_bas_name=None):
         self.ws_list = self.db.worksheets()
         self.pick.blockSignals(True)
@@ -2201,15 +2333,30 @@ class App(QMainWindow):
             self.pick.setCurrentIndex(idx)
         self.pick.blockSignals(False)
         self._on_pick()
+        if hasattr(self, "worksheets_tab"):
+            try:
+                self.worksheets_tab.refresh()
+            except Exception:
+                pass
 
     def _new_worksheet(self):
-        dlg = NewWorksheetDialog(self, self.ws)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
-            return
-        d = dlg.data()
+        current = None
+        if self.ws is not None:
+            current = next(
+                (w for w in self.ws_list if w.bas_name == self.ws.bas_name), None)
         try:
-            w = self.db.create_worksheet(d["business_name"], d["abn"], d["tax_year"],
-                                         d["gst"], copy_categories=d["copy_categories"])
+            dlg = NewWorksheetDialog(self, current)
+            if dlg.exec() != QDialog.DialogCode.Accepted:
+                return
+            d = dlg.data()
+        except Exception as e:
+            QMessageBox.critical(self, "New worksheet", str(e))
+            return
+        try:
+            source = current if (d.get("copy_categories") and current) else None
+            w = self.db.create_worksheet(
+                d["business_name"], d["abn"], d["tax_year"], d["gst"],
+                copy_categories=bool(d.get("copy_categories")), source=source)
         except Exception as e:
             QMessageBox.critical(self, "New worksheet", str(e))
             return
@@ -2234,15 +2381,27 @@ class App(QMainWindow):
             QMessageBox.critical(self, "Delete worksheet", str(e))
             return
         self._load_worksheets()
-        self.statusBar().showMessage("Worksheet deleted")
+        if self.ws is None:
+            self.statusBar().showMessage(
+                "Worksheet deleted. No worksheet open. "
+                "Create a new worksheet or open one from Manage worksheets.")
+        else:
+            self.statusBar().showMessage("Worksheet deleted")
         self.sound.play("delete")
         self._mark_data_changed()
 
     def _on_pick(self, *a):
         i = self.pick.currentIndex()
         if i < 0 or i >= len(self.ws_list):
+            self.ws = None
+            self._clear_worksheet_views()
             return
         self.ws = self.ws_list[i]
+        if hasattr(self, "no_worksheet_banner"):
+            self.no_worksheet_banner.hide()
+        if hasattr(self, "del_btn"):
+            self.del_btn.setEnabled(True)
+        self._set_calc_load_enabled(True)
         self._refresh_entry_categories()
         self._refresh_categories()
         self._refresh_table()
@@ -2305,6 +2464,11 @@ class App(QMainWindow):
 
     def _refresh_table(self, *a):
         if not self.ws:
+            for t, _cols in self.tables.values():
+                t.blockSignals(True)
+                t.setRowCount(0)
+                self._clear_table_selection(t)
+                t.blockSignals(False)
             return
         for kind, (t, cols) in self.tables.items():
             rows = self._filtered_table_rows(kind)
@@ -2323,22 +2487,31 @@ class App(QMainWindow):
                     if j == 0:
                         item.setData(Qt.ItemDataRole.UserRole, r.get("id"))
                     t.setItem(i, j, item)
+            self._clear_table_selection(t)
 
     def _selected_id(self, kind):
         t, _ = self.tables[kind]
         row = t.currentRow()
+        if row < 0:
+            items = t.selectedItems()
+            if items:
+                row = items[0].row()
         if row < 0:
             return None
         item = t.item(row, 0)
         return item.data(Qt.ItemDataRole.UserRole) if item else None
 
     def _row_by_id(self, kind, rid):
+        if not self.ws:
+            return None
         for r in self.db.transactions(self.ws, kind):
             if r.get("id") == rid:
                 return r
         return None
 
     def _add(self, kind):
+        if not self.ws:
+            return
         if kind == "categories":
             dlg = CategoryDialog(self)
             if dlg.exec() == QDialog.DialogCode.Accepted:
@@ -2387,7 +2560,7 @@ class App(QMainWindow):
                 self._mark_data_changed()
 
     def _edit(self, kind):
-        if kind == "categories":
+        if not self.ws or kind == "categories":
             return
         rid = self._selected_id(kind)
         if rid is None:
@@ -2414,6 +2587,8 @@ class App(QMainWindow):
                 self._mark_data_changed()
 
     def _delete(self, kind):
+        if not self.ws:
+            return
         rid = self._selected_id(kind)
         if rid is None:
             return
@@ -2429,7 +2604,10 @@ class App(QMainWindow):
             ok = False
             QMessageBox.critical(self, "Error", str(e))
         self._refresh_table()
+        if kind in self.tables:
+            self._clear_table_selection(self.tables[kind][0])
         self._refresh_bas()
+        self._refresh_report()
         if ok:
             self.sound.play("delete")
             self._mark_data_changed()
@@ -2486,6 +2664,8 @@ class App(QMainWindow):
     def _refresh_bas(self, *a):
         self._refresh_rules_banner()
         if not self.ws:
+            self.bas_table.setRowCount(0)
+            self._refresh_report()
             return
         q = self._quarter()
         v = self._values(q)
@@ -2614,10 +2794,11 @@ class NewWorksheetDialog(QDialog):
         self.setWindowTitle("New worksheet")
         self.setMinimumWidth(420)
         form = QFormLayout(self)
-        self.business = QLineEdit(current.business_name if current else "")
+        self.business = QLineEdit(
+            str(current.business_name or "") if current else "")
         self.business.setPlaceholderText("Business name")
         form.addRow("Business name", self.business)
-        self.abn = QLineEdit(current.abn if current else "")
+        self.abn = QLineEdit(str(current.abn or "") if current else "")
         self.abn.setPlaceholderText("e.g. 51 824 753 556")
         self.abn_status = QLabel("")
         self.abn_status.setToolTip(
@@ -2643,7 +2824,7 @@ class NewWorksheetDialog(QDialog):
         self.gst.setValue(current.gst if current else 10.0)
         form.addRow("GST rate", self.gst)
         self.copy_cats = QCheckBox("Copy categories from the current worksheet")
-        self.copy_cats.setChecked(True)
+        self.copy_cats.setChecked(current is not None)
         self.copy_cats.setEnabled(current is not None)
         form.addRow("", self.copy_cats)
         hint = QLabel("Columns are cloned from an existing worksheet so the file stays "
