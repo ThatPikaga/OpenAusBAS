@@ -2,7 +2,7 @@
 """Set the OpenAusBAS app icon from an image file.
 
 Usage:
-    .venv/bin/python tools/set_icon.py /path/to/image.png
+    QT_QPA_PLATFORM=offscreen python3 tools/set_icon.py /path/to/image.png
 
 Writes open_ausbas/assets/icon_{64,128,256,512,1024}.png and (on macOS)
 OpenAusBAS.app/Contents/Resources/AppIcon.icns.
@@ -12,8 +12,8 @@ import shutil
 import subprocess
 import sys
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QGuiApplication, QImage
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QGuiApplication, QImage
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSETS = os.path.join(ROOT, "open_ausbas", "assets")

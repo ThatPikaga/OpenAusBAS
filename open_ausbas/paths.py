@@ -1,4 +1,4 @@
-"""Where OpenAusBAS keeps its files.
+"""Where OpenAusBAS-Desktop keeps its files.
 
   <root>/              the app folder when running from source
   <root>/data/         working .qbs copy OpenAusBAS opens
@@ -32,7 +32,12 @@ def resource_path(*parts):
 
 
 def config_file():
-    """Location of the small file that remembers the chosen data folder."""
+    """Location of the small file that remembers the chosen data folder.
+
+    The path intentionally stays under the original ``OpenAusBAS`` name so
+    existing installs keep their chosen folder, Google Drive token and sync
+    state after the desktop app was renamed to OpenAusBAS-Desktop.
+    """
     if sys.platform == "win32":
         base = os.environ.get("APPDATA") or os.path.expanduser("~")
     elif sys.platform == "darwin":
@@ -40,6 +45,11 @@ def config_file():
     else:
         base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
     return os.path.join(base, "OpenAusBAS", "config.json")
+
+
+def config_dir():
+    """Folder holding config.json, the Google token and sync state."""
+    return os.path.dirname(config_file())
 
 
 def _read_saved_root():

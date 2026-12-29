@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""Generate open_ausbas/assets/icon.ico from the original kangaroo artwork.
+"""Generate open_ausbas/assets/icon.ico from the current dark-blue-and-gold icon.
 
 Windows PyInstaller builds use this .ico. Run:
-    QT_QPA_PLATFORM=offscreen .venv/bin/python tools/make_ico.py
+    QT_QPA_PLATFORM=offscreen python3 tools/make_ico.py
 """
 import os
 import struct
 import sys
 
-from PyQt6.QtCore import QBuffer, QByteArray, QIODevice, Qt
-from PyQt6.QtGui import QGuiApplication, QImage
+from PySide6.QtCore import QBuffer, QByteArray, QIODevice, Qt
+from PySide6.QtGui import QGuiApplication, QImage
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSETS = os.path.join(ROOT, "open_ausbas", "assets")
-SIZES = (16, 24, 32, 48, 64, 128, 256)
+SIZES = (16, 32, 48, 64, 128, 256)
 
 
 def png_bytes(img):

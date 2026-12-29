@@ -1,18 +1,19 @@
 <p align="center">
-  <img src="open_ausbas/assets/icon_256.png" width="112" alt="OpenAusBAS app icon: a kangaroo carrying a briefcase">
+  <img src="open_ausbas/assets/icon_256.png" width="112" alt="OpenAusBAS-Desktop app icon: gold kangaroo head with Southern Cross stars on a deep blue-teal rounded square">
 </p>
 
-<h1 align="center">OpenAusBAS</h1>
+<h1 align="center">OpenAusBAS-Desktop</h1>
 
 <p align="center">
-  <em>Read, edit and calculate an Australian Business Activity Statement from your own <code>.qbs</code> file.<br>
-  Offline. No account, no telemetry. Linux, macOS and Windows.</em>
+  <em>The desktop companion to the <a href="https://github.com/ThatPikaga/BAS-Mate">mobile OpenAusBAS app</a>: read, edit and calculate an Australian Business Activity Statement from your own <code>.qbs</code> file.<br>
+  Offline-first, no telemetry, optional Google Drive backup. Linux, macOS and Windows.</em>
 </p>
 
 <p align="center">
+  <a href="https://github.com/ThatPikaga/BAS-Mate"><img alt="Mobile companion app" src="https://img.shields.io/badge/mobile-OpenAusBAS-0A5A46?style=flat-square&logo=flutter&logoColor=white"></a>
   <img alt="Linux, macOS and Windows" src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-2f7d64?style=flat-square">
   <img alt="Python 3.9 or newer" src="https://img.shields.io/badge/python-3.9%2B-3776AB?style=flat-square&logo=python&logoColor=white">
-  <img alt="Qt 6 with PyQt6" src="https://img.shields.io/badge/Qt%206-PyQt6-41CD52?style=flat-square&logo=qt&logoColor=white">
+  <img alt="Qt 6 with PySide6" src="https://img.shields.io/badge/Qt%206-PySide6-41CD52?style=flat-square&logo=qt&logoColor=white">
   <a href="https://github.com/ThatPikaga/OpenAusBAS/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ThatPikaga/OpenAusBAS/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue?style=flat-square">
   <img alt="Your data stays on your disk" src="https://img.shields.io/badge/data-stays%20on%20your%20disk-4a4a4a?style=flat-square">
@@ -29,6 +30,8 @@
 - [Why this exists](#why-this-exists)
 - [Quick start](#quick-start)
 - [What it does](#what-it-does)
+- [Settings, layouts and sound](#settings-layouts-and-sound)
+- [Google Drive sync](#google-drive-sync)
 - [Screenshots](#screenshots)
 - [What comes out of it](#what-comes-out-of-it)
 - [Using it for yourself](#using-it-for-yourself)
@@ -45,9 +48,10 @@
 
 Your BAS software writes a `.qbs` file. It is a **plain SQLite 3 database** — your
 records are already open, portable and yours, but the tool that made it is the
-only thing that can read it back. OpenAusBAS reads and edits that file directly
-and applies the ATO's published BAS rules to it. No upload, no sync, no
-subscription, nothing to log into.
+only thing that can read it back. OpenAusBAS-Desktop reads and edits that file
+directly and applies the ATO's published BAS rules to it. No subscription or
+vendor account, and the optional Google Drive backup uses your own OAuth client
+and stays off until you connect it.
 
 > [!WARNING]
 > **This is not tax advice and it does not lodge anything.** The figures come
@@ -57,7 +61,7 @@ subscription, nothing to log into.
 
 ```mermaid
 flowchart LR
-    qbs[".qbs file<br/>(SQLite 3)"] --> app["OpenAusBAS"]
+    qbs[".qbs file<br/>(SQLite 3)"] --> app["OpenAusBAS-Desktop"]
     rules["rules.json<br/>(ATO rates)"] --> app
     app --> bas["BAS figures<br/>G1 · 1A · 1B · W1–W5 · 8A · 9"]
     app --> out["PDF · CSV · HTML"]
@@ -70,38 +74,43 @@ flowchart LR
 fetch the newest published build, and every asset is also listed on
 [Releases](../../releases).
 
+**On your phone instead?** Get the
+[OpenAusBAS mobile app / PWA](https://github.com/ThatPikaga/BAS-Mate) — it opens
+the same `.qbs` files and can sync with this desktop app through optional
+Google Drive backup.
+
 ### Omarchy / Arch
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/packaging/install-omarchy.sh | sh -s -- --release
 ```
 
-This puts the app in `~/.local/opt/openausbas`, links `~/.local/bin/OpenAusBAS`
-and adds an app-launcher entry.
+This puts the app in `~/.local/opt/openausbas-desktop`, links
+`~/.local/bin/OpenAusBAS-Desktop` and adds an app-launcher entry.
 
 ### Other Linux (x86_64)
 
 ```bash
-mkdir -p ~/.local/opt/openausbas
-curl -fL https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-Linux-x86_64.tar.gz | tar -xz -C ~/.local/opt/openausbas
-chmod +x ~/.local/opt/openausbas/OpenAusBAS
-~/.local/opt/openausbas/OpenAusBAS
+mkdir -p ~/.local/opt/openausbas-desktop
+curl -fL https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-Desktop-Linux-x86_64.tar.gz | tar -xz -C ~/.local/opt/openausbas-desktop
+chmod +x ~/.local/opt/openausbas-desktop/OpenAusBAS-Desktop
+~/.local/opt/openausbas-desktop/OpenAusBAS-Desktop
 ```
 
-Add a launcher entry with `~/.local/opt/openausbas/install-desktop.sh` if you
-want one.
+Add a launcher entry with
+`~/.local/opt/openausbas-desktop/install-desktop.sh` if you want one.
 
 ### macOS
 
-No prebuilt macOS artifact is published while GitHub's macOS runners are unavailable. Build it from a checkout with `./packaging/build-macos.sh`; the app code itself is unchanged.
+No prebuilt macOS artifact is published while GitHub's macOS runners are unavailable. Build it from a checkout with `./packaging/build-macos.sh`; it produces `OpenAusBAS-Desktop-macOS-<arch>.zip` containing `OpenAusBAS-Desktop.app`.
 
 ### Windows
 
 In PowerShell:
 
 ```powershell
-$out = "$env:USERPROFILE\Downloads\OpenAusBAS.exe"
-Invoke-WebRequest "https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-Windows-x86_64.exe" -OutFile $out
+$out = "$env:USERPROFILE\Downloads\OpenAusBAS-Desktop.exe"
+Invoke-WebRequest "https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-Desktop-Windows-x86_64.exe" -OutFile $out
 Start-Process $out
 ```
 
@@ -114,18 +123,25 @@ then **Run anyway**.
 ```text
 ./packaging/build-linux.sh       # Linux tarball
 ./packaging/build-macos.sh       # macOS app zip, arm64 on Apple Silicon, x86_64 on Intel
-./packaging/install-omarchy.sh   # Omarchy: build, install to ~/.local/opt/openausbas, add launcher
+./packaging/install-omarchy.sh   # Omarchy: build, install to ~/.local/opt/openausbas-desktop, add launcher
 packaging\build-windows.bat      # Windows: double-click for the .exe
 ```
 
-On first launch it asks where to keep your data (default `~/Documents/OpenAusBAS`),
-creates a fresh `.qbs` if there isn't one, and asks for your first worksheet. The
-**Import .qbs** button copies an existing file into `data/`.
+On first launch it asks where to keep your data (default `~/Documents/OpenAusBAS`,
+kept compatible with earlier OpenAusBAS installs), creates a fresh `.qbs` if
+there isn't one, and asks for your first worksheet. The **Import .qbs** button
+copies an existing file into `data/`. The gear button in the bottom bar opens
+layout, sound and Google Drive settings.
 
 ## What it does
 
-- **Light and dark themes** — the half-moon / half-sun button in the bottom-right
-  corner switches the whole window, and the choice is remembered.
+- **Light and dark themes, three layouts** — the half-moon / half-sun button in
+  the bottom-right corner switches light/dark, and Settings offers Classic
+  (default), Emerald (green & gold) and Compact layouts, remembered per user.
+- **Subtle sound effects** — optional click, success and delete sounds, toggled
+  in Settings.
+- **Optional Google Drive sync** — back up and sync your `.qbs` between the
+  desktop and mobile OpenAusBAS apps using your own Google OAuth client.
 - **BAS Calculator** — the QuickBAS-style GST, PAYG and owe/owed panels, including
   WET, LCT, FBT, fuel tax credits and PAYG instalments.
 - **Worksheets** — one per business per financial year. New worksheets clone the
@@ -143,8 +159,44 @@ creates a fresh `.qbs` if there isn't one, and asks for your first worksheet. Th
   `rules.json`.
 - **Data safety** — the API is read-only by default; the GUI opens a file for
   editing and writes a timestamped copy to `backups/` before the first change.
-- **Nothing leaves the machine** — no network code, no analytics, no ATO API
-  (there isn't a public one for lodging).
+- **Local by default** — no analytics, no telemetry and no ATO API (there isn't
+  a public one for lodging). The only network calls are the ATO rate-table check
+  and Google Drive sync, and Drive stays off until you connect it.
+
+## Settings, layouts and sound
+
+The gear button next to the light/dark switch opens **Settings**:
+
+- **Appearance** — choose **Classic** (the original look, default), **Emerald**
+  (modern green & gold, softer surfaces, larger radii and padding) or
+  **Compact** (denser paddings, smaller text, tighter radii). The layout is
+  independent of light/dark and is previewed immediately.
+- **Sound** — turn the subtle tap/success/delete effects on or off. Sound is
+  silent and safe when no audio device is available.
+
+Settings are remembered between launches. Existing theme choices from earlier
+OpenAusBAS versions are copied from the old settings automatically.
+
+## Google Drive sync
+
+Google Drive backup is optional and uses the same hidden
+`openausbas-sync.qbs` file in Drive's private `appDataFolder` as the mobile
+OpenAusBAS app, so the two can share one workbook.
+
+1. In Google Cloud Console create an **OAuth desktop app** client and enable
+   the Google Drive API.
+2. Open **Settings → Cloud Backup**, paste your **Client ID** and optional
+   **Client secret**, and click **Connect Google Drive**. Sign in through the
+   browser window; the token is stored locally with user-only permissions.
+3. Use **Sync now** for a full check, **Disconnect** to remove the local token,
+   and keep **Sync automatically** enabled if you want the app to check Drive
+   at launch (before opening the `.qbs`) and upload a consistent SQLite
+   snapshot after you add, edit, delete or import data.
+
+Each side keeps its data if both changed: the app saves timestamped conflict
+copies such as `openausbas-conflict-*.qbs` in `backups/` before replacing a
+file. The client secret is never logged. If the cloud dependencies or network
+are unavailable the rest of the app keeps working offline.
 
 ## Screenshots
 
@@ -179,6 +231,10 @@ creates a fresh `.qbs` if there isn't one, and asks for your first worksheet. Th
   <tr>
     <td width="50%"><img src="docs/screenshots/dialog-wage.png" alt="Edit wage transaction dialog with PAYG and superannuation"><br><sub><b>Wage entry</b> — PAYG withheld and super</sub></td>
     <td width="50%"><img src="docs/screenshots/dialog-category.png" alt="Add category dialog"><br><sub><b>Add category</b> — defaults for GST and business use</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/dialog-settings.png" alt="Settings dialog with Classic, Emerald and Compact layout choices"><br><sub><b>Settings</b> — Classic / Emerald / Compact layouts</sub></td>
+    <td width="50%"><img src="docs/screenshots/dialog-cloud.png" alt="Settings Cloud Backup tab with optional Google Drive controls"><br><sub><b>Cloud backup</b> — optional Google Drive sync with your own OAuth client</sub></td>
   </tr>
 </table>
 
@@ -265,14 +321,20 @@ Amounts withheld from W1 (W2)                6,774.00
 
 ```
 ~/Documents/OpenAusBAS/
-  data/       working copy of the .qbs OpenAusBAS opens
-  backups/    timestamped copies, written before the first change
+  data/       working copy of the .qbs OpenAusBAS-Desktop opens
+  backups/    timestamped copies and Google Drive conflict copies
   exports/    PDF / CSV / HTML output
 ```
 
-Override the root with `OPEN_AUS_BAS_HOME`. Nothing is written anywhere else, and
-nothing is written inside the app bundle. `data/`, `backups/`, `exports/` and
-`*.qbs` are gitignored — never commit real records.
+The data folder name `OpenAusBAS` is intentionally unchanged so existing
+desktop installs and their `config.json` folder choice keep working after the
+rename. The OS config folder also keeps the original name (`~/.config/OpenAusBAS/`
+on Linux, `%APPDATA%\OpenAusBAS\` on Windows, `~/Library/Application Support/OpenAusBAS/`
+on macOS) and holds `config.json`, `google_token.json` and `sync_state.json`.
+
+Override the root with `OPEN_AUS_BAS_HOME`. Nothing is written inside the app
+bundle. `data/`, `backups/`, `exports/` and `*.qbs` are gitignored — never
+commit real records.
 
 The file itself is ordinary SQLite, so you can always check it yourself:
 
@@ -308,12 +370,12 @@ dependencies, builds, and copies the result to `~/Downloads`:
 
 | System | Run this | Lands in `~/Downloads` |
 |---|---|---|
-| Arch / Linux | `./packaging/build-linux.sh` | `OpenAusBAS-Linux-<arch>.tar.gz` |
-| Omarchy / Arch, as an app | `./packaging/install-omarchy.sh` | the tarball, and installs to `~/.local/opt/openausbas` with a launcher entry |
-| macOS | `./packaging/build-macos.sh` | `OpenAusBAS-macOS-<arch>.zip` |
-| Windows | `packaging\build-windows.bat` | `OpenAusBAS-Windows-x86_64.exe` |
+| Arch / Linux | `./packaging/build-linux.sh` | `OpenAusBAS-Desktop-Linux-<arch>.tar.gz` |
+| Omarchy / Arch, as an app | `./packaging/install-omarchy.sh` | the tarball, and installs to `~/.local/opt/openausbas-desktop` with a launcher entry |
+| macOS | `./packaging/build-macos.sh` | `OpenAusBAS-Desktop-macOS-<arch>.zip` |
+| Windows | `packaging\build-windows.bat` | `OpenAusBAS-Desktop-Windows-x86_64.exe` |
 
-The first run downloads PyQt6 and PyInstaller (about 200 MB) and needs network
+The first run downloads PySide6 and PyInstaller (about 200 MB) and needs network
 access; later runs reuse the virtualenv. Under the hood they all call the same
 builder:
 
@@ -336,13 +398,17 @@ open_ausbas/
   reports.py    report tables, CSV and HTML
   pdf.py        dependency-free PDF 1.4 writer
   calculator.py pure BAS calculator (no Qt)
-  gui_qt.py     the window, tabs and dialogs (PyQt6)
+  gui_qt.py     the window, tabs and dialogs (PySide6)
   ui_calculator.py  the Calculator tab
+  ui_settings.py    Settings dialog (layout, sound, Google Drive)
+  sound.py      subtle QSoundEffect sounds with headless fallback
+  cloud_sync.py Google Drive appdata sync engine/client
   abn.py        ABN modulus-89 checksum
   rules.py      rules.json loading and update checks
-  paths.py      where data, backups and exports live
+  paths.py      where data, backups, exports and config live
+  theme.py      light/dark themes, Classic/Emerald/Compact layouts and metrics
   icons.py      runtime-drawn icons and the QSS chevrons
-  assets/       app icon (PNG / ICO)
+  assets/       dark blue & gold app icon (PNG / ICO), master and UI sound WAVs
 packaging/      PyInstaller builder, per-OS build scripts, Omarchy installer
 tools/          demo data, screenshot generator, README link checker, icon helpers
 tests/          unit tests and verification against stored data
@@ -365,14 +431,17 @@ python3 tools/make_demo.py                       # invented demo workbook
 
 - **macOS says the app is damaged or the developer cannot be verified.** It is
   ad-hoc signed, not notarized: right-click the app → **Open**, or clear the
-  quarantine flag with `xattr -dr com.apple.quarantine /Applications/OpenAusBAS.app`.
+  quarantine flag with `xattr -dr com.apple.quarantine /Applications/OpenAusBAS-Desktop.app`.
 - **Windows SmartScreen blocks the .exe.** The app is unsigned: **More info** →
   **Run anyway**.
 - **Linux shows no window or a Qt platform plugin error.** Force the X11 backend:
-  `QT_QPA_PLATFORM=xcb ./OpenAusBAS`. Qt 6 needs `libxcb-cursor` on some
+  `QT_QPA_PLATFORM=xcb ./OpenAusBAS-Desktop`. Qt 6 needs `libxcb-cursor` on some
   distributions.
 - **Where did it put my file?** `~/Documents/OpenAusBAS/data/`, never next to the
   app. Point `OPEN_AUS_BAS_HOME` elsewhere if you keep records on another disk.
+- **Upgrading from OpenAusBAS 0.4.x?** Your `~/Documents/OpenAusBAS` data,
+  `config.json` home choice, theme setting and Google token path are preserved;
+  the app just now displays as OpenAusBAS-Desktop.
 
 ## Not included
 
@@ -383,7 +452,8 @@ python3 tools/make_demo.py                       # invented demo workbook
   but you should still verify rates against the ATO each July.
 - **ABN registration lookup** — the app checks the ABN checksum, not whether the
   business is registered; use the ABN Lookup web service for that.
-- **Backup/restore UI, passcode, attachments** — not yet.
+- **Hosted sync service, passcode, attachments** — Google Drive sync is
+  optional and uses your own OAuth client; there is no vendor-run server.
 
 ## Legal
 

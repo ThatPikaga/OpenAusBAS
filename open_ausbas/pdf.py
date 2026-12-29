@@ -6,7 +6,7 @@ the CLI and the GUI without Qt or third-party packages.
 import zlib
 from datetime import datetime
 
-from . import __version__, abn
+from . import __app_name__, __version__, abn
 from . import bas as bas_mod
 from . import rules as rules_mod
 
@@ -126,8 +126,8 @@ class PDF:
         objs[f2] = b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"
         info_num = 5 + 2 * n
         objs[info_num] = (
-            f"<< /Title ({_esc(self.title)}) /Author (OpenAusBAS) "
-            f"/Creator (OpenAusBAS {__version__}) "
+            f"<< /Title ({_esc(self.title)}) /Author ({_esc(__app_name__)}) "
+            f"/Creator ({_esc(__app_name__)} {__version__}) "
             f"/CreationDate (D:{datetime.now():%Y%m%d%H%M%S}) >>"
         ).encode("latin-1", "replace")
 

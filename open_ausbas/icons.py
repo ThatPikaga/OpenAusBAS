@@ -3,8 +3,8 @@ import os
 import sys
 import tempfile
 
-from PyQt6.QtCore import QPointF, QRectF, Qt
-from PyQt6.QtGui import (
+from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtGui import (
     QBrush,
     QColor,
     QIcon,
@@ -283,6 +283,13 @@ def action_icon(name, size=32, color=None):
         p.drawLine(QPointF(s * 0.5, s * 0.58), QPointF(s * 0.34, s * 0.42))
         p.drawLine(QPointF(s * 0.5, s * 0.58), QPointF(s * 0.66, s * 0.42))
         p.drawLine(QPointF(s * 0.20, s * 0.76), QPointF(s * 0.80, s * 0.76))
+    elif name == "settings":
+        for i, y in enumerate((0.30, 0.50, 0.70)):
+            p.drawLine(QPointF(s * 0.18, s * y), QPointF(s * 0.82, s * y))
+            cx = s * (0.38 if i == 0 else (0.62 if i == 1 else 0.46))
+            p.setBrush(ink)
+            p.drawEllipse(QPointF(cx, s * y), s * 0.075, s * 0.075)
+            p.setBrush(Qt.BrushStyle.NoBrush)
     p.end()
     return QIcon(pm)
 

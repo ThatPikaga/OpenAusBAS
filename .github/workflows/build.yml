@@ -37,11 +37,11 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: OpenAusBAS-${{ matrix.name }}
+          name: OpenAusBAS-Desktop-${{ matrix.name }}
           path: |
-            dist/OpenAusBAS-*.zip
-            dist/OpenAusBAS-*.exe
-            dist/OpenAusBAS-*.tar.gz
+            dist/OpenAusBAS-Desktop-*.zip
+            dist/OpenAusBAS-Desktop-*.exe
+            dist/OpenAusBAS-Desktop-*.tar.gz
           if-no-files-found: error
           retention-days: 30
 
@@ -76,6 +76,8 @@ jobs:
           generate_release_notes: true
           append_body: true
           body: |
+            **Companion mobile app:** [OpenAusBAS for Android / Web](https://github.com/ThatPikaga/BAS-Mate) — opens the same `.qbs` files and can sync through optional Google Drive backup.
+
             ## Install from GitHub
 
             **Omarchy / Arch**
@@ -85,15 +87,18 @@ jobs:
 
             **Other Linux (x86_64)**
             ```bash
-            mkdir -p ~/.local/opt/openausbas
-            curl -fL https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-Linux-x86_64.tar.gz | tar -xz -C ~/.local/opt/openausbas
-            chmod +x ~/.local/opt/openausbas/OpenAusBAS
-            ~/.local/opt/openausbas/OpenAusBAS
+            mkdir -p ~/.local/opt/openausbas-desktop
+            curl -fL https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-Desktop-Linux-x86_64.tar.gz | tar -xz -C ~/.local/opt/openausbas-desktop
+            chmod +x ~/.local/opt/openausbas-desktop/OpenAusBAS-Desktop
+            ~/.local/opt/openausbas-desktop/OpenAusBAS-Desktop
             ```
 
             **Windows (PowerShell)**
             ```powershell
-            $out = "$env:USERPROFILE\Downloads\OpenAusBAS.exe"
-            Invoke-WebRequest "https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-Windows-x86_64.exe" -OutFile $out
+            $out = "$env:USERPROFILE\Downloads\OpenAusBAS-Desktop.exe"
+            Invoke-WebRequest "https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-Desktop-Windows-x86_64.exe" -OutFile $out
             Start-Process $out
             ```
+
+            **macOS**
+            No prebuilt macOS artifact is published while GitHub's macOS runners are unavailable. Build locally with `./packaging/build-macos.sh`; it produces `OpenAusBAS-Desktop-macOS-<arch>.zip`.

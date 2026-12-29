@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.5.0
+
+### Added
+
+- Optional Google Drive backup/sync using your own Google OAuth desktop
+  client ID/secret (shared `openausbas-sync.qbs` appdata file with mobile
+  OpenAusBAS). Automatic pull before opening the file at launch, automatic
+  upload of a consistent SQLite snapshot after data changes, manual Sync now,
+  Disconnect, and timestamped conflict copies in `backups/`.
+- Settings dialog (gear button in the bottom bar) with Appearance, Sound and
+  Cloud Backup tabs.
+- Three UI layouts independent of light/dark: Classic (default), Emerald
+  (modern green & gold with larger radii/padding) and Compact (denser, smaller
+  text), persisted between launches.
+- Subtle tap/success/delete sound effects using PySide6 QtMultimedia, with a
+  Sound effects toggle and a silent fallback on headless/audio-less systems.
+
+### Changed
+
+- Renamed the desktop app to **OpenAusBAS-Desktop** across window titles,
+  first-run prompts, packaging artifacts, launchers and docs; version bumped to
+  0.5.0. Existing `~/Documents/OpenAusBAS` data, config.json home choice,
+  theme/layout settings and token paths are preserved.
+- Migrated the desktop GUI and tooling to PySide6 and refreshed the app icon
+  to the dark blue & gold kangaroo-head/Southern Cross design shared with
+  mobile OpenAusBAS.
+- Packaging now produces `OpenAusBAS-Desktop-*` artifacts, installs to
+  `~/.local/opt/openausbas-desktop` and uses an `OpenAusBAS-Desktop` desktop
+  entry/executable.
+
 ## 0.4.0
 
 ### Fixed

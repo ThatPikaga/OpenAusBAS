@@ -1,13 +1,13 @@
 """Light-themed file dialogs, even when the app is in dark mode."""
 import os
 
-from PyQt6.QtWidgets import QDialog, QFileDialog
+from PySide6.QtWidgets import QDialog, QFileDialog
 
 from . import theme
 
 
 def _stylesheet():
-    c = theme.THEMES["light"]
+    c = theme.colors("light")
     return f"""
 QFileDialog {{ background-color: {c['bg']}; color: {c['text']}; }}
 QFileDialog QLabel {{ color: {c['text']}; }}

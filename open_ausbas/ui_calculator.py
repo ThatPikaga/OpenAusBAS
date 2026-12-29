@@ -1,4 +1,4 @@
-"""BAS Calculator tab (PyQt6 UI over calculator.calculate).
+"""BAS Calculator tab (PySide6 UI over calculator.calculate).
 
 The screen follows the familiar QuickBAS layout: a GST column, a PAYG column,
 the "amounts you owe" and "amounts the ATO owes" summaries, then the payment or
@@ -7,8 +7,8 @@ screen works in light and dark mode.
 """
 import os
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
     QComboBox,
@@ -78,9 +78,11 @@ class CalculatorTab(QWidget):
         self.outputs = {}
         self.output_labels = {}
         self.option_widgets = []
+        self._card_layouts = []
 
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(8, 8, 8, 8)
+        self._outer = outer
+        self._apply_metrics()
 
         top = QHBoxLayout()
         heading = QLabel("BAS CALCULATOR")
@@ -134,7 +136,18 @@ class CalculatorTab(QWidget):
         heading = QLabel(title)
         heading.setObjectName("calcSection")
         v.addWidget(heading)
+        self._card_layouts.append(v)
         return frame, v
+
+    def _apply_metrics(self):
+        m = theme.metrics()
+        pad = m["page_margin"]
+        if hasattr(self, "_outer"):
+            self._outer.setContentsMargins(pad, pad, pad, pad)
+        for card_layout in getattr(self, "_card_layouts", []):
+            card_layout.setContentsMargins(m["card_pad_h"], m["card_pad_v"],
+                                           m["card_pad_h"], m["card_pad_v"])
+            card_layout.setSpacing(m["card_spacing"])
 
     def _spin(self, key):
         spin = QDoubleSpinBox()
@@ -415,5 +428,6 @@ class CalculatorTab(QWidget):
         self.hint.setText("Wrote " + path)
 
     def apply_theme(self):
+        self._apply_metrics()
         if hasattr(self, "payment_note"):
             self._recalc()

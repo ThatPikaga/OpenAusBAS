@@ -1,5 +1,5 @@
 """Data Health tab: rows that cannot be placed cleanly in the BAS."""
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QAbstractItemView,
     QHBoxLayout,
     QHeaderView,
@@ -21,7 +21,8 @@ class DataHealthTab(QWidget):
         self.get_data = get_data or (lambda: (None, None))
 
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(8, 8, 8, 8)
+        self._outer = outer
+        self._apply_metrics()
 
         top = QHBoxLayout()
         self.summary = QLabel("")
@@ -48,7 +49,13 @@ class DataHealthTab(QWidget):
 
         self.refresh()
 
+    def _apply_metrics(self):
+        m = theme.metrics()
+        pad = m["page_margin"]
+        self._outer.setContentsMargins(pad, pad, pad, pad)
+
     def apply_theme(self):
+        self._apply_metrics()
         self.table.setStyleSheet(theme.table_style("reports"))
         self.refresh()
 

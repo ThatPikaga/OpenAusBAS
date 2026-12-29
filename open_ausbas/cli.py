@@ -141,7 +141,7 @@ def cmd_delete(args):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="openausbas", description="OpenAusBAS - read .qbs data and calculate BAS.")
+    ap = argparse.ArgumentParser(prog="openausbas", description="OpenAusBAS-Desktop - read .qbs data and calculate BAS.")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("list", help="list worksheets")

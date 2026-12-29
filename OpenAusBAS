@@ -1,5 +1,5 @@
 #!/bin/sh
-# OpenAusBAS launcher (macOS + Linux)
+# OpenAusBAS-Desktop launcher (macOS + Linux). The old OpenAusBAS name stays as a compatibility launcher.
 DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$DIR" || exit 1
 if [ -x "$DIR/.venv/bin/python" ]; then

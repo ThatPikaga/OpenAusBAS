@@ -1,5 +1,5 @@
 #!/bin/sh
-# OpenAusBAS.app entry point: launches the app from the project folder.
+# OpenAusBAS-Desktop.app entry point: launches the app from the project folder.
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
 cd "$ROOT" || exit 1

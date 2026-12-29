@@ -1,13 +1,13 @@
-"""OpenAusBAS - PyQt6 desktop GUI for the independent .qbs reader/editor.
+"""OpenAusBAS-Desktop - PySide6 desktop GUI for the independent .qbs reader/editor.
 
-Cross-platform: same code runs on macOS and Arch Linux.
-All files OpenAusBAS creates stay inside its own folder (see paths.py).
+Cross-platform: same code runs on macOS, Linux and Windows.
+All files OpenAusBAS-Desktop creates stay inside its own folder (see paths.py).
 """
 import os
 import sys
 
-from PyQt6.QtCore import QDate, QEvent, QSettings, QSize, Qt, QThread, QTimer, pyqtSignal
-from PyQt6.QtGui import (
+from PySide6.QtCore import QDate, QEvent, QSettings, QSize, Qt, QThread, QTimer, Signal
+from PySide6.QtGui import (
     QBrush,
     QColor,
     QFont,
@@ -18,7 +18,7 @@ from PyQt6.QtGui import (
     QPen,
     QPixmap,
 )
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
     QButtonGroup,
@@ -48,14 +48,66 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from . import __app_name__, file_dialog, icons, paths, reports, theme
 from . import abn as abn_mod
 from . import bas as bas_mod
-from . import file_dialog, icons, paths, reports, theme
 from . import pdf as pdf_mod
 from . import rules as rules_mod
 from .db import DataFile
+from .sound import SoundPlayer
 from .ui_calculator import CalculatorTab
 from .ui_health import DataHealthTab
+from .ui_settings import SettingsDialog
+
+SETTINGS_ORG = "OpenAusBAS"
+SETTINGS_APP = "OpenAusBAS-Desktop"
+LEGACY_SETTINGS_APP = "OpenAusBAS"
+
+
+def _make_settings():
+    """New QSettings, copying legacy OpenAusBAS values when missing."""
+    settings = QSettings(SETTINGS_ORG, SETTINGS_APP)
+    try:
+        legacy = QSettings(SETTINGS_ORG, LEGACY_SETTINGS_APP)
+        legacy_keys = legacy.allKeys()
+    except Exception:
+        legacy_keys = []
+    changed = False
+    for key in legacy_keys:
+        try:
+            if not settings.contains(key):
+                settings.setValue(key, legacy.value(key))
+                changed = True
+        except Exception:
+            continue
+    if changed:
+        settings.sync()
+    return settings
+
+
+def _setting_bool(value, default=False):
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return bool(value)
+    text = str(value).strip().lower()
+    if text in ("1", "true", "yes", "on"):
+        return True
+    if text in ("0", "false", "no", "off"):
+        return False
+    return default
+
+
+def _cloud_state_path():
+    config_dir = paths.config_dir()
+    try:
+        os.makedirs(config_dir, exist_ok=True)
+    except OSError:
+        pass
+    return os.path.join(config_dir, "sync_state.json")
+
 
 INCOME_TYPES = ["Income with GST", "GST-Free Income", "Export Income"]
 EXPENSE_TYPES = ["Non-Capital Expense", "Capital Expense", "GST-Free Expense"]
@@ -76,7 +128,7 @@ def table_style(palette_key):
 class FancyText(QWidget):
     """Gradient app-name watermark (text only, no icon)."""
 
-    def __init__(self, text="OpenAusBAS", parent=None):
+    def __init__(self, text=__app_name__, parent=None):
         super().__init__(parent)
         self._text = text
         f = QFont(self.font())
@@ -114,17 +166,21 @@ def scroll_page():
     scroll.setFrameShape(QFrame.Shape.NoFrame)
     content = QWidget()
     v = QVBoxLayout(content)
-    v.setContentsMargins(8, 8, 8, 8)
+    pad = theme.metrics()["page_margin"]
+    v.setContentsMargins(pad, pad, pad, pad)
     scroll.setWidget(content)
     return scroll, content, v
 
 
 def banner_style(bg_key, fg=None, size=15):
     c = theme.colors()
+    m = theme.metrics()
     bg = theme.palette().get(bg_key, bg_key)
     fg = fg or c["text"]
-    return (f"QLabel {{ background-color: {bg}; color: {fg}; font-size: {size}px;"
-            " font-weight: 600; padding: 8px 12px; border-radius: 5px; }")
+    scaled = max(8, int(round(size * m["font_scale"])))
+    return (f"QLabel {{ background-color: {bg}; color: {fg}; font-size: {scaled}px;"
+            f" font-weight: 600; padding: {m['banner_padding']};"
+            f" border-radius: {m['banner_radius']}px; }}")
 
 
 def _qss_path(path):
@@ -133,39 +189,45 @@ def _qss_path(path):
 
 
 def app_stylesheet():
-    """The whole window look, rebuilt whenever the theme changes."""
+    """The whole window look, rebuilt whenever the theme or layout changes."""
     c = theme.colors()
+    m = theme.metrics()
     chevron = _qss_path(icons.chevron_png(c["chevron"]))
     chevron_up = _qss_path(icons.chevron_png(c["chevron_muted"], up=True))
     chevron_down = _qss_path(icons.chevron_png(c["chevron_muted"]))
+    base_font = ""
+    if m.get("base_font_px"):
+        base_font = f"QWidget {{ font-size: {m['base_font_px']}px; }}\n"
     return f"""
 QMainWindow, QDialog {{ background-color: {c['bg']}; }}
-QWidget {{ color: {c['text']}; }}
+{base_font}QWidget {{ color: {c['text']}; }}
 QLabel {{ color: {c['text']}; }}
 QScrollArea {{ background: transparent; border: none; }}
 QScrollArea > QWidget > QWidget {{ background-color: {c['bg']}; }}
 QStatusBar {{ background-color: {c['surface']}; color: {c['muted']}; }}
 QStatusBar::item {{ border: none; }}
-QPushButton {{ color: {c['text']}; padding: 5px 12px; border-radius: 9px;
-    border: 1px solid {c['border']}; background-color: {c['button_bg']}; }}
+QPushButton {{ color: {c['text']}; padding: {m['button_padding']};
+    border-radius: {m['radius']}px; border: 1px solid {c['border']};
+    background-color: {c['button_bg']}; }}
 QPushButton:hover {{ background-color: {c['button_hover']}; border-color: {c['accent']}; }}
 QPushButton:pressed {{ background-color: {c['button_pressed']}; }}
 QPushButton:disabled {{ color: {c['muted']}; background-color: {c['disabled_bg']}; }}
 QPushButton:checked {{ background-color: {c['accent_dark']}; color: #ffffff;
     border: 1px solid {c['accent_dark']}; }}
-QPushButton#themeSwitch {{ border-radius: 15px; padding: 2px;
+QPushButton#themeSwitch, QPushButton#settingsSwitch {{ border-radius: 15px; padding: 2px;
     background-color: {c['button_bg']}; }}
-QPushButton#themeSwitch:hover {{ background-color: {c['button_hover']};
-    border-color: {c['accent']}; }}
+QPushButton#themeSwitch:hover, QPushButton#settingsSwitch:hover {{
+    background-color: {c['button_hover']}; border-color: {c['accent']}; }}
 QTabWidget::pane {{ border: 1px solid {c['border']}; background-color: {c['surface']}; }}
-QTabBar::tab {{ padding: 6px 14px; border-top-left-radius: 9px;
-    border-top-right-radius: 9px; margin-right: 2px; color: {c['muted']};
-    background-color: {c['tab_bg']}; }}
+QTabBar::tab {{ padding: {m['tab_padding']};
+    border-top-left-radius: {m['radius']}px; border-top-right-radius: {m['radius']}px;
+    margin-right: 2px; color: {c['muted']}; background-color: {c['tab_bg']}; }}
 QTabBar::tab:selected {{ background-color: {c['tab_selected']};
     color: {c['text']}; font-weight: 600; }}
 QLineEdit, QDateEdit, QSpinBox, QDoubleSpinBox {{
     color: {c['text']}; background-color: {c['input_bg']};
-    border: 1px solid {c['border']}; border-radius: 6px; padding: 3px 6px; }}
+    border: 1px solid {c['border']}; border-radius: {m['radius_small']}px;
+    padding: {m['input_padding']}; }}
 QDateEdit {{ padding-right: 22px; }}
 QSpinBox, QDoubleSpinBox {{ padding-right: 20px; }}
 QDateEdit::drop-down {{ subcontrol-origin: padding;
@@ -183,8 +245,9 @@ QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {{
 QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {{
     image: url({chevron_down}); width: 9px; height: 9px; }}
 QComboBox {{
-    color: {c['text']}; border: 1px solid {c['border']}; border-radius: 9px;
-    padding: 4px 26px 4px 11px; background-color: {c['button_bg']}; min-height: 19px; }}
+    color: {c['text']}; border: 1px solid {c['border']}; border-radius: {m['radius']}px;
+    padding: {m['combo_padding']}; background-color: {c['button_bg']};
+    min-height: {m['combo_min_height']}px; }}
 QComboBox:hover {{ background-color: {c['button_hover']}; border-color: {c['accent']}; }}
 QComboBox:on, QComboBox:focus {{ background-color: {c['input_bg']};
     border-color: {c['accent']}; }}
@@ -216,26 +279,31 @@ QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0;
     border: none; background: none; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: none; }}
 QLabel#muted {{ color: {c['muted']}; }}
-QLabel#sectionTitle {{ color: {c['text']}; font-weight: 700; font-size: 14px; }}
+QLabel#sectionTitle {{ color: {c['text']}; font-weight: 700;
+    font-size: {m['section_title_px']}px; }}
 QLabel#warn {{ color: {c['warning_fg']}; }}
 QLabel#warningBanner {{ background-color: {c['warning_bg']};
-    color: {c['warning_fg']}; padding: 7px 10px; border-radius: 5px;
-    font-weight: 600; }}
+    color: {c['warning_fg']}; padding: {m['warning_padding']};
+    border-radius: {m['banner_radius']}px; font-weight: 600; }}
 QLabel#ok {{ color: {c['ok']}; font-weight: 600; }}
 QLabel#bad {{ color: {c['bad']}; font-weight: 600; }}
 QFrame#calcCard {{ background-color: {c['surface']};
-    border: 1px solid {c['border']}; border-radius: 10px; }}
-QLabel#calcHeading {{ color: {c['text']}; font-weight: 800; font-size: 20px; }}
-QLabel#calcTitle {{ color: {c['text']}; font-weight: 700; font-size: 13px; }}
-QLabel#calcSection {{ color: {c['accent_dark']}; font-weight: 800; font-size: 14px; }}
-QLabel#calcBig {{ color: {c['text']}; font-weight: 700; font-size: 22px; }}
-QLabel#calcValue {{ color: {c['text']}; font-weight: 700; font-size: 14px; }}
+    border: 1px solid {c['border']}; border-radius: {m['card_radius']}px; }}
+QLabel#calcHeading {{ color: {c['text']}; font-weight: 800;
+    font-size: {m['calc_heading_px']}px; }}
+QLabel#calcTitle {{ color: {c['text']}; font-weight: 700;
+    font-size: {m['calc_title_px']}px; }}
+QLabel#calcSection {{ color: {c['accent_dark']}; font-weight: 800;
+    font-size: {m['calc_section_px']}px; }}
+QLabel#calcBig {{ color: {c['text']}; font-weight: 700;
+    font-size: {m['calc_big_px']}px; }}
+QLabel#calcValue {{ color: {c['text']}; font-weight: 700;
+    font-size: {m['calc_value_px']}px; }}
 QLabel#calcHint {{ color: {c['muted']}; }}
 QLabel#calcCode {{ color: {c['text']}; font-weight: 700; }}
 QLabel#calcError {{ color: {c['bad']}; font-weight: 600; }}
 QLabel#calcWorking {{ color: {c['text']}; font-family: monospace; }}
 """
-
 
 def dot_icon(color):
     pm = QPixmap(10, 10)
@@ -446,7 +514,7 @@ class TransactionDialog(QDialog):
 class RulesUpdateThread(QThread):
     """Fetch the project rules table off the UI thread."""
 
-    done = pyqtSignal(object)
+    done = Signal(object)
 
     def run(self):
         try:
@@ -456,17 +524,66 @@ class RulesUpdateThread(QThread):
         self.done.emit(path)
 
 
+class CloudUploadThread(QThread):
+    """Push a consistent SQLite snapshot to Google Drive off the UI thread."""
+
+    done = Signal(object, object)
+
+    def __init__(self, local_path, state_path, backup_dir, parent=None):
+        super().__init__(parent)
+        self.local_path = local_path
+        self.state_path = state_path
+        self.backup_dir = backup_dir
+
+    def run(self):
+        snapshot = None
+        try:
+            from . import cloud_sync
+            client = cloud_sync.GoogleDriveClient(paths.config_dir())
+            if not client.is_connected:
+                self.done.emit(None, None)
+                return
+            engine = cloud_sync.SyncEngine(
+                client, self.local_path, self.state_path, self.backup_dir)
+            snapshot = engine.make_snapshot()
+            result = engine.upload_local(snapshot)
+            self.done.emit(result, None)
+        except Exception as exc:                                # noqa: BLE001
+            self.done.emit(None, exc)
+        finally:
+            if snapshot:
+                try:
+                    os.unlink(snapshot)
+                except OSError:
+                    pass
+
+
 # ---------------------------------------------------------------------------
 class App(QMainWindow):
-    def __init__(self, path):
+    def __init__(self, path, startup_cloud_message=None):
         super().__init__()
         self.path = path
-        self.setWindowTitle("OpenAusBAS - " + os.path.basename(path))
+        self.setWindowTitle(__app_name__ + " - " + os.path.basename(path))
         self.resize(1180, 760)
         self.setMinimumSize(860, 540)
-        self.settings = QSettings("OpenAusBAS", "OpenAusBAS")
-        saved = str(self.settings.value("theme", "light"))
+        self.settings = _make_settings()
+        saved = str(self.settings.value("theme", "light") or "light")
         theme.set_theme(saved if saved in ("light", "dark") else "light")
+        saved_layout = str(self.settings.value("layout", "classic") or "classic")
+        theme.set_layout(saved_layout)
+        sound_enabled = _setting_bool(
+            self.settings.value("sound_effects", True), True)
+        self._cloud_auto_sync = _setting_bool(
+            self.settings.value("cloud_auto_sync", True), True)
+        self.sound = SoundPlayer(sound_enabled)
+        self._cloud_uploading = False
+        self._cloud_upload_pending = False
+        self._cloud_syncing = False
+        self._cloud_upload_thread = None
+        self._cloud_upload_timer = QTimer(self)
+        self._cloud_upload_timer.setSingleShot(True)
+        self._cloud_upload_timer.setInterval(1500)
+        self._cloud_upload_timer.timeout.connect(self._cloud_upload_now)
         self.setStyleSheet(app_stylesheet())
         self.db = DataFile(path, read_only=False)
         self.ws_list = []
@@ -475,6 +592,9 @@ class App(QMainWindow):
         self._icon_buttons = []
         self._build()
         self._load_worksheets()
+        self.tabs.currentChanged.connect(self._on_tab_changed)
+        if startup_cloud_message:
+            self.statusBar().showMessage(str(startup_cloud_message), 8000)
         QTimer.singleShot(1500, self._start_rules_check)
 
     # ---- chrome ---------------------------------------------------------
@@ -504,7 +624,8 @@ class App(QMainWindow):
         lay.addLayout(bar)
 
         self.tabs = QTabWidget()
-        self.tabs.setIconSize(QSize(20, 20))
+        icon_size = theme.metrics()["tab_icon"]
+        self.tabs.setIconSize(QSize(icon_size, icon_size))
         lay.addWidget(self.tabs)
         self.tables = {}
         self.filter_boxes = {}
@@ -580,12 +701,21 @@ class App(QMainWindow):
         self._build_health_tab()
         self._build_reports_tab()
         self.statusBar()
-        self.safety = QLabel("All OpenAusBAS files stay in " + paths.root() +
+        self.safety = QLabel(f"All {__app_name__} files stay in " + paths.root() +
                              "  |  backups go to backups/ before the first change.")
         self.safety.setObjectName("muted")
         self.safety.setContentsMargins(8, 4, 8, 4)
         bottom = QHBoxLayout()
         bottom.addWidget(self.safety, 1)
+        self.settings_btn = QPushButton()
+        self.settings_btn.setObjectName("settingsSwitch")
+        self.settings_btn.setFixedSize(30, 30)
+        self.settings_btn.setIcon(icons.action_icon("settings", 20, theme.colors()["text"]))
+        self.settings_btn.setIconSize(QSize(20, 20))
+        self.settings_btn.setToolTip("Settings")
+        self.settings_btn.clicked.connect(self._open_settings)
+        bottom.addWidget(self.settings_btn)
+        self._icon_buttons.append((self.settings_btn, "settings", 20))
         self.theme_btn = QPushButton()
         self.theme_btn.setObjectName("themeSwitch")
         self.theme_btn.setFixedSize(30, 30)
@@ -672,6 +802,210 @@ class App(QMainWindow):
         self._icon_buttons.append((button, name, size))
         return button
 
+    def _on_tab_changed(self, *a):
+        self.sound.play("tap")
+
+    def _open_settings(self):
+        dlg = SettingsDialog(self)
+        dlg.exec()
+
+    def preview_layout(self, name):
+        theme.set_layout(name)
+        self._apply_theme()
+
+    def apply_settings(self, layout, sound_enabled, cloud_id, cloud_secret,
+                       cloud_auto):
+        theme.set_layout(layout)
+        self.settings.setValue("layout", theme.layout_name())
+        self._set_sound_enabled(sound_enabled)
+        self.settings.setValue("cloud_client_id", cloud_id or "")
+        self.settings.setValue("cloud_client_secret", cloud_secret or "")
+        self._set_cloud_auto_sync(cloud_auto, persist=False)
+        self.settings.sync()
+        self._apply_theme()
+
+    def _set_sound_enabled(self, enabled, persist=True):
+        self.sound.set_enabled(bool(enabled))
+        self.settings.setValue("sound_effects", bool(enabled))
+        if persist:
+            self.settings.sync()
+
+    def _set_cloud_auto_sync(self, enabled, persist=True):
+        self._cloud_auto_sync = bool(enabled)
+        if persist:
+            self.settings.setValue("cloud_auto_sync", self._cloud_auto_sync)
+            self.settings.sync()
+        if not self._cloud_auto_sync and hasattr(self, "_cloud_upload_timer"):
+            self._cloud_upload_timer.stop()
+
+    def reset_cloud_state(self):
+        """Forget sync markers after disconnect or an account/client change."""
+        try:
+            state_file = _cloud_state_path()
+            if os.path.exists(state_file):
+                os.unlink(state_file)
+        except OSError:
+            pass
+
+    def save_cloud_credentials(self, client_id, client_secret):
+        old_id = str(self.settings.value("cloud_client_id", "") or "")
+        new_id = (client_id or "").strip()
+        if old_id.strip() != new_id:
+            self.reset_cloud_state()
+        self.settings.setValue("cloud_client_id", new_id)
+        self.settings.setValue("cloud_client_secret", (client_secret or "").strip())
+        self.settings.sync()
+
+    def save_cloud_email(self, email):
+        self.settings.setValue("cloud_email", email or "")
+        self.settings.sync()
+
+    # ---- Google Drive sync ----------------------------------------------
+    def cloud_status_info(self):
+        try:
+            from . import cloud_sync
+        except Exception as exc:                                # noqa: BLE001
+            return {"available": False, "connected": False, "email": None,
+                    "detail": "Google Drive sync is unavailable: " + str(exc)}
+        try:
+            client = cloud_sync.GoogleDriveClient(paths.config_dir())
+            connected = bool(client.is_connected)
+        except Exception as exc:                                # noqa: BLE001
+            return {"available": True, "connected": False, "email": None,
+                    "detail": "Google Drive status error: " + str(exc)}
+        email = str(self.settings.value("cloud_email", "") or "") or None
+        return {"available": True, "connected": connected, "email": email,
+                "detail": None}
+
+    def cloud_disconnect(self):
+        if hasattr(self, "_cloud_upload_timer"):
+            self._cloud_upload_timer.stop()
+        thread = getattr(self, "_cloud_upload_thread", None)
+        if thread is not None and thread.isRunning():
+            thread.wait(5000)
+        try:
+            from . import cloud_sync
+            client = cloud_sync.GoogleDriveClient(paths.config_dir())
+            client.disconnect()
+        except Exception as exc:                                # noqa: BLE001
+            return False, str(exc)
+        self.reset_cloud_state()
+        self.settings.remove("cloud_email")
+        self.settings.sync()
+        self.statusBar().showMessage("Disconnected from Google Drive", 6000)
+        return True, "Disconnected from Google Drive"
+
+    def cloud_sync_now(self, manual=False):
+        if self._cloud_uploading or self._cloud_syncing:
+            return False, "A Google Drive sync is already running.", None
+        try:
+            from . import cloud_sync
+        except Exception as exc:                                # noqa: BLE001
+            return False, "Google Drive sync is unavailable: " + str(exc), None
+        try:
+            client = cloud_sync.GoogleDriveClient(paths.config_dir())
+            if not client.is_connected:
+                return False, "Google Drive is not connected.", None
+        except Exception as exc:                                # noqa: BLE001
+            return False, str(exc), None
+        self._cloud_upload_timer.stop()
+        self._cloud_syncing = True
+        error = None
+        result = None
+        try:
+            thread = getattr(self, "_cloud_upload_thread", None)
+            if thread is not None and thread.isRunning():
+                thread.wait(5000)
+            try:
+                self.db.close()
+            except Exception:
+                pass
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            try:
+                engine = cloud_sync.SyncEngine(
+                    client, self.path, _cloud_state_path(), paths.backups_dir())
+                result = engine.sync()
+            except Exception as exc:                            # noqa: BLE001
+                error = exc
+            finally:
+                QApplication.restoreOverrideCursor()
+                try:
+                    self.db = DataFile(self.path, read_only=False)
+                except Exception as exc:                        # noqa: BLE001
+                    self.db = None
+                    if error is None:
+                        error = exc
+                else:
+                    self._load_worksheets()
+        finally:
+            self._cloud_syncing = False
+        if error is not None:
+            msg = str(error)
+            self.statusBar().showMessage("Google Drive sync failed: " + msg, 8000)
+            return False, msg, None
+        msg = getattr(result, "message", "") or "Google Drive sync complete."
+        conflict = getattr(result, "conflict_path", None)
+        if conflict and conflict not in msg:
+            msg = msg + f" Conflict copy saved to {conflict}."
+        self.statusBar().showMessage(msg, 8000)
+        return True, msg, conflict
+
+    def _mark_data_changed(self):
+        if not getattr(self, "_cloud_auto_sync", True):
+            return
+        try:
+            from . import cloud_sync
+            client = cloud_sync.GoogleDriveClient(paths.config_dir())
+            connected = bool(client.is_connected)
+        except Exception:
+            return
+        if connected and hasattr(self, "_cloud_upload_timer"):
+            self._cloud_upload_timer.start()
+
+    def _cloud_upload_now(self):
+        if not getattr(self, "_cloud_auto_sync", True):
+            return
+        if self._cloud_uploading or self._cloud_syncing:
+            self._cloud_upload_pending = True
+            return
+        try:
+            from . import cloud_sync
+            client = cloud_sync.GoogleDriveClient(paths.config_dir())
+            if not client.is_connected:
+                return
+        except Exception:
+            return
+        self._cloud_uploading = True
+        self._cloud_upload_pending = False
+        self._cloud_upload_thread = CloudUploadThread(
+            self.path, _cloud_state_path(), paths.backups_dir(), self)
+        self._cloud_upload_thread.done.connect(self._cloud_upload_finished)
+        self._cloud_upload_thread.finished.connect(
+            self._cloud_upload_thread.deleteLater)
+        self._cloud_upload_thread.start()
+
+    def _cloud_upload_finished(self, result, error):
+        self._cloud_upload_thread = None
+        self._cloud_uploading = False
+        if error is not None:
+            self.statusBar().showMessage(
+                "Google Drive upload failed: " + str(error), 8000)
+        elif result is not None:
+            self.statusBar().showMessage(
+                result.message or "Uploaded to Google Drive", 6000)
+        if self._cloud_upload_pending:
+            self._cloud_upload_pending = False
+            if self._cloud_auto_sync:
+                self._cloud_upload_timer.start()
+
+    def closeEvent(self, event):
+        if hasattr(self, "_cloud_upload_timer"):
+            self._cloud_upload_timer.stop()
+        thread = getattr(self, "_cloud_upload_thread", None)
+        if thread is not None and thread.isRunning():
+            thread.wait(3000)
+        super().closeEvent(event)
+
     def _toggle_theme(self):
         name = theme.toggle_name()
         theme.set_theme(name)
@@ -681,7 +1015,9 @@ class App(QMainWindow):
 
     def _apply_theme(self):
         c = theme.colors()
+        m = theme.metrics()
         self.setStyleSheet(app_stylesheet())
+        self.tabs.setIconSize(QSize(m["tab_icon"], m["tab_icon"]))
         for kind, (table, _cols) in self.tables.items():
             table.setStyleSheet(table_style(kind))
         for ctype, table in self.cat_tables.items():
@@ -697,13 +1033,19 @@ class App(QMainWindow):
         self.theme_btn.setIcon(icons.theme_toggle_icon(c["text"]))
         self.theme_btn.setToolTip(
             "Switch to light mode" if theme.is_dark() else "Switch to dark mode")
+        pad = m["page_margin"]
+        for area in self.findChildren(QScrollArea):
+            content = area.widget()
+            if content is not None and content.layout() is not None:
+                content.layout().setContentsMargins(pad, pad, pad, pad)
         if hasattr(self, "calc_tab"):
             self.calc_tab.apply_theme()
         if hasattr(self, "health_tab"):
             self.health_tab.apply_theme()
+        self.update()
 
     def _make_watermark(self):
-        return FancyText("OpenAusBAS")
+        return FancyText(__app_name__)
 
     # ---- categories tab --------------------------------------------------
     def _build_categories_tab(self):
@@ -965,6 +1307,8 @@ class App(QMainWindow):
         self._refresh_bas()
         self._cat_new_mode()
         self.statusBar().showMessage(msg)
+        self.sound.play("success")
+        self._mark_data_changed()
 
     def _cat_delete(self):
         if self.cat_edit_id is None or not self.ws:
@@ -982,6 +1326,8 @@ class App(QMainWindow):
         self._refresh_bas()
         self._cat_new_mode()
         self.statusBar().showMessage("Category deleted")
+        self.sound.play("delete")
+        self._mark_data_changed()
 
     def _refresh_categories(self):
         if not self.ws:
@@ -1392,6 +1738,8 @@ class App(QMainWindow):
             self._refresh_bas()
             self.statusBar().showMessage(
                 f"Added {len(dates)} {kind} transaction{'s' if len(dates) != 1 else ''}")
+            self.sound.play("success")
+            self._mark_data_changed()
             d["total"].setValue(0.0)
             d["notes"].clear()
 
@@ -1501,6 +1849,8 @@ class App(QMainWindow):
             return
         self._load_worksheets(select_bas_name=w.bas_name)
         self.statusBar().showMessage(f"Created worksheet {w.label}")
+        self.sound.play("success")
+        self._mark_data_changed()
 
     def _delete_worksheet(self):
         if not self.ws:
@@ -1519,6 +1869,8 @@ class App(QMainWindow):
             return
         self._load_worksheets()
         self.statusBar().showMessage("Worksheet deleted")
+        self.sound.play("delete")
+        self._mark_data_changed()
 
     def _on_pick(self, *a):
         i = self.pick.currentIndex()
@@ -1597,11 +1949,16 @@ class App(QMainWindow):
         if kind == "categories":
             dlg = CategoryDialog(self)
             if dlg.exec() == QDialog.DialogCode.Accepted:
+                ok = True
                 try:
                     self.db.add_category(self.ws, dlg.data())
                 except Exception as e:
+                    ok = False
                     QMessageBox.critical(self, "Error", str(e))
                 self._refresh_table()
+                if ok:
+                    self.sound.play("success")
+                    self._mark_data_changed()
             return
         cats = self.db.transactions(self.ws, "categories")
         if kind == "wages":
@@ -1617,12 +1974,17 @@ class App(QMainWindow):
         else:
             dlg = TransactionDialog(kind, cats, parent=self)
         if dlg.exec() == QDialog.DialogCode.Accepted:
+            ok = True
             try:
                 self.db.add_transaction(self.ws, kind, dlg.data())
             except Exception as e:
+                ok = False
                 QMessageBox.critical(self, "Error", str(e))
             self._refresh_table()
             self._refresh_bas()
+            if ok:
+                self.sound.play("success")
+                self._mark_data_changed()
 
     def _edit(self, kind):
         if kind == "categories":
@@ -1636,12 +1998,17 @@ class App(QMainWindow):
         cats = self.db.transactions(self.ws, "categories")
         dlg = TransactionDialog(kind, cats, row=row, parent=self)
         if dlg.exec() == QDialog.DialogCode.Accepted:
+            ok = True
             try:
                 self.db.update_transaction(self.ws, kind, rid, dlg.data())
             except Exception as e:
+                ok = False
                 QMessageBox.critical(self, "Error", str(e))
             self._refresh_table()
             self._refresh_bas()
+            if ok:
+                self.sound.play("success")
+                self._mark_data_changed()
 
     def _delete(self, kind):
         rid = self._selected_id(kind)
@@ -1649,15 +2016,20 @@ class App(QMainWindow):
             return
         if QMessageBox.question(self, "Delete", "Delete this entry?") != QMessageBox.StandardButton.Yes:
             return
+        ok = True
         try:
             if kind == "categories":
                 self.db.delete_category(self.ws, rid)
             else:
                 self.db.delete_transaction(self.ws, kind, rid)
         except Exception as e:
+            ok = False
             QMessageBox.critical(self, "Error", str(e))
         self._refresh_table()
         self._refresh_bas()
+        if ok:
+            self.sound.play("delete")
+            self._mark_data_changed()
 
     # ---- ATO rate table updates -----------------------------------------
     def _refresh_rules_banner(self):
@@ -1739,7 +2111,7 @@ class App(QMainWindow):
     def _import_qbs(self):
         start = paths.data_dir()
         src = file_dialog.get_open_file_name(
-            self, "Import a .qbs into OpenAusBAS/data", start, "BAS data (*.qbs)")
+            self, f"Import a .qbs into {__app_name__}/data", start, "BAS data (*.qbs)")
         if not src:
             return
         try:
@@ -1762,9 +2134,11 @@ class App(QMainWindow):
             return
         self.db = new_db
         self.path = path
-        self.setWindowTitle("OpenAusBAS - " + os.path.basename(path))
+        self.setWindowTitle(__app_name__ + " - " + os.path.basename(path))
         self._load_worksheets()
         self.statusBar().showMessage("Opened " + path)
+        self.sound.play("success")
+        self._mark_data_changed()
 
     def _asksave(self, default_name, flt):
         start = os.path.join(paths.exports_dir(), default_name)
@@ -1964,10 +2338,10 @@ def _first_run_box():
     """
     box = QMessageBox()
     box.setIcon(QMessageBox.Icon.Question)
-    box.setWindowTitle("Welcome to OpenAusBAS")
-    box.setText("OpenAusBAS has no data file yet.")
+    box.setWindowTitle(f"Welcome to {__app_name__}")
+    box.setText(f"{__app_name__} has no data file yet.")
     box.setInformativeText(
-        "Choose a folder where OpenAusBAS should keep your .qbs data, backups "
+        f"Choose a folder where {__app_name__} should keep your .qbs data, backups "
         "and exports, or open an existing .qbs file.\n\n"
         f"Current folder: {paths.root()}")
     choose_btn = box.addButton("Choose data folder...",
@@ -1993,7 +2367,7 @@ def _first_run_path():
         return None
     if clicked is choose_btn:
         folder = file_dialog.get_existing_directory(
-            None, "Choose a folder for OpenAusBAS data", os.path.expanduser("~"))
+            None, f"Choose a folder for {__app_name__} data", os.path.expanduser("~"))
         if not folder:
             return None
         paths.set_saved_root(folder)
@@ -2007,7 +2381,7 @@ def _first_run_path():
         except OSError as e:
             QMessageBox.critical(None, "Open a .qbs file", str(e))
             return None
-    # Pointing at an existing OpenAusBAS folder should open its data, not
+    # Pointing at an existing OpenAusBAS data folder should open its data, not
     # overwrite it with a blank file.
     existing = paths.default_qbs()
     if existing:
@@ -2018,22 +2392,59 @@ def _first_run_path():
     return p
 
 
+def _cloud_startup_sync(path):
+    """Pull remote changes before the App opens the .qbs file."""
+    try:
+        settings = _make_settings()
+        if not _setting_bool(settings.value("cloud_auto_sync", True), True):
+            return None
+        from . import cloud_sync
+        client = cloud_sync.GoogleDriveClient(paths.config_dir())
+        if not client.is_connected:
+            return None
+        engine = cloud_sync.SyncEngine(
+            client, path, _cloud_state_path(), paths.backups_dir())
+        result = engine.sync()
+        msg = getattr(result, "message", "") or ""
+        conflict = getattr(result, "conflict_path", None)
+        if conflict and conflict not in msg:
+            msg += f" Conflict copy saved to {conflict}."
+        return ("Google Drive: " + msg) if msg else None
+    except Exception as exc:                                    # noqa: BLE001
+        print(f"{__app_name__}: Google Drive startup sync skipped: {exc}",
+              file=sys.stderr)
+        return "Google Drive sync skipped: " + str(exc)
+
+
 def main(path=None):
     app = QApplication(sys.argv)
-    app.setApplicationName("OpenAusBAS")
-    app.setApplicationDisplayName("OpenAusBAS")
+    app.setApplicationName(__app_name__)
+    app.setApplicationDisplayName(__app_name__)
     icon_file = paths.resource_path("open_ausbas", "assets", "icon_512.png")
     if os.path.exists(icon_file):
         app.setWindowIcon(QIcon(icon_file))
     p = path or (sys.argv[1] if len(sys.argv) > 1 else None)
     if not p:
         p = paths.default_qbs()
+    startup_cloud = None
+    cloud_checked = False
+    if not p:
+        # Before first-run creates an empty local workbook, give Google Drive
+        # a chance to restore an existing backup (e.g. a fresh desktop install
+        # signing in to an account already used on mobile).
+        candidate = paths.default_qbs_path()
+        startup_cloud = _cloud_startup_sync(candidate)
+        cloud_checked = True
+        if os.path.exists(candidate) and os.path.getsize(candidate) > 0:
+            p = candidate
     if not p:
         p = _first_run_path()
         if not p:
             return
+    elif not cloud_checked:
+        startup_cloud = _cloud_startup_sync(p)
     try:
-        win = App(p)
+        win = App(p, startup_cloud_message=startup_cloud)
     except ValueError as exc:
         QMessageBox.warning(None, "Open a .qbs file", f"Not a .qbs file: {exc}")
         return

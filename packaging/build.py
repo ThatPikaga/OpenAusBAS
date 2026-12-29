@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build standalone OpenAusBAS release artifacts with PyInstaller.
+"""Build standalone OpenAusBAS-Desktop release artifacts with PyInstaller.
 
 Run from the repository root (in a venv with requirements.txt and
 requirements-build.txt installed):
@@ -7,9 +7,9 @@ requirements-build.txt installed):
     python packaging/build.py
 
 Outputs to dist/:
-    macOS   OpenAusBAS-macOS-<arch>.zip   (contains OpenAusBAS.app)
-    Windows OpenAusBAS-Windows-<arch>.exe (single-file executable)
-    Linux   OpenAusBAS-Linux-<arch>.tar.gz (executable + desktop installer)
+    macOS   OpenAusBAS-Desktop-macOS-<arch>.zip   (contains OpenAusBAS-Desktop.app)
+    Windows OpenAusBAS-Desktop-Windows-<arch>.exe (single-file executable)
+    Linux   OpenAusBAS-Desktop-Linux-<arch>.tar.gz (executable + desktop installer)
 
 PyInstaller cannot cross-compile: build each platform on that platform
 (GitHub Actions does all three in .github/workflows/build.yml).
@@ -38,7 +38,7 @@ def run_pyinstaller():
     cmd = [
         sys.executable, "-m", "PyInstaller",
         "--noconfirm", "--clean",
-        "--name", "OpenAusBAS",
+        "--name", "OpenAusBAS-Desktop",
         "--distpath", DIST,
         "--workpath", WORK,
         "--specpath", WORK,
@@ -68,32 +68,32 @@ def run_pyinstaller():
 
 
 def package_macos():
-    app_dir = os.path.join(DIST, "OpenAusBAS.app")
+    app_dir = os.path.join(DIST, "OpenAusBAS-Desktop.app")
     if not os.path.isdir(app_dir):
-        raise SystemExit("macOS build did not produce dist/OpenAusBAS.app")
+        raise SystemExit("macOS build did not produce dist/OpenAusBAS-Desktop.app")
     # Ad-hoc sign so the bundle is internally consistent; it is not notarized.
     if shutil.which("codesign"):
         subprocess.run(["codesign", "--force", "--deep", "--sign", "-", app_dir],
                        check=False)
-    out = os.path.join(DIST, f"OpenAusBAS-macOS-{arch()}.zip")
+    out = os.path.join(DIST, f"OpenAusBAS-Desktop-macOS-{arch()}.zip")
     if os.path.exists(out):
         os.remove(out)
     if shutil.which("ditto"):
         subprocess.run(["ditto", "-c", "-k", "--keepParent", app_dir, out], check=True)
     else:
-        shutil.make_archive(out[:-4], "zip", DIST, "OpenAusBAS.app")
+        shutil.make_archive(out[:-4], "zip", DIST, "OpenAusBAS-Desktop.app")
     # PyInstaller also leaves a bare onedir folder; the .app bundle is self-contained.
-    raw = os.path.join(DIST, "OpenAusBAS")
+    raw = os.path.join(DIST, "OpenAusBAS-Desktop")
     if os.path.isdir(raw) and not os.path.islink(raw):
         shutil.rmtree(raw, ignore_errors=True)
     print("Built", out)
 
 
 def package_windows():
-    exe = os.path.join(DIST, "OpenAusBAS.exe")
+    exe = os.path.join(DIST, "OpenAusBAS-Desktop.exe")
     if not os.path.isfile(exe):
-        raise SystemExit("Windows build did not produce dist/OpenAusBAS.exe")
-    out = os.path.join(DIST, f"OpenAusBAS-Windows-{arch()}.exe")
+        raise SystemExit("Windows build did not produce dist/OpenAusBAS-Desktop.exe")
+    out = os.path.join(DIST, f"OpenAusBAS-Desktop-Windows-{arch()}.exe")
     if os.path.abspath(out) != os.path.abspath(exe):
         if os.path.exists(out):
             os.remove(out)
@@ -102,50 +102,50 @@ def package_windows():
 
 
 def package_linux():
-    exe = os.path.join(DIST, "OpenAusBAS")
+    exe = os.path.join(DIST, "OpenAusBAS-Desktop")
     if not os.path.isfile(exe):
-        raise SystemExit("Linux build did not produce dist/OpenAusBAS")
-    out = os.path.join(DIST, f"OpenAusBAS-Linux-{arch()}.tar.gz")
+        raise SystemExit("Linux build did not produce dist/OpenAusBAS-Desktop")
+    out = os.path.join(DIST, f"OpenAusBAS-Desktop-Linux-{arch()}.tar.gz")
     stage = tempfile.mkdtemp(prefix="openausbas-linux-")
     try:
-        shutil.copy2(exe, os.path.join(stage, "OpenAusBAS"))
-        os.chmod(os.path.join(stage, "OpenAusBAS"), 0o755)
+        shutil.copy2(exe, os.path.join(stage, "OpenAusBAS-Desktop"))
+        os.chmod(os.path.join(stage, "OpenAusBAS-Desktop"), 0o755)
         shutil.copy2(os.path.join(ASSETS, "icon_512.png"),
-                     os.path.join(stage, "OpenAusBAS.png"))
+                     os.path.join(stage, "OpenAusBAS-Desktop.png"))
 
         installer = os.path.join(stage, "install-desktop.sh")
         with open(installer, "w", encoding="utf-8") as f:
             f.write("""#!/bin/sh
-# Add OpenAusBAS to your application menu.
+# Add OpenAusBAS-Desktop to your application menu.
 set -e
 DIR="$(cd "$(dirname "$0")" && pwd)"
 APPS="$HOME/.local/share/applications"
 mkdir -p "$APPS"
-cat > "$APPS/openausbas.desktop" <<EOF
+cat > "$APPS/openausbas-desktop.desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=OpenAusBAS
+Name=OpenAusBAS-Desktop
 Comment=Australian BAS calculator and .qbs editor
-Exec=$DIR/OpenAusBAS
-Icon=$DIR/OpenAusBAS.png
+Exec=$DIR/OpenAusBAS-Desktop
+Icon=$DIR/OpenAusBAS-Desktop.png
 Terminal=false
 Categories=Office;Finance;
-StartupWMClass=OpenAusBAS
+StartupWMClass=OpenAusBAS-Desktop
 EOF
 if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database "$APPS" >/dev/null 2>&1 || true
 fi
-echo "Installed $APPS/openausbas.desktop"
+echo "Installed $APPS/openausbas-desktop.desktop"
 """)
         os.chmod(installer, 0o755)
 
         with open(os.path.join(stage, "README.txt"), "w", encoding="utf-8") as f:
-            f.write("""OpenAusBAS for Linux (x86_64)
+            f.write("""OpenAusBAS-Desktop for Linux (x86_64)
 
-1. Keep this folder together and make sure OpenAusBAS is executable:
-       chmod +x OpenAusBAS
+1. Keep this folder together and make sure OpenAusBAS-Desktop is executable:
+       chmod +x OpenAusBAS-Desktop
 2. Run it:
-       ./OpenAusBAS
+       ./OpenAusBAS-Desktop
 3. Optional: add a menu entry:
        ./install-desktop.sh
 
@@ -153,7 +153,8 @@ Your data, backups and exports are stored in ~/Documents/OpenAusBAS.
 You can override that with OPEN_AUS_BAS_HOME=/path/to/folder.
 """)
         with tarfile.open(out, "w:gz") as tar:
-            for name in ("OpenAusBAS", "install-desktop.sh", "OpenAusBAS.png", "README.txt"):
+            for name in ("OpenAusBAS-Desktop", "install-desktop.sh",
+                         "OpenAusBAS-Desktop.png", "README.txt"):
                 tar.add(os.path.join(stage, name), arcname=name)
     finally:
         shutil.rmtree(stage, ignore_errors=True)

@@ -4,7 +4,7 @@
     ~/.local/share/openausbas-build/venv/bin/python tools/make_screenshots.py
 
 Writes PNGs into docs/screenshots/. Run it with the build virtualenv: the UI
-grabs need PyQt6, and rendering the exported files needs poppler (pdftoppm)
+grabs need PySide6, and rendering the exported files needs poppler (pdftoppm)
 plus Chromium.
 
 Every image is the same size (1400x820): tabs are captured at that size, and
@@ -30,16 +30,16 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"        # headless, deterministic siz
 os.environ["OPEN_AUS_BAS_HOME"] = os.path.join(ROOT, "build", "demo")
 
 import make_demo  # noqa: E402
-from PyQt6.QtCore import QDate, QRect, Qt  # noqa: E402
-from PyQt6.QtGui import QColor, QImage, QPainter, QPen  # noqa: E402
-from PyQt6.QtWidgets import QApplication, QDateEdit  # noqa: E402
+from PySide6.QtCore import QDate, QRect, Qt  # noqa: E402
+from PySide6.QtGui import QColor, QImage, QPainter, QPen  # noqa: E402
+from PySide6.QtWidgets import QApplication, QDateEdit  # noqa: E402
 
 from open_ausbas import gui_qt  # noqa: E402
 
 CANVAS_W, CANVAS_H = 1400, 820          # every image in the README
 FIT_W, FIT_H = 1280, 780                # largest a document may be on the canvas
 BG = QColor("#efeae0")
-SAFETY_TEXT = ("All OpenAusBAS files stay in ~/Documents/OpenAusBAS  |  "
+SAFETY_TEXT = ("All OpenAusBAS-Desktop files stay in ~/Documents/OpenAusBAS  |  "
                "backups go to backups/ before the first change.")
 
 
@@ -230,6 +230,22 @@ def gui_shots(app):
         save_overlay(shots[backdrop] if backdrop else None, dlg, name)
         dlg.close()
         app.processEvents()
+
+    # ---- settings dialog (new in 0.5.0): Appearance + Cloud Backup tabs ---
+    settings = gui_qt.SettingsDialog(win)
+    settings.adjustSize()
+    settings.show()
+    app.processEvents()
+    save_overlay(shots["bas.png"], settings, "dialog-settings.png")
+    tabs = settings.findChild(gui_qt.QTabWidget)
+    if tabs is not None and tabs.count() > 2:
+        tabs.setCurrentIndex(tabs.count() - 1)   # Cloud Backup
+        app.processEvents()
+        settings.adjustSize()
+        app.processEvents()
+        save_overlay(shots["bas.png"], settings, "dialog-cloud.png")
+    settings.reject()
+    app.processEvents()
 
 
 def exports():
