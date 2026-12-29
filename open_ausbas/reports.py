@@ -3,6 +3,7 @@ import calendar
 import csv
 import html
 import io
+import re
 
 from . import bas as bas_mod
 
@@ -73,8 +74,8 @@ def period_rows(rows, fy_end, quarter=None):
 
 
 # ---------------------------------------------------------------------------
-# Detailed transaction tables (shared by the data tabs, Reports views and the
-# combined full export).
+# Detailed transaction tables (shared by the data tabs, the Reports views and
+# the CLI export).
 # ---------------------------------------------------------------------------
 def _business_use(r):
     v = r.get("business_use")
@@ -189,67 +190,47 @@ def build_detail_report(kind, rows, fy_end=None, title_suffix=None):
     }
 
 
-def detail_csv(kind, rows, title=None, include_title=False):
-    """CSV text for a detailed transaction table including its Totals row."""
-    buf = io.StringIO()
-    w = csv.writer(buf)
-    if include_title and title:
-        w.writerow([title])
-    w.writerow(DETAIL_HEADERS[kind])
-    for row in detail_rows(kind, rows):
-        w.writerow(row)
-    w.writerow(detail_totals_row(kind, rows))
-    return buf.getvalue()
+def table_text(headers, rows, delimiter=","):
+    """Delimited text (CSV or TSV) for a header row and data rows.
 
-
-def income_csv(rows, fy_end, quarter=None):
-    return detail_csv("income", period_rows(rows, fy_end, quarter))
-
-
-def expense_csv(rows, fy_end, quarter=None):
-    return detail_csv("expenses", period_rows(rows, fy_end, quarter))
-
-
-def wages_csv(rows, fy_end, quarter=None):
-    return detail_csv("wages", period_rows(rows, fy_end, quarter))
-
-
-def build_full_export(income, expenses, wages, fy_end, quarter=None):
-    """Build all three detailed transaction reports as a list of sections."""
-    suffix = bas_mod.QUARTERS.get(quarter) if quarter else None
-    sections = []
-    for kind, rows in (("income", income), ("expenses", expenses),
-                       ("wages", wages)):
-        filtered = period_rows(rows, fy_end, quarter)
-        sections.append(build_detail_report(kind, filtered, fy_end,
-                                            title_suffix=suffix))
-    return sections
-
-
-def sections_csv(sections, business_name="", abn=""):
-    """Render detailed report sections as one CSV with clear separators."""
-    buf = io.StringIO()
-    w = csv.writer(buf)
-    if business_name or abn:
-        if business_name:
-            w.writerow([business_name])
-        if abn:
-            w.writerow([f"ABN: {abn}"])
-        w.writerow([])
-    for idx, rep in enumerate(sections):
-        if idx:
-            w.writerow([])
-        w.writerow([rep["title"]])
-        w.writerow(rep["headers"])
-        for row in rep["rows"]:
+    ``delimiter`` is "," (CSV, standard quoting) or "\t" (TSV). In TSV, tabs and
+    line breaks inside a cell become spaces so every record stays on one line.
+    """
+    if delimiter == ",":
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        w.writerow(headers)
+        for row in rows:
             w.writerow(row)
-    return buf.getvalue()
+        return buf.getvalue()
+    if delimiter != "\t":
+        raise ValueError(f"unsupported delimiter: {delimiter!r}")
+
+    def cell(v):
+        return re.sub(r"[\t\r\n]+", " ", "" if v is None else str(v)).strip()
+
+    lines = ["\t".join(cell(v) for v in headers)]
+    lines += ["\t".join(cell(v) for v in row) for row in rows]
+    return "\n".join(lines) + "\n"
 
 
-def full_export_csv(income, expenses, wages, fy_end, quarter=None,
-                    business_name="", abn=""):
-    sections = build_full_export(income, expenses, wages, fy_end, quarter)
-    return sections_csv(sections, business_name=business_name, abn=abn)
+def detail_csv(kind, rows, fy_end=None, quarter=None, delimiter=","):
+    """CSV text for a detailed transaction table, including its Totals row.
+
+    ``rows`` are written exactly as given, in the order given: callers pass the
+    rows the user sees (period, search and sort already applied). ``fy_end`` and
+    ``quarter`` are accepted so the CSV and PDF calls share one signature; they
+    do not filter the rows again.
+    """
+    return table_text(
+        DETAIL_HEADERS[kind],
+        detail_rows(kind, rows) + [detail_totals_row(kind, rows)],
+        delimiter=delimiter)
+
+
+def detail_tsv(kind, rows, fy_end=None, quarter=None):
+    """TSV text for a detailed transaction table; same rules as ``detail_csv``."""
+    return detail_csv(kind, rows, fy_end, quarter, delimiter="\t")
 
 
 def bas_html(ws, values, quarter=None):
