@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.7.1
+
+### Fixed
+
+- Packaged builds now use the bundled **certifi** CA store for HTTPS requests,
+  so Google Drive sign-in/sync, GitHub update checks and `rules.json` updates
+  verify TLS correctly even when the packaged Python cannot find the system CA
+  bundle.
+
+### Added
+
+- **In-depth desktop tutorial and help:** the first-run tour is now a 20-step,
+  chapter-based guided walkthrough with rich formatted text, a scrollable help
+  card, progress/chapter labels, keyboard controls (Back/Next/Skip/Done, arrow
+  keys and Esc), accessibility labels and spotlights on real widgets. It covers
+  first launch and data folders, worksheets, categories, income/expenses/wages,
+  repeating entries and duplicate checks, every BAS field and extras, Data
+  Health, Calculator, Reports and exports, backups, Google Drive sync, Settings
+  and updates. It still auto-shows once, stores `tutorial_seen`, and can be
+  replayed from **Settings → Tutorial**. The README now includes a tutorial
+  screenshot.
+
+### Changed
+
+- Overhauled **README.md**: downloads are listed at the top for every platform
+  and mobile PWA, with per-OS install instructions, an in-depth feature/help
+  guide, data and update details, FAQ and troubleshooting. Added the Calculator
+  and tutorial screenshots to the screenshot gallery.
+- Removed the remaining legacy product-comparison wording from the Calculator
+  description and docs; the Calculator is described as a classic BAS/GST/PAYG
+  calculator panel.
+- Version bumped to 0.7.1.
+
 ## 0.7.0
 
 ### Added
@@ -124,9 +157,10 @@
 
 - Light and dark themes with a half-moon/half-sun switch in the bottom-right
   corner. The choice is remembered between launches.
-- Redesigned BAS Calculator matching the QuickBAS layout: GST and PAYG panels,
-  amounts-you-owe / amounts-the-ATO-owes summaries, payment-or-refund total, and
-  the full WET/LCT/FBT/fuel-credit/PAYG installment field set.
+- Redesigned BAS Calculator as a classic BAS/GST/PAYG calculator panel: GST and
+  PAYG panels, amounts-you-owe / amounts-the-ATO-owes summaries,
+  payment-or-refund total, and the full WET/LCT/FBT/fuel-credit/PAYG instalment
+  field set.
 - "Does G1 include GST?" Yes/No switch in the calculator.
 
 ### Changed

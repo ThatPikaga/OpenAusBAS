@@ -71,7 +71,8 @@ class SettingsDialog(QDialog):
 
         footer = QHBoxLayout()
         self.tutorial_btn = QPushButton("Tutorial")
-        self.tutorial_btn.setToolTip("Replay the in-app tour of the main window")
+        self.tutorial_btn.setToolTip(
+            "Replay the guided walkthrough and help tour of OpenAusBAS")
         self.tutorial_btn.clicked.connect(self._replay_tutorial)
         footer.addWidget(self.tutorial_btn)
         footer.addStretch(1)
