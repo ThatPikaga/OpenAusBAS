@@ -1,3 +1,4 @@
+import contextlib
 import csv
 import io
 import os
@@ -13,9 +14,22 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication, QPushButton
 
-from open_ausbas import gui_qt, reports, theme
+from open_ausbas import cli, gui_qt, reports, theme
 from open_ausbas import pdf as pdf_mod
 from open_ausbas.db import DataFile
+
+
+def pdf_pages(path):
+    """Decoded content of each page, in page order."""
+    with open(path, "rb") as f:
+        data = f.read()
+    pages = []
+    for stream in re.findall(rb"stream\n(.*?)\nendstream", data, re.S):
+        try:
+            pages.append(zlib.decompress(stream).decode("latin-1", "replace"))
+        except zlib.error:
+            pages.append(stream.decode("latin-1", "replace"))
+    return pages
 
 
 def pdf_text(path):
@@ -184,12 +198,41 @@ class TestDetailExports(unittest.TestCase):
         self.assertEqual(rows[-1][0], "Totals")
         self.assertEqual(rows[-1][5], "2,010.00")
 
-        wrapper = reports.income_csv(self.income, 2025, quarter=2)
-        wrows = list(csv.reader(io.StringIO(wrapper)))
-        self.assertEqual(len(wrows), 4)  # header + 2 q2 rows + totals
-        self.assertEqual(wrows[-1][5], "800.00")
+        q2 = reports.period_rows(self.income, 2025, 2)
+        rows_q2 = list(csv.reader(io.StringIO(reports.detail_csv("income", q2, 2025, 2))))
+        self.assertEqual(len(rows_q2), 4)  # header + 2 q2 rows + totals
+        self.assertEqual(rows_q2[-1][5], "800.00")
 
-    def test_detail_pdf_paginates_with_borders_and_page_footer(self):
+    def test_detail_tsv_uses_tab_delimiter_and_keeps_totals(self):
+        text = reports.detail_tsv("income", self.income, 2025)
+        lines = text.splitlines()
+        self.assertEqual(lines[0].split("\t"), reports.INCOME_HEAD)
+        for line in lines:
+            self.assertEqual(len(line.split("\t")), len(reports.INCOME_HEAD))
+        self.assertEqual(lines[1].split("\t")[0], "16 Aug 2024")
+        self.assertEqual(lines[1].split("\t")[5], "1,100.00")
+        self.assertTrue(lines[-1].startswith("Totals\t"))
+        self.assertEqual(lines[-1].split("\t")[5], "2,010.00")
+        self.assertTrue(text.endswith("\n"))
+
+    def test_tsv_cells_never_break_the_row(self):
+        rows = [dict(self.income[0], notes="line one\nline\ttwo\rthree")]
+        lines = reports.detail_tsv("income", rows).splitlines()
+        self.assertEqual(len(lines), 3)  # header, one row, totals
+        self.assertEqual(lines[1].split("\t")[-1], "line one line two three")
+        self.assertEqual(len(lines[1].split("\t")), len(reports.INCOME_HEAD))
+
+    def test_table_text_csv_and_tsv(self):
+        headers = ["Name", "Amount"]
+        rows = [["Consulting, Inc", "1,100.00"]]
+        csv_rows = list(csv.reader(io.StringIO(reports.table_text(headers, rows))))
+        self.assertEqual(csv_rows[1], ["Consulting, Inc", "1,100.00"])
+        self.assertEqual(reports.table_text(headers, rows, "\t"),
+                         "Name\tAmount\nConsulting, Inc\t1,100.00\n")
+        with self.assertRaises(ValueError):
+            reports.table_text(headers, rows, ";")
+
+    def test_detail_pdf_paginates_with_header_and_page_footer(self):
         rows = [dict(self.income[0], entry_date=f"2024-08-{i % 28 + 1:02d}",
                      amount=10.0, nett_gst=9.09, gst=0.91, notes=f"row {i}")
                 for i in range(90)]
@@ -202,52 +245,59 @@ class TestDetailExports(unittest.TestCase):
                            bold_rows=rep["bold_rows"])
         with open(path, "rb") as f:
             self.assertTrue(f.read(5) == b"%PDF-")
-        text = pdf_text(path)
+        pages = pdf_pages(path)
+        self.assertGreaterEqual(len(pages), 2)
+        text = "".join(pages)
         self.assertIn("Income Transactions 2024-2025", text)
         self.assertIn("Test Co", text)
         self.assertIn("ABN: 51824753556", text)
-        self.assertIn("GST Free Income", text)
-        self.assertIn("Totals", text)
-        self.assertIn("Page 1.", text)
-        self.assertIn("Page 2.", text)
-        # Header repeats on every page.
-        self.assertGreaterEqual(text.count("GST Free Income"), 2)
-        # Grid drawing operators exist.
-        self.assertIn(" re ", text)
+        self.assertNotIn("Page 1.", text)
+        for i, page in enumerate(pages, start=1):
+            self.assertIn(f"Page {i} of {len(pages)}", page)
+            # The header row repeats on every page.
+            self.assertIn("Date", page)
+            self.assertIn("Notes", page)
+        # Only the last page carries the Totals row.
+        self.assertIn("Totals", pages[-1])
+        self.assertNotIn("Totals", pages[0])
 
-    def test_full_export_pdf_and_csv(self):
-        sections = reports.build_full_export(self.income, self.expenses,
-                                             self.wages, 2025)
-        self.assertEqual([s["title"] for s in sections], [
-            "Income Transactions 2024-2025",
-            "Expenses Transactions 2024-2025",
-            "Wages Transactions 2024-2025",
-        ])
-        path = os.path.join(self.tmp, "full.pdf")
-        pdf_mod.sections_pdf(
-            sections, path, doc_title="Full Export",
-            subtitle=["Test Co", "ABN: 51824753556"])
-        text = pdf_text(path)
-        for title in ("Income Transactions 2024-2025",
-                      "Expenses Transactions 2024-2025",
-                      "Wages Transactions 2024-2025"):
-            self.assertIn(title, text)
-        self.assertIn("Page 1.", text)
-        self.assertIn("Page 2.", text)
-        self.assertIn("Page 3.", text)
-        self.assertIn("Totals", text)
-        self.assertIn("Test Co", text)
 
-        csv_text = reports.full_export_csv(
-            self.income, self.expenses, self.wages, 2025,
-            business_name="Test Co", abn="51824753556")
-        self.assertIn("Test Co", csv_text)
-        self.assertIn("Income Transactions 2024-2025", csv_text)
-        self.assertIn("Expenses Transactions 2024-2025", csv_text)
-        self.assertIn("Wages Transactions 2024-2025", csv_text)
-        self.assertIn("Withheld Type", csv_text)
-        self.assertIn("Superannuation", csv_text)
-        self.assertEqual(csv_text.count("Totals"), 3)
+class TestCliExport(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(lambda: shutil.rmtree(self.tmp, ignore_errors=True))
+        self.qbs = os.path.join(self.tmp, "OpenAusBAS.qbs")
+        categories, income, expenses, wages = sample_data()
+        with DataFile(self.qbs, read_only=False) as db:
+            ws = db.create_worksheet("Test Co", abn="51824753556", tax_year=2025)
+            for c in categories:
+                db.add_category(ws, c)
+            for r in income:
+                db.add_transaction(ws, "income", dict(r))
+            for r in expenses:
+                db.add_transaction(ws, "expenses", dict(r))
+            for r in wages:
+                db.add_transaction(ws, "wages", dict(r))
+
+    def test_export_writes_tsv_beside_csv_and_pdf(self):
+        out = os.path.join(self.tmp, "out")
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = cli.main(["export", self.qbs, "--year", "2025", "--out", out])
+        self.assertEqual(rc, 0)
+        for kind in ("income", "expenses", "wages"):
+            base = os.path.join(out, f"2024-25_{kind}")
+            for ext in ("csv", "tsv", "pdf"):
+                self.assertTrue(os.path.exists(f"{base}.{ext}"), f"{base}.{ext}")
+            with open(f"{base}.tsv", encoding="utf-8") as f:
+                lines = f.read().splitlines()
+            self.assertTrue(lines[-1].startswith("Totals\t"))
+            self.assertEqual(lines[0].count("\t"), lines[-1].count("\t"))
+            self.assertEqual(lines[0].count("\t") + 1, len(lines[1].split("\t")))
+            with open(f"{base}.csv", encoding="utf-8", newline="") as f:
+                self.assertEqual(next(csv.reader(f)),
+                                 {"income": reports.INCOME_HEAD,
+                                  "expenses": reports.EXPENSE_HEAD,
+                                  "wages": reports.WAGES_HEAD}[kind])
 
 
 class TestGuiReportExports(unittest.TestCase):
@@ -360,7 +410,7 @@ class TestGuiReportExports(unittest.TestCase):
         self.assertIn("Consulting", text)
         self.assertIn("5 Nov 2024", text)
         self.assertIn("Totals", text)
-        self.assertIn("Page 1.", text)
+        self.assertIn("Page 1 of 1", text)
         self.assertNotIn("16 Aug 2024", text)
         self.assertNotIn("Q2 Only", text)
 
@@ -392,7 +442,12 @@ class TestGuiReportExports(unittest.TestCase):
         self.assertIn("Income Transactions 2024-2025", text)
         self.assertIn("Test Co", text)
         self.assertIn("Totals", text)
-        self.assertIn("Page 1.", text)
+        self.assertIn("Page 1 of", text)
+
+        tsv_path = self._path_for("report_detail.tsv")
+        self.win._export_report_tsv()
+        with open(tsv_path, encoding="utf-8") as f:
+            self.assertEqual(f.read().splitlines()[0].split("\t"), reports.INCOME_HEAD)
 
         html_path = self._path_for("report_detail.html")
         self.win._export_report_html()
@@ -418,42 +473,32 @@ class TestGuiReportExports(unittest.TestCase):
         self.win._export_report_pdf()
         self.assertIn("Page 1 of", pdf_text(summary_pdf))
 
-    def test_full_export_combines_all_three_sections(self):
-        pdf_path = self._path_for("full.pdf")
-        self.win._export_full_pdf()
-        text = pdf_text(pdf_path)
-        for title in ("Income Transactions 2024-2025",
-                      "Expenses Transactions 2024-2025",
-                      "Wages Transactions 2024-2025"):
-            self.assertIn(title, text)
-        self.assertIn("Test Co", text)
-        self.assertIn("ABN: 51824753556", text)
-        self.assertIn("Page 1.", text)
-        self.assertIn("Page 2.", text)
-        self.assertIn("Page 3.", text)
-        self.assertGreaterEqual(text.count("Totals"), 3)
+    def test_full_export_removed_and_tsv_added(self):
+        self.assertFalse(hasattr(self.win, "full_export_btn"))
+        self.assertFalse(hasattr(self.win, "_export_full_pdf"))
+        self.assertFalse(hasattr(self.win, "_export_full_csv"))
+        labels = [b.text() for b in self.win.findChildren(QPushButton)]
+        self.assertFalse(any("full" in label.lower() for label in labels), labels)
 
-        csv_path = self._path_for("full.csv")
-        self.win._export_full_csv()
-        with open(csv_path, encoding="utf-8") as f:
-            csv_text = f.read()
-        self.assertIn("Income Transactions 2024-2025", csv_text)
-        self.assertIn("Expenses Transactions 2024-2025", csv_text)
-        self.assertIn("Wages Transactions 2024-2025", csv_text)
-        self.assertEqual(csv_text.count("Totals"), 3)
-
-        # Selected quarter limits every section.
-        self.win.pl_period.setCurrentIndex(2)  # Oct-Dec
+        self.win._set_report_kind("income")
         self.app.processEvents()
-        q_csv = self._path_for("full_q2.csv")
-        self.win._export_full_csv()
-        with open(q_csv, encoding="utf-8") as f:
-            q_text = f.read()
-        self.assertIn("Income Transactions 2024-2025 - Q2 Oct-Dec", q_text)
-        self.assertIn("Expenses Transactions 2024-2025 - Q2 Oct-Dec", q_text)
-        self.assertIn("Wages Transactions 2024-2025 - Q2 Oct-Dec", q_text)
-        self.assertIn("beta q2", q_text)
-        self.assertNotIn("alpha q1", q_text)
+        tsv_path = self._path_for("report_summary.tsv")
+        self.win._export_report_tsv()
+        with open(tsv_path, encoding="utf-8") as f:
+            tsv_lines = f.read().splitlines()
+        self.assertEqual(tsv_lines[0].split("\t")[0], "Income Category")
+        self.assertTrue(any(line.startswith("Consulting\t") for line in tsv_lines))
+        self.assertNotIn("Unused Income", "\n".join(tsv_lines))
+
+        self.win._set_report_kind("income_transactions")
+        self.app.processEvents()
+        tsv_detail = self._path_for("report_detail.tsv")
+        self.win._export_report_tsv()
+        with open(tsv_detail, encoding="utf-8") as f:
+            detail_lines = f.read().splitlines()
+        self.assertEqual(detail_lines[0].split("\t"), reports.INCOME_HEAD)
+        self.assertTrue(detail_lines[-1].startswith("Totals\t"))
+        self.assertEqual(detail_lines[-1].split("\t")[5], "2,010.00")
 
     def test_bas_exports_still_work(self):
         pdf_path = self._path_for("bas.pdf")

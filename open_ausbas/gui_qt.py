@@ -1734,14 +1734,9 @@ class App(QMainWindow):
         self.report_title.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         header.addWidget(self.report_title, 1)
         self.export_btn = self._action_button("exportall", "Export")
-        self.export_btn.setToolTip("Export this report as PDF, CSV or HTML")
+        self.export_btn.setToolTip("Export this report as PDF, CSV, TSV or HTML")
         self.export_btn.clicked.connect(self._report_export_menu)
         header.addWidget(self.export_btn, 0, Qt.AlignmentFlag.AlignTop)
-        self.full_export_btn = self._action_button("exportall", "Full export")
-        self.full_export_btn.setToolTip(
-            "Export all income, expense and wage transactions as PDF or CSV")
-        self.full_export_btn.clicked.connect(self._full_export_menu)
-        header.addWidget(self.full_export_btn, 0, Qt.AlignmentFlag.AlignTop)
         right.addLayout(header)
         self.report_table = QTableWidget(0, 1)
         self.report_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -1873,6 +1868,7 @@ class App(QMainWindow):
         menu = QMenu(self)
         a_pdf = menu.addAction("Export as PDF...")
         a_csv = menu.addAction("Export as CSV...")
+        a_tsv = menu.addAction("Export as TSV...")
         a_html = menu.addAction("Export as HTML...")
         pos = self.export_btn.mapToGlobal(self.export_btn.rect().bottomLeft())
         chosen = menu.exec(pos)
@@ -1880,6 +1876,8 @@ class App(QMainWindow):
             self._export_report_pdf()
         elif chosen == a_csv:
             self._export_report_csv()
+        elif chosen == a_tsv:
+            self._export_report_tsv()
         elif chosen == a_html:
             self._export_report_html()
 
@@ -1923,77 +1921,28 @@ class App(QMainWindow):
                               f"{self.ws.business_name}  ABN {self.ws.abn}  FY {self.ws.fy}",
                               rep["headers"], rep["rows"], path, widths,
                               right_cols=set(range(1, len(rep["headers"]))),
+                              bold_rows=rep.get("bold_rows"),
                               note="Generated from your own .qbs data. Not financial advice.")
         self.statusBar().showMessage("Wrote " + path)
 
     def _export_report_csv(self):
+        self._export_report_text("csv", "CSV (*.csv)", ",")
+
+    def _export_report_tsv(self):
+        self._export_report_text("tsv", "TSV (*.tsv)", "\t")
+
+    def _export_report_text(self, ext, flt, delimiter):
         if not self.ws or not hasattr(self, "report_data"):
             return
-        import csv
         rep = self.report_data
         safe = rep["title"].replace(" ", "_").replace("/", "_")
-        path = self._asksave(f"{self.ws.fy}_{safe}.csv", "CSV (*.csv)")
+        path = self._asksave(f"{self.ws.fy}_{safe}.{ext}", flt)
         if not path:
             return
+        if not path.lower().endswith("." + ext):
+            path += "." + ext
         with open(path, "w", newline="", encoding="utf-8") as f:
-            w = csv.writer(f)
-            w.writerow(rep["headers"])
-            for row in rep["rows"]:
-                w.writerow(row)
-        self.statusBar().showMessage("Wrote " + path)
-
-    def _full_export_sections(self):
-        return reports.build_full_export(
-            self.db.transactions(self.ws, "income"),
-            self.db.transactions(self.ws, "expenses"),
-            self.db.transactions(self.ws, "wages"),
-            self.ws.tax_year, self._report_period_quarter())
-
-    def _full_export_menu(self):
-        if not self.ws:
-            return
-        menu = QMenu(self)
-        a_pdf = menu.addAction("Full export as PDF...")
-        a_csv = menu.addAction("Full export as CSV...")
-        pos = self.full_export_btn.mapToGlobal(self.full_export_btn.rect().bottomLeft())
-        chosen = menu.exec(pos)
-        if chosen == a_pdf:
-            self._export_full_pdf()
-        elif chosen == a_csv:
-            self._export_full_csv()
-
-    def _export_full_pdf(self):
-        if not self.ws:
-            return
-        ws = self.ws
-        sections = self._full_export_sections()
-        q = self._report_period_quarter()
-        suffix = f"_{bas_mod.QUARTERS[q].split()[0]}" if q else ""
-        path = self._asksave(f"{ws.fy}_full_export{suffix}.pdf", "PDF (*.pdf)")
-        if not path:
-            return
-        if not path.lower().endswith(".pdf"):
-            path += ".pdf"
-        pdf_mod.sections_pdf(
-            sections, path,
-            doc_title=f"OpenAusBAS Full Export {ws.fy}",
-            subtitle=[ws.business_name, f"ABN: {ws.abn or 'n/a'}"],
-            note="Generated from your own .qbs data. Not financial advice.")
-        self.statusBar().showMessage("Wrote " + path)
-
-    def _export_full_csv(self):
-        if not self.ws:
-            return
-        ws = self.ws
-        sections = self._full_export_sections()
-        q = self._report_period_quarter()
-        suffix = f"_{bas_mod.QUARTERS[q].split()[0]}" if q else ""
-        path = self._asksave(f"{ws.fy}_full_export{suffix}.csv", "CSV (*.csv)")
-        if not path:
-            return
-        with open(path, "w", newline="", encoding="utf-8") as f:
-            f.write(reports.sections_csv(sections, business_name=ws.business_name,
-                                         abn=ws.abn))
+            f.write(reports.table_text(rep["headers"], rep["rows"], delimiter))
         self.statusBar().showMessage("Wrote " + path)
 
     # ---- inline new-transaction panels ----------------------------------

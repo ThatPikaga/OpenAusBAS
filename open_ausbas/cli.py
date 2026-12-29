@@ -67,16 +67,19 @@ def cmd_export(args):
     with _load(args.qbs) as db:
         w = db.worksheet(args.year, args.business)
         os.makedirs(out_dir, exist_ok=True)
-        files = {
-            f"{w.fy}_income.csv": reports.income_csv(db.transactions(w, "income"), w.tax_year, args.quarter),
-            f"{w.fy}_expenses.csv": reports.expense_csv(db.transactions(w, "expenses"), w.tax_year, args.quarter),
-            f"{w.fy}_wages.csv": reports.wages_csv(db.transactions(w, "wages"), w.tax_year, args.quarter),
-        }
+        suffix = bas_mod.QUARTERS[args.quarter] if args.quarter else None
+        files = {}
+        for kind in ("income", "expenses", "wages"):
+            rows = reports.period_rows(db.transactions(w, kind), w.tax_year, args.quarter)
+            files[f"{w.fy}_{kind}.csv"] = reports.detail_csv(
+                kind, rows, w.tax_year, args.quarter)
+            files[f"{w.fy}_{kind}.tsv"] = reports.detail_tsv(
+                kind, rows, w.tax_year, args.quarter)
         v = _values(db, w, args.quarter)
         files[f"{w.fy}_bas.html"] = reports.bas_html(w, v, args.quarter)
         for name, text in files.items():
             p = os.path.join(out_dir, name)
-            with open(p, "w", encoding="utf-8") as f:
+            with open(p, "w", encoding="utf-8", newline="") as f:
                 f.write(text)
             print("Wrote", p)
         opts = bas_mod.options(db.transactions(w, "extras"), args.quarter)
@@ -87,7 +90,6 @@ def cmd_export(args):
         for kind in ("income", "expenses", "wages"):
             rows = reports.period_rows(db.transactions(w, kind), w.tax_year,
                                        args.quarter)
-            suffix = bas_mod.QUARTERS[args.quarter] if args.quarter else None
             rep = reports.build_detail_report(kind, rows, w.tax_year,
                                               title_suffix=suffix)
             out = os.path.join(out_dir, f"{w.fy}_{kind}.pdf")
@@ -138,7 +140,7 @@ def main(argv=None):
     p.add_argument("--pdf", help="write a PDF BAS")
     p.set_defaults(func=cmd_bas)
 
-    p = sub.add_parser("export", help="export CSV + HTML reports")
+    p = sub.add_parser("export", help="export CSV, TSV, HTML and PDF reports")
     p.add_argument("qbs", help="path to a .qbs file")
     p.add_argument("--year", type=int, required=True)
     p.add_argument("--quarter", type=int, choices=[1, 2, 3, 4])
