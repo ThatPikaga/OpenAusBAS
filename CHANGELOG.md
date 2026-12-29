@@ -1,9 +1,23 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 ### Added
 
+- **Possible-duplicate confirmation** for income, expenses, wages and
+  categories across add, edit and inline/repeating entry. When a matching
+  entry already exists (same date, category/employee and amount, or same
+  category name and type), the app shows the existing entry's date, name and
+  amount and asks whether to add the duplicate anyway. Receipt duplicate
+  detection is unchanged.
+- More themes/layouts: **Ocean** (cool blue/teal), **Sunset** (warm
+  amber/terracotta), **Violet** (purple/slate with gold) and **High Contrast**
+  (accessible black/white/yellow with stronger borders), alongside Classic,
+  Emerald and Compact. All have light and dark variants.
+- Independent **UI styles** — Rounded (default), Flat, Sharp and Outlined —
+  layered over the active theme/layout.
+- Selectable **Qt widget style** in Appearance settings (System default plus
+  any styles exposed by Qt's `QStyleFactory`, such as Fusion or Windows).
 - Single-click **Sign in with Google** in **Settings → Cloud Backup**: opens
   Google sign-in and the account chooser in the system browser using the
   app's own OAuth desktop client (loopback PKCE flow), then finishes in the
@@ -17,6 +31,9 @@
   environment-variable overrides and legacy QSettings fallback. Release builds
   inject credentials from repository secrets; unconfigured builds show a
   clear developer-facing message instead of asking end users for a client ID.
+- Appearance settings now show all seven themes/layouts, UI style and Qt
+  widget style, with a larger dialog so every control and hint stays visible.
+- Version bumped to 0.6.0.
 
 ## 0.5.0
 

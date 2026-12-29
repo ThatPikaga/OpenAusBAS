@@ -32,6 +32,9 @@ class FakeApp(QWidget):
     def preview_layout(self, name):
         pass
 
+    def preview_ui_style(self, name):
+        pass
+
     def _set_sound_enabled(self, enabled, persist=True):
         pass
 

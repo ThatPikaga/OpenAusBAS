@@ -7,6 +7,7 @@ class TestTheme(unittest.TestCase):
     def tearDown(self):
         theme.set_theme("light")
         theme.set_layout("classic")
+        theme.set_ui_style("rounded")
 
     def test_switching(self):
         theme.set_theme("light")
@@ -74,6 +75,83 @@ class TestTheme(unittest.TestCase):
         classic_light = theme.colors("light")
         self.assertEqual(classic_light["surface"], "#ffffff")
         self.assertEqual(classic_light["layout"], "classic")
+
+    def test_new_layouts_present_with_light_and_dark(self):
+        for key in ("ocean", "sunset", "violet", "contrast"):
+            self.assertIn(key, theme.LAYOUT_THEMES)
+            self.assertIn(key, theme.LAYOUT_METRICS)
+            for mode in ("light", "dark"):
+                c = theme.LAYOUT_THEMES[key][mode]
+                self.assertEqual(c["layout"], key)
+                self.assertEqual(c["name"], mode)
+                self.assertIn("palette", c)
+                for pkey in ("categories", "income", "expenses", "wages",
+                             "bas", "reports"):
+                    self.assertIn(pkey, c["palette"])
+            m = theme.metrics(key)
+            for metric in ("radius", "page_margin", "font_scale",
+                           "button_padding", "border_width"):
+                self.assertIn(metric, m)
+
+    def test_new_layout_colours(self):
+        theme.set_theme("light")
+        theme.set_layout("classic")
+        classic_accent = theme.colors()["accent"]
+        theme.set_layout("ocean")
+        self.assertEqual(theme.colors()["layout"], "ocean")
+        self.assertNotEqual(theme.colors()["accent"], classic_accent)
+        theme.set_layout("sunset")
+        self.assertEqual(theme.colors()["layout"], "sunset")
+        theme.set_layout("violet")
+        self.assertEqual(theme.colors()["layout"], "violet")
+        self.assertIn("gold", theme.colors())
+        theme.set_theme("dark")
+        theme.set_layout("contrast")
+        self.assertEqual(theme.colors()["layout"], "contrast")
+        self.assertEqual(theme.colors()["bg"], "#000000")
+        self.assertEqual(theme.metrics()["border_width"], 2)
+
+    def test_high_contrast_metrics_are_sharp(self):
+        theme.set_layout("contrast")
+        m = theme.metrics()
+        self.assertLessEqual(m["radius"], 2)
+        self.assertEqual(m["base_font_px"], 13)
+        self.assertGreaterEqual(m["border_width"], 2)
+
+    def test_ui_styles_validation_and_names(self):
+        self.assertEqual(theme.ui_style_name(), "rounded")
+        for key in ("rounded", "flat", "sharp", "outlined"):
+            self.assertIn(key, theme.ui_style_names())
+            self.assertIn(key, theme.UI_STYLES)
+        self.assertEqual(theme.set_ui_style("outlined"), "outlined")
+        self.assertEqual(theme.set_ui_style("nonsense"), "rounded")
+        self.assertEqual(theme.ui_style_name(), "rounded")
+
+    def test_ui_style_metric_overlays(self):
+        theme.set_layout("classic")
+        base = theme.metrics()
+        self.assertEqual(base["border_width"], 1)
+
+        theme.set_ui_style("rounded")
+        self.assertEqual(theme.metrics()["radius"], base["radius"])
+
+        theme.set_ui_style("flat")
+        flat = theme.metrics()
+        self.assertLess(flat["radius"], base["radius"])
+        self.assertLess(flat["card_radius"], base["card_radius"])
+        self.assertEqual(flat["border_width"], 1)
+
+        theme.set_ui_style("sharp")
+        sharp = theme.metrics()
+        self.assertLess(sharp["radius"], flat["radius"])
+        self.assertLess(sharp["pad"], base["pad"])
+        self.assertEqual(sharp["border_width"], 1)
+
+        theme.set_ui_style("outlined")
+        outlined = theme.metrics()
+        self.assertGreaterEqual(outlined["radius"], 10)
+        self.assertGreaterEqual(outlined["card_radius"], 10)
+        self.assertEqual(outlined["border_width"], 2)
 
 
 if __name__ == "__main__":

@@ -83,7 +83,7 @@ jobs:
           generate_release_notes: true
           append_body: true
           body: |
-            **Companion mobile app:** [OpenAusBAS for Android / Web](https://github.com/ThatPikaga/BAS-Mate) — opens the same `.qbs` files and can sync through optional Google Drive backup.
+            **Companion mobile app:** [OpenAusBAS for Android / Web](https://github.com/ThatPikaga/OpenAusBAS.mobile) — opens the same `.qbs` files and can sync through optional Google Drive backup.
 
             ## Install from GitHub
 

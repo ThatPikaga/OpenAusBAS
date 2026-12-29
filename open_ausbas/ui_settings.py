@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QMessageBox,
     QPushButton,
+    QStyleFactory,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -22,6 +23,10 @@ LAYOUT_CHOICES = [
     ("classic", "Classic (default)"),
     ("emerald", "Emerald \u2014 modern green & gold"),
     ("compact", "Compact \u2014 denser, smaller text"),
+    ("ocean", "Ocean \u2014 cool blue & teal"),
+    ("sunset", "Sunset \u2014 warm amber & terracotta"),
+    ("violet", "Violet \u2014 purple & slate with gold"),
+    ("contrast", "High Contrast \u2014 black, white & yellow"),
 ]
 
 
@@ -50,11 +55,12 @@ class SettingsDialog(QDialog):
         super().__init__(app)
         self.app = app
         self._original_layout = theme.layout_name()
+        self._original_ui_style = theme.ui_style_name()
         self._original_sound = bool(app.sound.enabled)
         self._original_cloud_auto = bool(getattr(app, "_cloud_auto_sync", True))
         self._connect_thread = None
         self.setWindowTitle("Settings - " + __app_name__)
-        self.setMinimumSize(580, 430)
+        self.setMinimumSize(580, 480)
 
         root = QVBoxLayout(self)
         tabs = QTabWidget()
@@ -82,12 +88,46 @@ class SettingsDialog(QDialog):
         if idx >= 0:
             self.layout_combo.setCurrentIndex(idx)
         self.layout_combo.currentIndexChanged.connect(self._preview_layout)
-        form.addRow("UI layout", self.layout_combo)
+        form.addRow("Theme / layout", self.layout_combo)
+
+        self.ui_style_combo = QComboBox()
+        for key, spec in theme.UI_STYLES.items():
+            label = spec.get("label", key) if isinstance(spec, dict) else str(spec)
+            self.ui_style_combo.addItem(label, key)
+        idx = self.ui_style_combo.findData(theme.ui_style_name())
+        if idx >= 0:
+            self.ui_style_combo.setCurrentIndex(idx)
+        self.ui_style_combo.currentIndexChanged.connect(self._preview_ui_style)
+        form.addRow("UI style", self.ui_style_combo)
+
+        self.qt_style_combo = QComboBox()
+        self.qt_style_combo.addItem("System default", "")
+        try:
+            qt_styles = sorted({str(k) for k in QStyleFactory.keys() if str(k).strip()})
+        except Exception:
+            qt_styles = []
+        seen = {""}
+        for key in qt_styles:
+            if key.lower() in seen:
+                continue
+            seen.add(key.lower())
+            self.qt_style_combo.addItem(key, key)
+        current_qt = str(getattr(self.app, "_qt_style", "") or "")
+        if current_qt:
+            idx = self.qt_style_combo.findData(current_qt)
+            if idx < 0:
+                idx = next((i for i in range(self.qt_style_combo.count())
+                            if str(self.qt_style_combo.itemData(i)).lower()
+                            == current_qt.lower()), 0)
+            self.qt_style_combo.setCurrentIndex(max(0, idx))
+        form.addRow("Qt widget style", self.qt_style_combo)
+
         v.addLayout(form)
         hint = QLabel(
-            "Classic keeps the original look. Emerald uses green and gold with "
-            "softer surfaces and larger controls. Compact fits more rows on "
-            "small screens. The light/dark switch stays in the bottom bar.")
+            "Choose one of seven themes/layouts (Classic, Emerald, Compact, "
+            "Ocean, Sunset, Violet or High Contrast), an independent UI style "
+            "(Rounded, Flat, Sharp or Outlined) and an optional Qt widget style "
+            "such as Fusion. The light/dark switch stays in the bottom bar.")
         hint.setWordWrap(True)
         hint.setObjectName("muted")
         v.addWidget(hint)
@@ -156,6 +196,11 @@ class SettingsDialog(QDialog):
         key = self.layout_combo.currentData()
         if key:
             self.app.preview_layout(key)
+
+    def _preview_ui_style(self, *args):
+        key = self.ui_style_combo.currentData()
+        if key:
+            self.app.preview_ui_style(key)
 
     def _toggle_sound(self, checked):
         self.app._set_sound_enabled(checked, persist=True)
@@ -254,6 +299,8 @@ class SettingsDialog(QDialog):
             return
         self.app.apply_settings(
             layout=self.layout_combo.currentData() or "classic",
+            ui_style=self.ui_style_combo.currentData() or "rounded",
+            qt_style=self.qt_style_combo.currentData() or "",
             sound_enabled=self.sound_check.isChecked(),
             cloud_auto=self.cloud_auto.isChecked(),
         )
@@ -267,6 +314,7 @@ class SettingsDialog(QDialog):
                 "first.")
             return
         self.app.preview_layout(self._original_layout)
+        self.app.preview_ui_style(self._original_ui_style)
         self.app._set_sound_enabled(self._original_sound, persist=True)
         self.app._set_cloud_auto_sync(self._original_cloud_auto, persist=True)
         super().reject()

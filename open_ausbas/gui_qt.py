@@ -41,6 +41,7 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSizePolicy,
     QSpinBox,
+    QStyleFactory,
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
@@ -107,6 +108,36 @@ def _cloud_state_path():
     except OSError:
         pass
     return os.path.join(config_dir, "sync_state.json")
+
+
+def available_qt_styles():
+    """Return the Qt base widget styles this installation exposes."""
+    try:
+        return sorted({str(k) for k in QStyleFactory.keys() if str(k).strip()})
+    except Exception:
+        return []
+
+
+def apply_qt_style(name):
+    """Apply a Qt widget style by name; return the applied key or ''."""
+    name = str(name or "").strip()
+    if not name:
+        return ""
+    try:
+        app = QApplication.instance()
+        if app is None:
+            return ""
+        match = next((k for k in available_qt_styles()
+                      if k.lower() == name.lower()), None)
+        if match is None:
+            return ""
+        style = QStyleFactory.create(match)
+        if style is None:
+            return ""
+        app.setStyle(style)
+        return match
+    except Exception:
+        return ""
 
 
 INCOME_TYPES = ["Income with GST", "GST-Free Income", "Export Income"]
@@ -207,18 +238,18 @@ QScrollArea > QWidget > QWidget {{ background-color: {c['bg']}; }}
 QStatusBar {{ background-color: {c['surface']}; color: {c['muted']}; }}
 QStatusBar::item {{ border: none; }}
 QPushButton {{ color: {c['text']}; padding: {m['button_padding']};
-    border-radius: {m['radius']}px; border: 1px solid {c['border']};
+    border-radius: {m['radius']}px; border: {m['border_width']}px solid {c['border']};
     background-color: {c['button_bg']}; }}
 QPushButton:hover {{ background-color: {c['button_hover']}; border-color: {c['accent']}; }}
 QPushButton:pressed {{ background-color: {c['button_pressed']}; }}
 QPushButton:disabled {{ color: {c['muted']}; background-color: {c['disabled_bg']}; }}
 QPushButton:checked {{ background-color: {c['accent_dark']}; color: #ffffff;
-    border: 1px solid {c['accent_dark']}; }}
+    border: {m['border_width']}px solid {c['accent_dark']}; }}
 QPushButton#themeSwitch, QPushButton#settingsSwitch {{ border-radius: 15px; padding: 2px;
     background-color: {c['button_bg']}; }}
 QPushButton#themeSwitch:hover, QPushButton#settingsSwitch:hover {{
     background-color: {c['button_hover']}; border-color: {c['accent']}; }}
-QTabWidget::pane {{ border: 1px solid {c['border']}; background-color: {c['surface']}; }}
+QTabWidget::pane {{ border: {m['border_width']}px solid {c['border']}; background-color: {c['surface']}; }}
 QTabBar::tab {{ padding: {m['tab_padding']};
     border-top-left-radius: {m['radius']}px; border-top-right-radius: {m['radius']}px;
     margin-right: 2px; color: {c['muted']}; background-color: {c['tab_bg']}; }}
@@ -226,7 +257,7 @@ QTabBar::tab:selected {{ background-color: {c['tab_selected']};
     color: {c['text']}; font-weight: 600; }}
 QLineEdit, QDateEdit, QSpinBox, QDoubleSpinBox {{
     color: {c['text']}; background-color: {c['input_bg']};
-    border: 1px solid {c['border']}; border-radius: {m['radius_small']}px;
+    border: {m['border_width']}px solid {c['border']}; border-radius: {m['radius_small']}px;
     padding: {m['input_padding']}; }}
 QDateEdit {{ padding-right: 22px; }}
 QSpinBox, QDoubleSpinBox {{ padding-right: 20px; }}
@@ -245,7 +276,7 @@ QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {{
 QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {{
     image: url({chevron_down}); width: 9px; height: 9px; }}
 QComboBox {{
-    color: {c['text']}; border: 1px solid {c['border']}; border-radius: {m['radius']}px;
+    color: {c['text']}; border: {m['border_width']}px solid {c['border']}; border-radius: {m['radius']}px;
     padding: {m['combo_padding']}; background-color: {c['button_bg']};
     min-height: {m['combo_min_height']}px; }}
 QComboBox:hover {{ background-color: {c['button_hover']}; border-color: {c['accent']}; }}
@@ -259,15 +290,15 @@ QComboBox::drop-down {{ subcontrol-origin: padding;
     background: transparent; }}
 QComboBox::down-arrow {{ image: url({chevron}); width: 11px; height: 11px; }}
 QComboBox QAbstractItemView {{ background-color: {c['input_bg']};
-    color: {c['text']}; border: 1px solid {c['border']}; padding: 3px; outline: none;
+    color: {c['text']}; border: {m['border_width']}px solid {c['border']}; padding: 3px; outline: none;
     selection-background-color: {c['selection_bg']}; selection-color: {c['selection_text']}; }}
 QCheckBox, QRadioButton {{ color: {c['text']}; }}
 QMenu {{ background-color: {c['surface']}; color: {c['text']};
-    border: 1px solid {c['border']}; }}
+    border: {m['border_width']}px solid {c['border']}; }}
 QMenu::item:selected {{ background-color: {c['selection_bg']};
     color: {c['selection_text']}; }}
 QToolTip {{ background-color: {c['surface']}; color: {c['text']};
-    border: 1px solid {c['border']}; }}
+    border: {m['border_width']}px solid {c['border']}; }}
 QScrollBar:vertical {{ background: transparent; width: 10px; margin: 0; }}
 QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 0; }}
 QScrollBar::handle:vertical {{ background: {c['scroll']}; border-radius: 5px;
@@ -288,7 +319,7 @@ QLabel#warningBanner {{ background-color: {c['warning_bg']};
 QLabel#ok {{ color: {c['ok']}; font-weight: 600; }}
 QLabel#bad {{ color: {c['bad']}; font-weight: 600; }}
 QFrame#calcCard {{ background-color: {c['surface']};
-    border: 1px solid {c['border']}; border-radius: {m['card_radius']}px; }}
+    border: {m['border_width']}px solid {c['border']}; border-radius: {m['card_radius']}px; }}
 QLabel#calcHeading {{ color: {c['text']}; font-weight: 800;
     font-size: {m['calc_heading_px']}px; }}
 QLabel#calcTitle {{ color: {c['text']}; font-weight: 700;
@@ -571,6 +602,13 @@ class App(QMainWindow):
         theme.set_theme(saved if saved in ("light", "dark") else "light")
         saved_layout = str(self.settings.value("layout", "classic") or "classic")
         theme.set_layout(saved_layout)
+        saved_ui_style = str(self.settings.value("ui_style", "rounded") or "rounded")
+        theme.set_ui_style(saved_ui_style)
+        saved_qt_style = str(self.settings.value("qt_style", "") or "")
+        app_instance = QApplication.instance()
+        self._base_qt_style = app_instance.style() if app_instance is not None else None
+        self._qt_style = ""
+        self._apply_qt_style(saved_qt_style)
         sound_enabled = _setting_bool(
             self.settings.value("sound_effects", True), True)
         self._cloud_auto_sync = _setting_bool(
@@ -809,15 +847,95 @@ class App(QMainWindow):
         dlg = SettingsDialog(self)
         dlg.exec()
 
+    def _confirm_duplicate(self, kind, data, exclude_id=None):
+        if not self.ws:
+            return True
+        dup = self.db.find_duplicate_transaction(
+            self.ws, kind, data, exclude_id=exclude_id)
+        if dup is None:
+            return True
+        label = {"income": "income", "expenses": "expense",
+                 "wages": "wage"}.get(kind, kind)
+        date = str(dup.get("entry_date") or data.get("entry_date") or "").strip()
+        if kind == "wages":
+            name = dup.get("employee") or data.get("employee") or ""
+            amount = dup.get("wage")
+        elif kind == "expenses":
+            name = dup.get("expense_category") or data.get("expense_category") or ""
+            amount = dup.get("amount")
+        else:
+            name = dup.get("income_category") or data.get("income_category") or ""
+            amount = dup.get("amount")
+        money = f"${_f(amount):,.2f}"
+        verb = "save" if exclude_id is not None else "add"
+        message = (f"You've already entered this {label}:\n\n"
+                   f"{date} · {name} · {money}\n\n"
+                   f"Do you still want to {verb} this duplicate?")
+        answer = QMessageBox.question(
+            self, "Possible duplicate", message,
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No)
+        return answer == QMessageBox.StandardButton.Yes
+
+    def _confirm_duplicate_category(self, name, category_type, exclude_rowid=None):
+        if not self.ws:
+            return True
+        dup = self.db.find_duplicate_category(
+            self.ws, name, category_type, exclude_rowid=exclude_rowid)
+        if dup is None:
+            return True
+        ctype = str(category_type or "").strip().upper()
+        message = (f'You\'ve already got a category named "{name}" ({ctype}).\n\n'
+                   "Do you still want to add this duplicate?")
+        answer = QMessageBox.question(
+            self, "Possible duplicate", message,
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No)
+        return answer == QMessageBox.StandardButton.Yes
+
     def preview_layout(self, name):
         theme.set_layout(name)
         self._apply_theme()
 
-    def apply_settings(self, layout, sound_enabled, cloud_auto):
+    def preview_ui_style(self, name):
+        theme.set_ui_style(name)
+        self._apply_theme()
+
+    def qt_style_name(self):
+        return getattr(self, "_qt_style", "")
+
+    def _apply_qt_style(self, name):
+        name = str(name or "").strip()
+        if not name:
+            try:
+                app = QApplication.instance()
+                if app is not None and getattr(self, "_base_qt_style", None) is not None:
+                    app.setStyle(self._base_qt_style)
+            except Exception:
+                pass
+            self._qt_style = ""
+            return ""
+        applied = apply_qt_style(name)
+        if not applied:
+            try:
+                app = QApplication.instance()
+                if app is not None and getattr(self, "_base_qt_style", None) is not None:
+                    app.setStyle(self._base_qt_style)
+            except Exception:
+                pass
+        self._qt_style = applied
+        return applied
+
+    def apply_settings(self, layout, ui_style, qt_style, sound_enabled, cloud_auto):
         theme.set_layout(layout)
+        theme.set_ui_style(ui_style)
         self.settings.setValue("layout", theme.layout_name())
+        self.settings.setValue("ui_style", theme.ui_style_name())
+        self._apply_qt_style(qt_style)
+        self.settings.setValue("qt_style", getattr(self, "_qt_style", ""))
         self._set_sound_enabled(sound_enabled)
         self._set_cloud_auto_sync(cloud_auto, persist=False)
+        self.settings.setValue("cloud_auto_sync", bool(cloud_auto))
         self.settings.sync()
         self._apply_theme()
 
@@ -1293,6 +1411,9 @@ class App(QMainWindow):
             else:
                 data["business_use"] = None
                 data["capital"] = None
+        if not self._confirm_duplicate_category(
+                name, ct, exclude_rowid=self.cat_edit_id):
+            return
         try:
             if self.cat_edit_id is not None:
                 n = self.db.update_category(self.ws, self.cat_edit_id, data)
@@ -1723,6 +1844,8 @@ class App(QMainWindow):
                 QMessageBox.information(self, "Add", "Choose a category first.")
                 return
             dates = self._panel_dates(d)
+            added = 0
+            skipped = 0
             try:
                 for ds in dates:
                     if kind == "income":
@@ -1733,16 +1856,31 @@ class App(QMainWindow):
                                 "notes": d["notes"].text()}
                     else:
                         data = self._expense_from_panel(d, ds)
+                    if not self._confirm_duplicate(kind, data):
+                        skipped += 1
+                        continue
                     self.db.add_transaction(self.ws, kind, data)
+                    added += 1
             except Exception as e:
                 QMessageBox.critical(self, "Add", str(e))
                 return
-            self._refresh_table()
-            self._refresh_bas()
-            self.statusBar().showMessage(
-                f"Added {len(dates)} {kind} transaction{'s' if len(dates) != 1 else ''}")
-            self.sound.play("success")
-            self._mark_data_changed()
+            if added:
+                self._refresh_table()
+                self._refresh_bas()
+                if skipped:
+                    msg = (f"Added {added} {kind} transaction"
+                           f"{'s' if added != 1 else ''} ({skipped} duplicate"
+                           f"{'s' if skipped != 1 else ''} skipped)")
+                else:
+                    msg = (f"Added {added} {kind} transaction"
+                           f"{'s' if added != 1 else ''}")
+                self.statusBar().showMessage(msg)
+                self.sound.play("success")
+                self._mark_data_changed()
+            else:
+                self.statusBar().showMessage(
+                    "No transactions added (duplicates skipped)" if skipped
+                    else "No transactions added")
             d["total"].setValue(0.0)
             d["notes"].clear()
 
@@ -1952,9 +2090,13 @@ class App(QMainWindow):
         if kind == "categories":
             dlg = CategoryDialog(self)
             if dlg.exec() == QDialog.DialogCode.Accepted:
+                data = dlg.data()
+                if not self._confirm_duplicate_category(
+                        data.get("category") or "", data.get("category_type") or ""):
+                    return
                 ok = True
                 try:
-                    self.db.add_category(self.ws, dlg.data())
+                    self.db.add_category(self.ws, data)
                 except Exception as e:
                     ok = False
                     QMessageBox.critical(self, "Error", str(e))
@@ -1977,9 +2119,12 @@ class App(QMainWindow):
         else:
             dlg = TransactionDialog(kind, cats, parent=self)
         if dlg.exec() == QDialog.DialogCode.Accepted:
+            data = dlg.data()
+            if not self._confirm_duplicate(kind, data):
+                return
             ok = True
             try:
-                self.db.add_transaction(self.ws, kind, dlg.data())
+                self.db.add_transaction(self.ws, kind, data)
             except Exception as e:
                 ok = False
                 QMessageBox.critical(self, "Error", str(e))
@@ -2001,9 +2146,12 @@ class App(QMainWindow):
         cats = self.db.transactions(self.ws, "categories")
         dlg = TransactionDialog(kind, cats, row=row, parent=self)
         if dlg.exec() == QDialog.DialogCode.Accepted:
+            data = dlg.data()
+            if not self._confirm_duplicate(kind, data, exclude_id=rid):
+                return
             ok = True
             try:
-                self.db.update_transaction(self.ws, kind, rid, dlg.data())
+                self.db.update_transaction(self.ws, kind, rid, data)
             except Exception as e:
                 ok = False
                 QMessageBox.critical(self, "Error", str(e))

@@ -5,12 +5,12 @@
 <h1 align="center">OpenAusBAS-Desktop</h1>
 
 <p align="center">
-  <em>The desktop companion to the <a href="https://github.com/ThatPikaga/BAS-Mate">mobile OpenAusBAS app</a>: read, edit and calculate an Australian Business Activity Statement from your own <code>.qbs</code> file.<br>
+  <em>The desktop companion to the <a href="https://github.com/ThatPikaga/OpenAusBAS.mobile">mobile OpenAusBAS app</a>: read, edit and calculate an Australian Business Activity Statement from your own <code>.qbs</code> file.<br>
   Offline-first, no telemetry, optional Google Drive backup. Linux, macOS and Windows.</em>
 </p>
 
 <p align="center">
-  <a href="https://github.com/ThatPikaga/BAS-Mate"><img alt="Mobile companion app" src="https://img.shields.io/badge/mobile-OpenAusBAS-0A5A46?style=flat-square&logo=flutter&logoColor=white"></a>
+  <a href="https://github.com/ThatPikaga/OpenAusBAS.mobile"><img alt="Mobile companion app" src="https://img.shields.io/badge/mobile-OpenAusBAS-0A5A46?style=flat-square&logo=flutter&logoColor=white"></a>
   <img alt="Linux, macOS and Windows" src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-2f7d64?style=flat-square">
   <img alt="Python 3.9 or newer" src="https://img.shields.io/badge/python-3.9%2B-3776AB?style=flat-square&logo=python&logoColor=white">
   <img alt="Qt 6 with PySide6" src="https://img.shields.io/badge/Qt%206-PySide6-41CD52?style=flat-square&logo=qt&logoColor=white">
@@ -75,7 +75,7 @@ fetch the newest published build, and every asset is also listed on
 [Releases](../../releases).
 
 **On your phone instead?** Get the
-[OpenAusBAS mobile app / PWA](https://github.com/ThatPikaga/BAS-Mate) — it opens
+[OpenAusBAS mobile app / PWA](https://github.com/ThatPikaga/OpenAusBAS.mobile) — it opens
 the same `.qbs` files and can sync with this desktop app through optional
 Google Drive backup.
 
@@ -135,9 +135,17 @@ layout, sound and Google Drive settings.
 
 ## What it does
 
-- **Light and dark themes, three layouts** — the half-moon / half-sun button in
-  the bottom-right corner switches light/dark, and Settings offers Classic
-  (default), Emerald (green & gold) and Compact layouts, remembered per user.
+- **Light and dark themes, seven layouts, UI styles and Qt widget styles** —
+  the half-moon / half-sun button in the bottom-right corner switches
+  light/dark. Settings offers Classic (default), Emerald (green & gold),
+  Compact, Ocean (blue & teal), Sunset (amber & terracotta), Violet (purple &
+  slate with gold) and High Contrast, plus independent Rounded, Flat, Sharp and
+  Outlined UI styles and a selectable Qt widget style (System default, Fusion,
+  Windows, etc.), all remembered per user.
+- **Duplicate confirmation** — adding or editing an income, expense, wage or
+  category that matches an existing entry shows the existing date, name and
+  amount and asks whether to add the duplicate anyway (including inline and
+  repeating entries).
 - **Subtle sound effects** — optional click, success and delete sounds, toggled
   in Settings.
 - **Optional Google Drive sync** — back up and sync your `.qbs` between the
@@ -168,10 +176,17 @@ layout, sound and Google Drive settings.
 
 The gear button next to the light/dark switch opens **Settings**:
 
-- **Appearance** — choose **Classic** (the original look, default), **Emerald**
-  (modern green & gold, softer surfaces, larger radii and padding) or
-  **Compact** (denser paddings, smaller text, tighter radii). The layout is
-  independent of light/dark and is previewed immediately.
+- **Appearance** — choose a theme/layout: **Classic** (the original look,
+  default), **Emerald** (modern green & gold, softer surfaces, larger radii and
+  padding), **Compact** (denser paddings, smaller text, tighter radii),
+  **Ocean** (cool blue/teal), **Sunset** (warm amber/terracotta), **Violet**
+  (purple/slate with a gold accent) or **High Contrast** (accessible
+  black/white/yellow, sharp corners and stronger borders). Then pick an
+  independent **UI style** — **Rounded** (default), **Flat**, **Sharp** or
+  **Outlined** — and optionally a **Qt widget style** (System default or any
+  style Qt provides, such as Fusion or Windows). Themes and UI styles preview
+  immediately and stay independent of light/dark; the Qt widget style applies
+  when you click OK.
 - **Sound** — turn the subtle tap/success/delete effects on or off. Sound is
   silent and safe when no audio device is available.
 
@@ -254,7 +269,7 @@ build" message instead of asking users for a Client ID. Existing
     <td width="50%"><img src="docs/screenshots/dialog-category.png" alt="Add category dialog"><br><sub><b>Add category</b> — defaults for GST and business use</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/dialog-settings.png" alt="Settings dialog with Classic, Emerald and Compact layout choices"><br><sub><b>Settings</b> — Classic / Emerald / Compact layouts</sub></td>
+    <td width="50%"><img src="docs/screenshots/dialog-settings.png" alt="Settings dialog with theme, UI style and Qt widget style choices"><br><sub><b>Settings</b> — 7 themes, UI styles and Qt widget style</sub></td>
     <td width="50%"><img src="docs/screenshots/dialog-cloud.png" alt="Settings Cloud Backup tab with optional Google Drive controls"><br><sub><b>Cloud backup</b> — optional Google Drive sync with Sign in with Google</sub></td>
   </tr>
 </table>
@@ -421,13 +436,13 @@ open_ausbas/
   calculator.py pure BAS calculator (no Qt)
   gui_qt.py     the window, tabs and dialogs (PySide6)
   ui_calculator.py  the Calculator tab
-  ui_settings.py    Settings dialog (layout, sound, Google Drive)
+  ui_settings.py    Settings dialog (theme/layout, UI style, Qt style, sound, Google Drive)
   sound.py      subtle QSoundEffect sounds with headless fallback
   cloud_sync.py Google Drive appdata sync engine/client
   abn.py        ABN modulus-89 checksum
   rules.py      rules.json loading and update checks
   paths.py      where data, backups, exports and config live
-  theme.py      light/dark themes, Classic/Emerald/Compact layouts and metrics
+  theme.py      light/dark themes, 7 layouts, UI styles and metrics
   icons.py      runtime-drawn icons and the QSS chevrons
   assets/       dark blue & gold app icon (PNG / ICO), UI sound WAVs, google_oauth.json
 packaging/      PyInstaller builder, per-OS build scripts, Omarchy installer

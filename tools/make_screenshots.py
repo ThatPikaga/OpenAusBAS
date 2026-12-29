@@ -28,6 +28,9 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"        # headless, deterministic size
 os.environ["OPEN_AUS_BAS_HOME"] = os.path.join(ROOT, "build", "demo")
+# Isolated settings so screenshots always use the default Classic + Rounded look
+# and never depend on (or modify) the developer's own saved preferences.
+os.environ["XDG_CONFIG_HOME"] = os.path.join(ROOT, "build", "demo", "config")
 
 import make_demo  # noqa: E402
 from PySide6.QtCore import QDate, QRect, Qt  # noqa: E402
@@ -124,8 +127,13 @@ def gui_shots(app):
     win = gui_qt.App(ensure_demo())
     # README screenshots are always the light theme, whatever this machine uses.
     win.settings.setValue("theme", "light")
+    win.settings.setValue("layout", "classic")
+    win.settings.setValue("ui_style", "rounded")
+    win.settings.setValue("qt_style", "")
     win.settings.sync()
     gui_qt.theme.set_theme("light")
+    gui_qt.theme.set_layout("classic")
+    gui_qt.theme.set_ui_style("rounded")
     win._apply_theme()
     win.resize(CANVAS_W, CANVAS_H)
     win.show()

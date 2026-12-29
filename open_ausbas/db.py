@@ -238,6 +238,60 @@ class DataFile:
             rows.sort(key=lambda r: (r.get("entry_date") or "", r.get("id") or 0))
         return rows
 
+    @staticmethod
+    def _norm_text(value):
+        return str(value if value is not None else "").strip().lower()
+
+    @staticmethod
+    def _same_amount(a, b):
+        try:
+            return abs(float(a or 0) - float(b or 0)) <= 0.011
+        except (TypeError, ValueError):
+            return False
+
+    def find_duplicate_transaction(self, ws, kind, data, exclude_id=None):
+        """Return a matching existing income/expenses/wages row, or None.
+
+        A duplicate has the same date, the same category/employee (trimmed,
+        case-insensitive) and an amount/wage within 0.011.  ``exclude_id`` skips
+        the row being edited.
+        """
+        if kind not in ("income", "expenses", "wages"):
+            return None
+        date = str(data.get("entry_date") or "").strip()
+        if kind == "income":
+            name_key, amount_key = "income_category", "amount"
+        elif kind == "expenses":
+            name_key, amount_key = "expense_category", "amount"
+        else:
+            name_key, amount_key = "employee", "wage"
+        name = self._norm_text(data.get(name_key))
+        amount = data.get(amount_key)
+        for row in self.transactions(ws, kind):
+            if exclude_id is not None and row.get("id") == exclude_id:
+                continue
+            if str(row.get("entry_date") or "").strip() != date:
+                continue
+            if self._norm_text(row.get(name_key)) != name:
+                continue
+            if self._same_amount(row.get(amount_key), amount):
+                return row
+        return None
+
+    def find_duplicate_category(self, ws, name, category_type, exclude_rowid=None):
+        """Return a category with the same type and normalised name, or None."""
+        ctype = str(category_type or "").strip().upper()
+        wanted = self._norm_text(name)
+        for row in self.transactions(ws, "categories"):
+            if exclude_rowid is not None and row.get("_rowid") == exclude_rowid:
+                continue
+            row_type = str(row.get("category_type") or "").strip().upper()
+            if row_type != ctype:
+                continue
+            if self._norm_text(row.get("category")) == wanted:
+                return row
+        return None
+
     def preferences(self):
         if not self._has("preferences"):
             return []

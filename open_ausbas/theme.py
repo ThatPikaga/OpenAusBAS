@@ -2,14 +2,21 @@
 
 The classic light theme is the original OpenAusBAS look; the classic dark
 theme keeps the same warm greens/ambers but on a navy-charcoal surface.  On
-top of that, three independent layouts are available:
+top of that, seven independent layouts/themes are available:
 
   * classic  - the original spacing and radii (default)
   * emerald  - modern green & gold with softer surfaces and larger radii
   * compact  - denser controls with tighter radii and smaller text
+  * ocean    - cool blue/teal surfaces with a blue accent
+  * sunset   - warm amber/terracotta surfaces
+  * violet   - purple/slate with a gold accent
+  * contrast - accessible black/white/yellow high-contrast look
+
+An independent UI style (rounded, flat, sharp, outlined) overlays radii and
+border width on top of whichever layout is active.
 
 Widgets ask this module for colours and metrics instead of hard-coding them,
-so switching theme or layout is just a restyle.
+so switching theme, layout or UI style is just a restyle.
 """
 
 CLASSIC_LIGHT = {
@@ -212,6 +219,360 @@ COMPACT_DARK = dict(
     palette=dict(EMERALD_DARK["palette"]),
 )
 
+OCEAN_LIGHT = {
+    "name": "light",
+    "layout": "ocean",
+    "bg": "#eaf2f6",
+    "surface": "#ffffff",
+    "surface_alt": "#f1f7fa",
+    "text": "#16324a",
+    "muted": "#567089",
+    "border": "#bfd4e2",
+    "border_soft": "#d9e6ef",
+    "accent": "#1677c8",
+    "accent_dark": "#0c4f8c",
+    "button_bg": "#f4f9fc",
+    "button_hover": "#e2f0f8",
+    "button_pressed": "#cfe4f2",
+    "disabled_bg": "#e6eef3",
+    "input_bg": "#ffffff",
+    "tab_bg": "#e2edf4",
+    "tab_selected": "#ffffff",
+    "selection_bg": "#c4e3f5",
+    "selection_text": "#0d2f47",
+    "scroll": "#b8d0df",
+    "chevron": "#16324a",
+    "chevron_muted": "#4f6d84",
+    "ok": "#127a5c",
+    "bad": "#b3261e",
+    "warning_bg": "#f6e7b0",
+    "warning_fg": "#5a4100",
+    "palette": {
+        "categories": "#eef5f8",
+        "categories_head": "#d3e4ee",
+        "income": "#e8f5f3",
+        "income_head": "#c3e3df",
+        "expenses": "#f6efe7",
+        "expenses_head": "#e8d8c5",
+        "wages": "#f1f4e4",
+        "wages_head": "#dde4be",
+        "bas": "#e9eff8",
+        "bas_head": "#c8d8ec",
+        "reports": "#eaf4f4",
+        "reports_head": "#c7e0e1",
+    },
+}
+
+OCEAN_DARK = {
+    "name": "dark",
+    "layout": "ocean",
+    "bg": "#0d1a24",
+    "surface": "#142532",
+    "surface_alt": "#1a2e3d",
+    "text": "#e6f0f7",
+    "muted": "#96b0c2",
+    "border": "#2b4659",
+    "border_soft": "#213848",
+    "accent": "#4da8e8",
+    "accent_dark": "#1b6ca8",
+    "button_bg": "#193040",
+    "button_hover": "#234156",
+    "button_pressed": "#102431",
+    "disabled_bg": "#11212c",
+    "input_bg": "#0a151d",
+    "tab_bg": "#122430",
+    "tab_selected": "#1b3242",
+    "selection_bg": "#245a7d",
+    "selection_text": "#ffffff",
+    "scroll": "#31536a",
+    "chevron": "#dcecf7",
+    "chevron_muted": "#9fb8ca",
+    "ok": "#5fd7b3",
+    "bad": "#ff8a80",
+    "warning_bg": "#483b17",
+    "warning_fg": "#ffe3a0",
+    "palette": {
+        "categories": "#1c2a34",
+        "categories_head": "#283c49",
+        "income": "#102f2c",
+        "income_head": "#1a4641",
+        "expenses": "#2a251f",
+        "expenses_head": "#3b332a",
+        "wages": "#252b1e",
+        "wages_head": "#353d29",
+        "bas": "#15263a",
+        "bas_head": "#213a56",
+        "reports": "#122b2e",
+        "reports_head": "#1c4247",
+    },
+}
+
+SUNSET_LIGHT = {
+    "name": "light",
+    "layout": "sunset",
+    "bg": "#f7eee4",
+    "surface": "#fffaf4",
+    "surface_alt": "#fbf2e7",
+    "text": "#3b2318",
+    "muted": "#7a5a48",
+    "border": "#e3c9b2",
+    "border_soft": "#efdccb",
+    "accent": "#b4532a",
+    "accent_dark": "#7c3518",
+    "button_bg": "#fdf5ec",
+    "button_hover": "#f6e2d1",
+    "button_pressed": "#edcfb6",
+    "disabled_bg": "#f1e7dc",
+    "input_bg": "#fffdf9",
+    "tab_bg": "#f0e3d5",
+    "tab_selected": "#fffaf4",
+    "selection_bg": "#f2cfa4",
+    "selection_text": "#3b2318",
+    "scroll": "#dfc6ae",
+    "chevron": "#3b2318",
+    "chevron_muted": "#765845",
+    "ok": "#5a7d32",
+    "bad": "#a82a1c",
+    "warning_bg": "#f6dca0",
+    "warning_fg": "#5a3b00",
+    "palette": {
+        "categories": "#f7ead9",
+        "categories_head": "#efd5b8",
+        "income": "#eef1df",
+        "income_head": "#d9dfb8",
+        "expenses": "#f8e3d2",
+        "expenses_head": "#edc4a7",
+        "wages": "#f9efcf",
+        "wages_head": "#eddca0",
+        "bas": "#eee7e3",
+        "bas_head": "#d9cbc2",
+        "reports": "#f1ede0",
+        "reports_head": "#ddd4bc",
+    },
+}
+
+SUNSET_DARK = {
+    "name": "dark",
+    "layout": "sunset",
+    "bg": "#1d1411",
+    "surface": "#2a1d18",
+    "surface_alt": "#33241d",
+    "text": "#f4e7dc",
+    "muted": "#c0a28d",
+    "border": "#4d372b",
+    "border_soft": "#3d2c23",
+    "accent": "#e08a54",
+    "accent_dark": "#9c5228",
+    "button_bg": "#33241d",
+    "button_hover": "#453026",
+    "button_pressed": "#221713",
+    "disabled_bg": "#251a15",
+    "input_bg": "#17100d",
+    "tab_bg": "#281c16",
+    "tab_selected": "#3a2921",
+    "selection_bg": "#7a4a31",
+    "selection_text": "#ffffff",
+    "scroll": "#5c4133",
+    "chevron": "#f0dfd2",
+    "chevron_muted": "#c4a894",
+    "ok": "#a8cf72",
+    "bad": "#ff8f7a",
+    "warning_bg": "#4b3515",
+    "warning_fg": "#ffe0a0",
+    "palette": {
+        "categories": "#30231a",
+        "categories_head": "#423023",
+        "income": "#24291a",
+        "income_head": "#363e24",
+        "expenses": "#33211a",
+        "expenses_head": "#493124",
+        "wages": "#302919",
+        "wages_head": "#443b22",
+        "bas": "#292324",
+        "bas_head": "#3d3434",
+        "reports": "#242620",
+        "reports_head": "#383a30",
+    },
+}
+
+VIOLET_LIGHT = {
+    "name": "light",
+    "layout": "violet",
+    "bg": "#eeecf6",
+    "surface": "#ffffff",
+    "surface_alt": "#f5f3fb",
+    "text": "#262238",
+    "muted": "#686280",
+    "border": "#d1cbe3",
+    "border_soft": "#e4dff0",
+    "accent": "#6b4bc4",
+    "accent_dark": "#49318f",
+    "gold": "#b88a1e",
+    "button_bg": "#f7f5fc",
+    "button_hover": "#ebe6f8",
+    "button_pressed": "#ddd5f2",
+    "disabled_bg": "#e9e6f1",
+    "input_bg": "#fdfcff",
+    "tab_bg": "#e7e2f2",
+    "tab_selected": "#ffffff",
+    "selection_bg": "#d9cdf4",
+    "selection_text": "#231b3f",
+    "scroll": "#c9c0dd",
+    "chevron": "#262238",
+    "chevron_muted": "#625b79",
+    "ok": "#2c7a54",
+    "bad": "#b3261e",
+    "warning_bg": "#f4e3ae",
+    "warning_fg": "#5a4000",
+    "palette": {
+        "categories": "#f1eef8",
+        "categories_head": "#dfd8ef",
+        "income": "#e9f3ee",
+        "income_head": "#cfe5d9",
+        "expenses": "#f8ece6",
+        "expenses_head": "#ecd3c3",
+        "wages": "#f7f1df",
+        "wages_head": "#eadfbf",
+        "bas": "#ebedf8",
+        "bas_head": "#d2d7ee",
+        "reports": "#eef1f3",
+        "reports_head": "#d5dde2",
+    },
+}
+
+VIOLET_DARK = {
+    "name": "dark",
+    "layout": "violet",
+    "bg": "#15131f",
+    "surface": "#1f1c2d",
+    "surface_alt": "#272336",
+    "text": "#ece9f6",
+    "muted": "#aaa3c0",
+    "border": "#3b3552",
+    "border_soft": "#2e2941",
+    "accent": "#9d80eb",
+    "accent_dark": "#5d44a8",
+    "gold": "#e0b64c",
+    "button_bg": "#282438",
+    "button_hover": "#35304a",
+    "button_pressed": "#1a1726",
+    "disabled_bg": "#1b1827",
+    "input_bg": "#12101a",
+    "tab_bg": "#1c1929",
+    "tab_selected": "#2b263d",
+    "selection_bg": "#4b3f78",
+    "selection_text": "#ffffff",
+    "scroll": "#453e5d",
+    "chevron": "#e6e1f5",
+    "chevron_muted": "#b0a9c6",
+    "ok": "#68d39b",
+    "bad": "#ff8a80",
+    "warning_bg": "#473a17",
+    "warning_fg": "#ffe2a0",
+    "palette": {
+        "categories": "#262232",
+        "categories_head": "#363044",
+        "income": "#152c25",
+        "income_head": "#224337",
+        "expenses": "#2d211d",
+        "expenses_head": "#402f28",
+        "wages": "#2c281b",
+        "wages_head": "#3d3724",
+        "bas": "#1c2036",
+        "bas_head": "#2b3252",
+        "reports": "#182427",
+        "reports_head": "#27383c",
+    },
+}
+
+CONTRAST_LIGHT = {
+    "name": "light",
+    "layout": "contrast",
+    "bg": "#ffffff",
+    "surface": "#ffffff",
+    "surface_alt": "#fffbe0",
+    "text": "#000000",
+    "muted": "#000000",
+    "border": "#000000",
+    "border_soft": "#000000",
+    "accent": "#000000",
+    "accent_dark": "#000000",
+    "button_bg": "#ffffff",
+    "button_hover": "#ffff00",
+    "button_pressed": "#ffd800",
+    "disabled_bg": "#e6e6e6",
+    "input_bg": "#ffffff",
+    "tab_bg": "#ffffff",
+    "tab_selected": "#ffff00",
+    "selection_bg": "#ffff00",
+    "selection_text": "#000000",
+    "scroll": "#000000",
+    "chevron": "#000000",
+    "chevron_muted": "#000000",
+    "ok": "#006400",
+    "bad": "#b00000",
+    "warning_bg": "#ffff00",
+    "warning_fg": "#000000",
+    "palette": {
+        "categories": "#ffffff",
+        "categories_head": "#ffff00",
+        "income": "#ffffff",
+        "income_head": "#fff7a8",
+        "expenses": "#ffffff",
+        "expenses_head": "#ffe9a8",
+        "wages": "#ffffff",
+        "wages_head": "#fff2a8",
+        "bas": "#ffffff",
+        "bas_head": "#ffffc0",
+        "reports": "#ffffff",
+        "reports_head": "#ffffc0",
+    },
+}
+
+CONTRAST_DARK = {
+    "name": "dark",
+    "layout": "contrast",
+    "bg": "#000000",
+    "surface": "#000000",
+    "surface_alt": "#141400",
+    "text": "#ffffff",
+    "muted": "#ffffff",
+    "border": "#ffffff",
+    "border_soft": "#ffffff",
+    "accent": "#ffff00",
+    "accent_dark": "#ffff00",
+    "button_bg": "#000000",
+    "button_hover": "#333300",
+    "button_pressed": "#555500",
+    "disabled_bg": "#222222",
+    "input_bg": "#000000",
+    "tab_bg": "#000000",
+    "tab_selected": "#333300",
+    "selection_bg": "#ffff00",
+    "selection_text": "#000000",
+    "scroll": "#ffffff",
+    "chevron": "#ffffff",
+    "chevron_muted": "#ffffff",
+    "ok": "#00ff66",
+    "bad": "#ff6666",
+    "warning_bg": "#ffff00",
+    "warning_fg": "#000000",
+    "palette": {
+        "categories": "#000000",
+        "categories_head": "#333300",
+        "income": "#000000",
+        "income_head": "#232300",
+        "expenses": "#000000",
+        "expenses_head": "#2e2200",
+        "wages": "#000000",
+        "wages_head": "#2e2a00",
+        "bas": "#000000",
+        "bas_head": "#222233",
+        "reports": "#000000",
+        "reports_head": "#222233",
+    },
+}
+
 LIGHT = CLASSIC_LIGHT
 DARK = CLASSIC_DARK
 THEMES = {"light": LIGHT, "dark": DARK}
@@ -220,6 +581,10 @@ LAYOUT_THEMES = {
     "classic": {"light": CLASSIC_LIGHT, "dark": CLASSIC_DARK},
     "emerald": {"light": EMERALD_LIGHT, "dark": EMERALD_DARK},
     "compact": {"light": COMPACT_LIGHT, "dark": COMPACT_DARK},
+    "ocean": {"light": OCEAN_LIGHT, "dark": OCEAN_DARK},
+    "sunset": {"light": SUNSET_LIGHT, "dark": SUNSET_DARK},
+    "violet": {"light": VIOLET_LIGHT, "dark": VIOLET_DARK},
+    "contrast": {"light": CONTRAST_LIGHT, "dark": CONTRAST_DARK},
 }
 
 LAYOUT_METRICS = {
@@ -255,6 +620,7 @@ LAYOUT_METRICS = {
         "calc_section_px": 14,
         "calc_big_px": 22,
         "calc_value_px": 14,
+        "border_width": 1,
     },
     "emerald": {
         "layout": "emerald",
@@ -288,6 +654,7 @@ LAYOUT_METRICS = {
         "calc_section_px": 15,
         "calc_big_px": 24,
         "calc_value_px": 15,
+        "border_width": 1,
     },
     "compact": {
         "layout": "compact",
@@ -321,11 +688,168 @@ LAYOUT_METRICS = {
         "calc_section_px": 12,
         "calc_big_px": 19,
         "calc_value_px": 12,
+        "border_width": 1,
+    },
+    "ocean": {
+        "layout": "ocean",
+        "radius": 12,
+        "radius_small": 8,
+        "radius_large": 14,
+        "pad": 6,
+        "pad_h": 14,
+        "page_margin": 11,
+        "button_padding": "6px 14px",
+        "tab_padding": "7px 16px",
+        "input_padding": "5px 8px",
+        "combo_padding": "6px 28px 6px 12px",
+        "combo_min_height": 21,
+        "table_padding": "6px 8px",
+        "banner_padding": "9px 14px",
+        "banner_radius": 8,
+        "warning_padding": "8px 12px",
+        "banner_font": 15,
+        "banner_small_font": 13,
+        "card_pad_h": 16,
+        "card_pad_v": 14,
+        "card_spacing": 9,
+        "card_radius": 14,
+        "tab_icon": 21,
+        "font_scale": 1.03,
+        "base_font_px": None,
+        "section_title_px": 14,
+        "calc_heading_px": 21,
+        "calc_title_px": 13,
+        "calc_section_px": 14,
+        "calc_big_px": 23,
+        "calc_value_px": 14,
+        "border_width": 1,
+    },
+    "sunset": {
+        "layout": "sunset",
+        "radius": 11,
+        "radius_small": 7,
+        "radius_large": 13,
+        "pad": 6,
+        "pad_h": 13,
+        "page_margin": 10,
+        "button_padding": "6px 13px",
+        "tab_padding": "7px 15px",
+        "input_padding": "4px 8px",
+        "combo_padding": "5px 27px 5px 11px",
+        "combo_min_height": 20,
+        "table_padding": "6px 7px",
+        "banner_padding": "9px 13px",
+        "banner_radius": 8,
+        "warning_padding": "8px 11px",
+        "banner_font": 15,
+        "banner_small_font": 13,
+        "card_pad_h": 15,
+        "card_pad_v": 13,
+        "card_spacing": 8,
+        "card_radius": 13,
+        "tab_icon": 20,
+        "font_scale": 1.02,
+        "base_font_px": None,
+        "section_title_px": 14,
+        "calc_heading_px": 21,
+        "calc_title_px": 13,
+        "calc_section_px": 14,
+        "calc_big_px": 22,
+        "calc_value_px": 14,
+        "border_width": 1,
+    },
+    "violet": {
+        "layout": "violet",
+        "radius": 13,
+        "radius_small": 9,
+        "radius_large": 15,
+        "pad": 7,
+        "pad_h": 15,
+        "page_margin": 12,
+        "button_padding": "7px 15px",
+        "tab_padding": "8px 17px",
+        "input_padding": "5px 9px",
+        "combo_padding": "6px 29px 6px 13px",
+        "combo_min_height": 21,
+        "table_padding": "7px 9px",
+        "banner_padding": "10px 15px",
+        "banner_radius": 9,
+        "warning_padding": "9px 13px",
+        "banner_font": 16,
+        "banner_small_font": 13,
+        "card_pad_h": 17,
+        "card_pad_v": 15,
+        "card_spacing": 10,
+        "card_radius": 15,
+        "tab_icon": 21,
+        "font_scale": 1.04,
+        "base_font_px": 14,
+        "section_title_px": 15,
+        "calc_heading_px": 22,
+        "calc_title_px": 14,
+        "calc_section_px": 15,
+        "calc_big_px": 24,
+        "calc_value_px": 15,
+        "border_width": 1,
+    },
+    "contrast": {
+        "layout": "contrast",
+        "radius": 2,
+        "radius_small": 2,
+        "radius_large": 2,
+        "pad": 6,
+        "pad_h": 14,
+        "page_margin": 10,
+        "button_padding": "7px 14px",
+        "tab_padding": "8px 16px",
+        "input_padding": "4px 6px",
+        "combo_padding": "5px 26px 5px 10px",
+        "combo_min_height": 20,
+        "table_padding": "6px 7px",
+        "banner_padding": "9px 12px",
+        "banner_radius": 2,
+        "warning_padding": "8px 11px",
+        "banner_font": 15,
+        "banner_small_font": 13,
+        "card_pad_h": 14,
+        "card_pad_v": 12,
+        "card_spacing": 8,
+        "card_radius": 2,
+        "tab_icon": 20,
+        "font_scale": 1.0,
+        "base_font_px": 13,
+        "section_title_px": 15,
+        "calc_heading_px": 21,
+        "calc_title_px": 14,
+        "calc_section_px": 15,
+        "calc_big_px": 23,
+        "calc_value_px": 14,
+        "border_width": 2,
+    },
+}
+
+UI_STYLES = {
+    "rounded": {
+        "label": "Rounded",
+        "description": "Soft rounded corners and standard borders (default)",
+    },
+    "flat": {
+        "label": "Flat",
+        "description": "Small corners and minimal surfaces",
+    },
+    "sharp": {
+        "label": "Sharp",
+        "description": "Square corners with slightly tighter padding",
+    },
+    "outlined": {
+        "label": "Outlined",
+        "description": "Larger rounded corners with stronger borders",
     },
 }
 
 CURRENT = "light"
 CURRENT_LAYOUT = "classic"
+CURRENT_UI_STYLE = "rounded"
 
 
 def set_theme(name):
@@ -344,9 +868,57 @@ def layout_name():
     return CURRENT_LAYOUT
 
 
+def set_ui_style(name):
+    global CURRENT_UI_STYLE
+    CURRENT_UI_STYLE = name if name in UI_STYLES else "rounded"
+    return CURRENT_UI_STYLE
+
+
+def ui_style_name():
+    return CURRENT_UI_STYLE
+
+
+def ui_style_names():
+    return list(UI_STYLES.keys())
+
+
 def metrics(layout=None):
     key = layout if layout in LAYOUT_METRICS else CURRENT_LAYOUT
-    return dict(LAYOUT_METRICS.get(key, LAYOUT_METRICS["classic"]))
+    m = dict(LAYOUT_METRICS.get(key, LAYOUT_METRICS["classic"]))
+    m.setdefault("border_width", 1)
+    style = CURRENT_UI_STYLE if CURRENT_UI_STYLE in UI_STYLES else "rounded"
+    if style == "flat":
+        m.update({
+            "radius": 4,
+            "radius_small": 3,
+            "radius_large": 5,
+            "banner_radius": 3,
+            "card_radius": 5,
+        })
+    elif style == "sharp":
+        m.update({
+            "radius": 1,
+            "radius_small": 1,
+            "radius_large": 2,
+            "banner_radius": 1,
+            "card_radius": 2,
+            "pad": max(2, m.get("pad", 5) - 1),
+            "pad_h": max(6, m.get("pad_h", 12) - 2),
+            "page_margin": max(2, m.get("page_margin", 8) - 2),
+            "card_pad_h": max(8, m.get("card_pad_h", 14) - 2),
+            "card_pad_v": max(6, m.get("card_pad_v", 12) - 2),
+            "card_spacing": max(2, m.get("card_spacing", 7) - 1),
+        })
+    elif style == "outlined":
+        m.update({
+            "radius": 12,
+            "radius_small": 10,
+            "radius_large": 14,
+            "banner_radius": 10,
+            "card_radius": 14,
+            "border_width": 2,
+        })
+    return m
 
 
 def colors(name=None):
@@ -383,7 +955,8 @@ def table_style(palette_key="reports"):
         "QHeaderView::section {"
         f" background-color: {head}; color: {c['text']};"
         f" padding: {m['table_padding']};"
-        f" border: none; border-right: 1px solid {c['border']}; font-weight: 600; }}"
+        f" border: none; border-right: {m['border_width']}px solid {c['border']};"
+        " font-weight: 600; }}"
         "QTableCornerButton::section {"
         f" background-color: {head}; border: none; }}"
     )
