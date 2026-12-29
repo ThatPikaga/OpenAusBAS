@@ -137,7 +137,11 @@ class TestSyncEngine(CloudSyncTestCase):
         self.assertEqual(REMOTE_FILE_NAME, "openausbas-sync.qbs")
         self.assertEqual(
             SCOPES,
-            ["https://www.googleapis.com/auth/drive.appdata"],
+            [
+                "openid",
+                "https://www.googleapis.com/auth/userinfo.email",
+                "https://www.googleapis.com/auth/drive.appdata",
+            ],
         )
 
     def test_no_local_no_remote_is_noop(self):

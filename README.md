@@ -222,13 +222,15 @@ Release builds ship the app's OAuth client credentials; end users only click
 **Sign in with Google**. To configure a build:
 
 1. Create a Google Cloud project, enable the **Google Drive API**, and set up
-   an OAuth consent screen requesting the `drive.appdata` scope.
+   an OAuth consent screen requesting the `drive.appdata`, `userinfo.email`
+   and `openid` scopes.
 2. Create a **Desktop app** OAuth client.
 3. Either edit `open_ausbas/assets/google_oauth.json` with the client ID and
    secret, or add GitHub repository secrets `GOOGLE_OAUTH_CLIENT_ID` and
    `GOOGLE_OAUTH_CLIENT_SECRET` so the release workflow injects them before
-   packaging. Local runs can also set `OPENAUSBAS_GOOGLE_CLIENT_ID` and
-   `OPENAUSBAS_GOOGLE_CLIENT_SECRET`.
+   packaging. Local runs and local builds can also set
+   `OPENAUSBAS_GOOGLE_CLIENT_ID` and `OPENAUSBAS_GOOGLE_CLIENT_SECRET`
+   (`packaging/build.py` injects them into the bundled assets).
 
 If no credentials are present the app shows a clear "not configured in this
 build" message instead of asking users for a Client ID. Existing

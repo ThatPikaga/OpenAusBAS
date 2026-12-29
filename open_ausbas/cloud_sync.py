@@ -31,7 +31,11 @@ from typing import Any, Dict, Optional
 
 REMOTE_FILE_NAME = "openausbas-sync.qbs"
 REMOTE_MIME_TYPE = "application/octet-stream"
-SCOPES = ["https://www.googleapis.com/auth/drive.appdata"]
+SCOPES = [
+    "openid",
+    "https://www.googleapis.com/auth/userinfo.email",
+    "https://www.googleapis.com/auth/drive.appdata",
+]
 
 _DRIVE_FILES_URL = "https://www.googleapis.com/drive/v3/files"
 _DRIVE_UPLOAD_URL = "https://www.googleapis.com/upload/drive/v3/files"
@@ -366,6 +370,8 @@ class GoogleDriveClient(CloudDrive):
                 port=0,
                 open_browser=open_browser,
                 autogenerate_code_verifier=True,
+                prompt="select_account",
+                timeout_seconds=300,
             )
         except Exception as exc:
             raise CloudSyncError(f"Google sign-in failed: {exc}") from exc
