@@ -133,7 +133,7 @@ class TestTutorial(unittest.TestCase):
                     "worksheet_manager", "categories_overview",
                     "category_fields", "income", "expenses", "wages",
                     "repeats", "bas_overview", "bas_extras", "data_health",
-                    "calculator", "reports", "report_transactions", "exports",
+                    "bas_actions", "reports", "report_transactions", "exports",
                     "files", "cloud_sync", "settings", "updates", "finish"):
             self.assertIn(key, keys)
         combined = "\n".join(str(step.get("body", ""))
@@ -146,13 +146,15 @@ class TestTutorial(unittest.TestCase):
                 "duplicate", "G1", "G2", "G3", "G10", "G11", "1A", "1B",
                 "W1", "W2", "W3", "W4", "W5", "5A", "6A", "6B", "7C", "7D",
                 "1C", "1D", "1E", "1F", "8A", "8B", "does not lodge",
-                "Data Health", "Calculator", "Profit and Loss", "PDF", "CSV",
+                "Data Health", "Profit and Loss", "PDF", "CSV",
+                "Monthly", "Copy summary", "Edit", "T7", "T8", "T9", "T4",
+                "Export BAS PDF",
                 "HTML", "backups/", "exports/", "openausbas-sync.qbs",
                 "Sync now", "Disconnect", "conflict", "no OpenAusBAS server",
                 "Classic", "Qt widget style", "Sound", "Update now", "Later",
                 "GitHub", "Tutorial", "single top navigation row",
                 "far top-left", "Categories", "Income", "Expenses", "Wages",
-                "BAS", "Calculator", "Data Health", "Reports",
+                "BAS", "Data Health", "Reports",
                 "OpenAusBAS watermark", "status bar", "WORKSHEET MANAGER",
                 "Worksheet Manager", "Show All", "Hide Completed",
                 "Import .qbs", "Copy Income and Expense Categories",
@@ -166,7 +168,7 @@ class TestTutorial(unittest.TestCase):
                 "Not now"):
             self.assertIn(term, combined, f"tutorial missing {term!r}")
         for stale in ("Manage worksheets", "Worksheet** selector",
-                      "New worksheet** card", "stacked"):
+                      "New worksheet** card", "stacked", "Calculator"):
             self.assertNotIn(stale, combined, f"tutorial still mentions {stale!r}")
         chapters = {step.get("chapter") for step in overlay.steps}
         self.assertGreaterEqual(len(chapters), 8)

@@ -244,6 +244,36 @@ def annual_check(income, expenses, wages, extras, fy_end):
             "sum_of_quarters": sums, "differences": diffs}
 
 
+MONTH_NAMES = ["Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+               "Jan", "Feb", "Mar", "Apr", "May", "Jun"]
+
+
+def monthly(income, expenses, wages, fy_end):
+    """GST and PAYG values for each month of the financial year, Jul first.
+
+    Returns 12 (month_name, values) tuples. Each month uses the same rules as
+    a quarter, but only rows dated in that calendar month are counted. Extras
+    are quarterly, so they are left out here.
+    """
+    out = []
+    for i, name in enumerate(MONTH_NAMES):
+        cal_month = (7 + i - 1) % 12 + 1
+        year = fy_end - 1 if cal_month >= 7 else fy_end
+
+        def in_month(r, key="entry_date", _y=year, _m=cal_month):
+            d = parse_date(r.get(key))
+            return d is not None and d.year == _y and d.month == _m
+
+        q = quarter_of(f"{year:04d}-{cal_month:02d}-01", fy_end)
+        vals = _compute_quarter(
+            [r for r in income if in_month(r)],
+            [r for r in expenses if in_month(r)],
+            [r for r in wages if in_month(r)],
+            [], fy_end, q)
+        out.append((name, {k: _r2(vals[k]) for k in FIELD_KEYS}))
+    return out
+
+
 def data_warnings(income, expenses, wages, fy_end):
     """Rows that need attention, with a visible reason."""
     out = []

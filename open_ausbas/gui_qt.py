@@ -57,7 +57,7 @@ from . import pdf as pdf_mod
 from . import rules as rules_mod
 from .db import DataFile
 from .sound import SoundPlayer
-from .ui_calculator import CalculatorTab
+from .ui_bas_sheet import BasSheet, bas_csv, bas_values
 from .ui_health import DataHealthTab
 from .ui_settings import SettingsDialog
 from .ui_worksheets import WorksheetsTab
@@ -333,22 +333,23 @@ QLabel#warningBanner {{ background-color: {c['warning_bg']};
     border-radius: {m['banner_radius']}px; font-weight: 600; }}
 QLabel#ok {{ color: {c['ok']}; font-weight: 600; }}
 QLabel#bad {{ color: {c['bad']}; font-weight: 600; }}
-QFrame#calcCard {{ background-color: {c['surface']};
+QFrame#basCard, QFrame#basSidebar, QFrame#basTips {{ background-color: {c['surface']};
     border: {m['border_width']}px solid {c['border']}; border-radius: {m['card_radius']}px; }}
-QLabel#calcHeading {{ color: {c['text']}; font-weight: 800;
-    font-size: {m['calc_heading_px']}px; }}
-QLabel#calcTitle {{ color: {c['text']}; font-weight: 700;
-    font-size: {m['calc_title_px']}px; }}
-QLabel#calcSection {{ color: {c['accent_dark']}; font-weight: 800;
+QLabel#basSection {{ color: {c['accent_dark']}; font-weight: 800;
     font-size: {m['calc_section_px']}px; }}
-QLabel#calcBig {{ color: {c['text']}; font-weight: 700;
+QLabel#basSideTitle {{ color: {c['accent_dark']}; font-weight: 800;
+    font-size: {m['calc_title_px']}px; }}
+QLabel#basSideSub {{ color: {c['bad']}; font-weight: 600; }}
+QLabel#basBig {{ color: {c['text']}; font-weight: 700;
     font-size: {m['calc_big_px']}px; }}
-QLabel#calcValue {{ color: {c['text']}; font-weight: 700;
+QLabel#basValue {{ color: {c['text']}; font-weight: 700;
     font-size: {m['calc_value_px']}px; }}
-QLabel#calcHint {{ color: {c['muted']}; }}
-QLabel#calcCode {{ color: {c['text']}; font-weight: 700; }}
-QLabel#calcError {{ color: {c['bad']}; font-weight: 600; }}
-QLabel#calcWorking {{ color: {c['text']}; font-family: monospace; }}
+QLabel#basHint {{ color: {c['muted']}; }}
+QLabel#basCode {{ color: {c['text']}; font-weight: 700; }}
+QLabel#basWorking {{ color: {c['muted']}; font-family: monospace; font-size: 11px; }}
+QFrame#basRule {{ color: {c['border']}; }}
+QPushButton#basPeriod {{ padding: 4px 8px; }}
+QPushButton#basEdit {{ padding: 2px 6px; }}
 """
 
 def dot_icon(color):
@@ -747,7 +748,6 @@ class App(QMainWindow):
             self.tabs.addTab(page, icons.tab_icon(kind), title)
 
         self._build_bas_tab()
-        self._build_calculator_tab()
         self._build_health_tab()
         self._build_reports_tab()
         self._build_worksheets_tab()
@@ -781,65 +781,20 @@ class App(QMainWindow):
 
     def _build_bas_tab(self):
         page, _content, v = scroll_page()
-        banner = QLabel("BAS")
-        banner.setStyleSheet(banner_style("bas_head"))
-        self.banners.append((banner, "bas_head"))
-        v.addWidget(banner)
-        top = QHBoxLayout()
-        top.addWidget(QLabel("Period:"))
-        self.period = QComboBox()
-        self.period.addItems(["Annual"] + [bas_mod.QUARTERS[q] for q in (1, 2, 3, 4)])
-        self.period.currentIndexChanged.connect(self._refresh_bas)
-        top.addWidget(self.period)
-        top.addStretch(1)
-        b = self._action_button("pdf", "Export BAS PDF")
-        b.clicked.connect(self._export_bas_pdf)
-        top.addWidget(b)
-        h = self._action_button("export", "Export BAS HTML")
-        h.clicked.connect(self._export_bas_html)
-        top.addWidget(h)
-        v.addLayout(top)
-
-        self.rules_banner = QLabel("")
-        self.rules_banner.setWordWrap(True)
-        self.rules_banner.setObjectName("warningBanner")
-        self.rules_banner.hide()
-        v.addWidget(self.rules_banner)
-
-        rate_row = QHBoxLayout()
-        self.auto_update_rules = QCheckBox("Check for ATO rate updates on launch")
-        self.auto_update_rules.setChecked(True)
-        rate_row.addWidget(self.auto_update_rules)
-        self.rules_check_btn = QPushButton("Check now")
-        self.rules_check_btn.clicked.connect(self._check_rules_now)
-        rate_row.addWidget(self.rules_check_btn)
-        rate_row.addStretch(1)
-        v.addLayout(rate_row)
-
-        self.bas_table = QTableWidget(0, 2)
-        self.bas_table.setHorizontalHeaderLabels(["BAS field", "Amount"])
-        self.bas_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.bas_table.setAlternatingRowColors(True)
-        self.bas_table.setStyleSheet(table_style("bas"))
-        self.bas_table.verticalHeader().setVisible(False)
-        self.bas_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        self.bas_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        v.addWidget(self.bas_table)
-
-        note = QLabel("Calculated from your data and rules.json (ATO rates). Not financial advice. "
-                      "This app does not lodge anything - verify every figure against the ATO "
-                      "or your accountant before submitting a BAS.")
-        note.setWordWrap(True)
-        note.setObjectName("warn")
-        v.addWidget(note)
-        self.tabs.addTab(page, icons.tab_icon("bas"), "BAS")
-
-    def _build_calculator_tab(self):
-        self.calc_tab = CalculatorTab(
-            get_worksheet=self._current_worksheet,
+        self.bas_sheet = BasSheet(
             get_data=lambda: (self.db, self.ws),
-            get_quarter=self._quarter)
-        self.tabs.addTab(self.calc_tab, icons.tab_icon("calculator"), "Calculator")
+            on_changed=self._bas_changed,
+            status=lambda msg: self.statusBar().showMessage(msg, 6000),
+            on_export_pdf=self._export_bas_pdf,
+            on_export_html=self._export_bas_html,
+            on_export_csv=self._export_bas_csv)
+        v.addWidget(self.bas_sheet)
+        # Handles used by the rate check, the tutorial and the tests.
+        self.rules_banner = self.bas_sheet.rules_banner
+        self.auto_update_rules = self.bas_sheet.auto_update_rules
+        self.rules_check_btn = self.bas_sheet.rules_check_btn
+        self.rules_check_btn.clicked.connect(self._check_rules_now)
+        self.tabs.addTab(page, icons.tab_icon("bas"), "BAS")
 
     def _build_health_tab(self):
         self.health_tab = DataHealthTab(get_data=lambda: (self.db, self.ws))
@@ -1353,7 +1308,6 @@ class App(QMainWindow):
             table.setStyleSheet(table_style(kind))
         for ctype, table in self.cat_tables.items():
             table.setStyleSheet(table_style(self.cat_palette[ctype]))
-        self.bas_table.setStyleSheet(table_style("bas"))
         self.report_table.setStyleSheet(table_style("reports"))
         for label, key in self.banners:
             label.setStyleSheet(banner_style(key, size=13 if key in
@@ -1369,8 +1323,8 @@ class App(QMainWindow):
             content = area.widget()
             if content is not None and content.layout() is not None:
                 content.layout().setContentsMargins(pad, pad, pad, pad)
-        if hasattr(self, "calc_tab"):
-            self.calc_tab.apply_theme()
+        if hasattr(self, "bas_sheet"):
+            self.bas_sheet.apply_theme()
         if hasattr(self, "health_tab"):
             self.health_tab.apply_theme()
         if hasattr(self, "worksheets_tab"):
@@ -2310,14 +2264,6 @@ class App(QMainWindow):
         table.clearSelection()
         table.setCurrentItem(None)
 
-    def _set_calc_load_enabled(self, enabled):
-        if not hasattr(self, "calc_tab"):
-            return
-        for button in self.calc_tab.findChildren(QPushButton):
-            if button.text() == "Load from worksheet":
-                button.setEnabled(bool(enabled))
-                break
-
     def _clear_worksheet_views(self):
         """Empty every worksheet-dependent view when no worksheet is open."""
         for table, _cols in self.tables.values():
@@ -2333,7 +2279,8 @@ class App(QMainWindow):
         self.cat_edit_id = None
         if hasattr(self, "cat_title"):
             self._cat_new_mode()
-        self.bas_table.setRowCount(0)
+        if hasattr(self, "bas_sheet"):
+            self.bas_sheet.refresh()
         if hasattr(self, "report_table"):
             self.report_table.setRowCount(0)
             self._clear_table_selection(self.report_table)
@@ -2363,14 +2310,6 @@ class App(QMainWindow):
                     d["preview"].setText("")
         if hasattr(self, "health_tab"):
             self.health_tab.refresh()
-        if hasattr(self, "calc_tab"):
-            try:
-                self.calc_tab._clear()
-            except Exception:
-                pass
-            if hasattr(self.calc_tab, "hint"):
-                self.calc_tab.hint.setText("")
-        self._set_calc_load_enabled(False)
         if hasattr(self, "no_worksheet_banner"):
             self.no_worksheet_banner.show()
         self.statusBar().showMessage(
@@ -2421,7 +2360,6 @@ class App(QMainWindow):
         self.ws = ws
         if hasattr(self, "no_worksheet_banner"):
             self.no_worksheet_banner.hide()
-        self._set_calc_load_enabled(True)
         self._refresh_entry_categories()
         self._refresh_categories()
         self._refresh_table()
@@ -2437,8 +2375,9 @@ class App(QMainWindow):
         return True
 
     def _quarter(self):
-        i = self.period.currentIndex()
-        return None if i <= 0 else i
+        if not hasattr(self, "bas_sheet"):
+            return None
+        return self.bas_sheet.quarter()
 
     def _filter_quarter(self, kind):
         fb = self.filter_boxes.get(kind)
@@ -2677,39 +2616,16 @@ class App(QMainWindow):
 
     # ---- BAS ------------------------------------------------------------
     def _values(self, quarter):
-        return bas_mod.compute(
-            self.db.transactions(self.ws, "income"),
-            self.db.transactions(self.ws, "expenses"),
-            self.db.transactions(self.ws, "wages"),
-            self.db.transactions(self.ws, "extras"),
-            self.ws.tax_year, quarter)
+        return bas_values(self.db, self.ws, quarter)
+
+    def _bas_changed(self):
+        self._refresh_bas()
+        self._mark_data_changed()
 
     def _refresh_bas(self, *a):
         self._refresh_rules_banner()
-        if not self.ws:
-            self.bas_table.setRowCount(0)
-            self._refresh_report()
-            return
-        q = self._quarter()
-        v = self._values(q)
-        t = self.bas_table
-        t.setRowCount(0)
-        for k in ["G1", "G2", "G3", "G10", "G11", "1A", "1B", "W1", "W2", "W3", "W4", "W5",
-                  "5A", "5B", "6A", "6B", "7", "1C", "1D", "1E", "1F", "7C", "7D",
-                  "8A", "8B", "9"]:
-            if abs(v[k]) > 1e-9 or k in ("8A", "8B", "9"):
-                i = t.rowCount()
-                t.insertRow(i)
-                t.setItem(i, 0, QTableWidgetItem(bas_mod.BAS_LABELS[k]))
-                it = QTableWidgetItem(f"${v[k]:,.2f}")
-                it.setTextAlignment(int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter))
-                t.setItem(i, 1, it)
-        sup = bas_mod.super_estimate(self.db.transactions(self.ws, "wages"), self.ws.tax_year)
-        if sup:
-            i = t.rowCount()
-            t.insertRow(i)
-            t.setItem(i, 0, QTableWidgetItem(f"Super estimate @ {sup[1] * 100:.1f}%"))
-            t.setItem(i, 1, QTableWidgetItem(f"${sup[0]:,.2f}"))
+        if hasattr(self, "bas_sheet"):
+            self.bas_sheet.refresh()
         if hasattr(self, "report_table"):
             self._refresh_report()
 
@@ -2774,6 +2690,18 @@ class App(QMainWindow):
         with open(path, "w", encoding="utf-8") as f:
             f.write(reports.bas_html(self.ws, self._values(q), q))
         self.statusBar().showMessage("Wrote " + path)
+
+    def _export_bas_csv(self):
+        if not self.ws:
+            return
+        q = self._quarter()
+        path = self._asksave(f"BAS_{self.ws.fy}.csv", "CSV (*.csv)")
+        if not path:
+            return
+        p = path if path.lower().endswith(".csv") else path + ".csv"
+        with open(p, "w", newline="", encoding="utf-8") as f:
+            f.write(bas_csv(self._values(q)))
+        self.statusBar().showMessage("Wrote " + p)
 
     def _export_table_pdf(self, kind):
         if not self.ws:

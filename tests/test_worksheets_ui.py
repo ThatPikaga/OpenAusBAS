@@ -119,7 +119,8 @@ class TestWorksheetsUI(unittest.TestCase):
         self.assertEqual(
             win.nav_order,
             ["Worksheets", "Categories", "Income", "Expenses", "Wages",
-             "BAS", "Calculator", "Data Health", "Reports"])
+             "BAS", "Data Health", "Reports"])
+        self.assertNotIn("Calculator", win.nav_order)
         self.assertEqual(win.tabs.tabText(0), "Worksheets")
         self.assertEqual(win.tabs.currentIndex(), 0)
         self.assertTrue(win.nav_buttons["Worksheets"].isChecked())
@@ -154,8 +155,6 @@ class TestWorksheetsUI(unittest.TestCase):
         win = self._open_app(seed)
         self.assertIsNotNone(win.ws)
         self.assertGreater(win.entries["income"]["category"].count(), 0)
-        win.calc_tab.hint.setText("Loaded 2024-25 Alpha")
-        win.calc_tab.inputs["G1"].setValue(100.0)
         manager = win.worksheets_tab
         with patch.object(
                 gui_qt.QMessageBox, "question",
@@ -169,7 +168,9 @@ class TestWorksheetsUI(unittest.TestCase):
             self.assertEqual(table.rowCount(), 0)
         for table in win.cat_tables.values():
             self.assertEqual(table.rowCount(), 0)
-        self.assertEqual(win.bas_table.rowCount(), 0)
+        self.assertEqual(win.bas_sheet.nine_value.text(), "$0.00")
+        self.assertEqual(win.bas_sheet._value_labels["8A"][0].text(), "$0.00")
+        self.assertFalse(win.bas_sheet.monthly_btn.isEnabled())
         self.assertEqual(win.report_table.rowCount(), 0)
         self.assertEqual(win.report_title.text(), "No worksheet open")
         self.assertIsNone(win.report_data)
@@ -181,8 +182,6 @@ class TestWorksheetsUI(unittest.TestCase):
         self.assertTrue(win.no_worksheet_banner.isVisible())
         self.assertIn("No worksheet", win.statusBar().currentMessage())
         self.assertEqual(manager.table.rowCount(), 0)
-        self.assertEqual(win.calc_tab.hint.text(), "")
-        self.assertEqual(win.calc_tab.inputs["G1"].value(), 0.0)
 
         # Every worksheet action is a safe no-op with no worksheet open.
         win._delete("income")
