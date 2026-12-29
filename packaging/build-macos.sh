@@ -1,12 +1,12 @@
 #!/bin/sh
-# Build the OpenAusBAS-Desktop macOS app bundle and drop the zip in ~/Downloads.
+# Build the OpenAusBAS macOS app bundle and drop the .zip and .dmg in ~/Downloads.
 #
 # Needs python3 (Xcode Command Line Tools provide it: `xcode-select --install`)
 # and network access on the first run. The build virtualenv lives OUTSIDE this
-# repository, in ~/.local/share/openausbas-desktop-build/venv.
+# repository, in ~/.local/share/openausbas-build/venv.
 #
 # Run on the Mac you want to support: an Apple Silicon Mac produces the arm64
-# zip, an Intel Mac the x86_64 one. Build on both to cover both.
+# artifacts, an Intel Mac the x86_64 ones. Build on both to cover both.
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -39,27 +39,29 @@ echo "Installing build dependencies ..."
 "$VENV/bin/python" -m pip install --quiet --upgrade pip
 "$VENV/bin/python" -m pip install --quiet -r requirements.txt -r requirements-build.txt
 
-echo "Building OpenAusBAS-Desktop ..."
+echo "Building OpenAusBAS ..."
 "$VENV/bin/python" packaging/build.py
 
 mkdir -p "$DOWNLOADS"
 found=""
-for f in dist/OpenAusBAS-Desktop-macOS-*.zip; do
+for f in dist/OpenAusBAS-macOS-*.zip dist/OpenAusBAS-macOS-*.dmg; do
     [ -f "$f" ] || continue
     cp -f "$f" "$DOWNLOADS/"
-    found="$DOWNLOADS/$(basename "$f")"
+    found="${found}${found:+
+}$DOWNLOADS/$(basename "$f")"
 done
 
 if [ -z "$found" ]; then
-    echo "The build did not produce dist/OpenAusBAS-Desktop-macOS-*.zip" >&2
+    echo "The build did not produce dist/OpenAusBAS-macOS-*.zip or .dmg" >&2
     exit 1
 fi
 
 cat <<EOF
 
-Built: $found
+Built:
+$found
 
-To use it: unzip, drag OpenAusBAS-Desktop.app into /Applications, then
-right-click the app and choose Open the first time (it is ad-hoc signed,
-not notarized).
+To use it: open the .dmg and drag OpenAusBAS.app into Applications (or unzip
+the .zip and drag OpenAusBAS.app there), then right-click the app and choose
+Open the first time (it is ad-hoc signed, not notarized).
 EOF

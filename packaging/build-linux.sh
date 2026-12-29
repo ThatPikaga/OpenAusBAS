@@ -1,9 +1,9 @@
 #!/bin/sh
-# Build the OpenAusBAS-Desktop Linux release and drop the tarball in ~/Downloads.
+# Build the OpenAusBAS Linux release and drop the tarball in ~/Downloads.
 #
 # Needs python3 (with the venv module) and network access on the first run.
 # The build virtualenv lives OUTSIDE this repository, in
-# ~/.local/share/openausbas-desktop-build/venv, so the checkout stays clean.
+# ~/.local/share/openausbas-build/venv, so the checkout stays clean.
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -37,19 +37,19 @@ echo "Installing build dependencies ..."
 "$VENV/bin/python" -m pip install --quiet --upgrade pip
 "$VENV/bin/python" -m pip install --quiet -r requirements.txt -r requirements-build.txt
 
-echo "Building OpenAusBAS-Desktop ..."
+echo "Building OpenAusBAS ..."
 "$VENV/bin/python" packaging/build.py
 
 mkdir -p "$DOWNLOADS"
 found=""
-for f in dist/OpenAusBAS-Desktop-Linux-*.tar.gz; do
+for f in dist/OpenAusBAS-Linux-*.tar.gz; do
     [ -f "$f" ] || continue
     cp -f "$f" "$DOWNLOADS/"
     found="$DOWNLOADS/$(basename "$f")"
 done
 
 if [ -z "$found" ]; then
-    echo "The build did not produce dist/OpenAusBAS-Desktop-Linux-*.tar.gz" >&2
+    echo "The build did not produce dist/OpenAusBAS-Linux-*.tar.gz" >&2
     exit 1
 fi
 
@@ -57,11 +57,11 @@ cat <<EOF
 
 Built: $found
 
-Extract it wherever you keep apps, then run the OpenAusBAS-Desktop file inside:
+Extract it wherever you keep apps, then run the OpenAusBAS file inside:
 
-    mkdir -p ~/.local/opt/openausbas-desktop
-    tar -xzf "$found" -C ~/.local/opt/openausbas-desktop
-    ~/.local/opt/openausbas-desktop/OpenAusBAS-Desktop
+    mkdir -p ~/.local/opt/openausbas
+    tar -xzf "$found" -C ~/.local/opt/openausbas
+    ~/.local/opt/openausbas/OpenAusBAS
 
 On Omarchy, ./packaging/install-omarchy.sh does those steps for you and adds
 it to the app launcher.

@@ -16,8 +16,16 @@ jobs:
         include:
           - os: windows-latest
             name: Windows-x86_64
+          - os: windows-11-arm
+            name: Windows-arm64
           - os: ubuntu-latest
             name: Linux-x86_64
+          - os: ubuntu-24.04-arm
+            name: Linux-arm64
+          - os: macos-15-intel
+            name: macOS-x86_64
+          - os: macos-15
+            name: macOS-arm64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -44,11 +52,12 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: OpenAusBAS-Desktop-${{ matrix.name }}
+          name: OpenAusBAS-${{ matrix.name }}
           path: |
-            dist/OpenAusBAS-Desktop-*.zip
-            dist/OpenAusBAS-Desktop-*.exe
-            dist/OpenAusBAS-Desktop-*.tar.gz
+            dist/OpenAusBAS-*.zip
+            dist/OpenAusBAS-*.dmg
+            dist/OpenAusBAS-*.exe
+            dist/OpenAusBAS-*.tar.gz
           if-no-files-found: error
           retention-days: 30
 
@@ -91,21 +100,31 @@ jobs:
             ```bash
             curl -fsSL https://raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/packaging/install-omarchy.sh | sh -s -- --release
             ```
+            This installs to `~/.local/opt/openausbas`, links `OpenAusBAS`, and adds an app-launcher entry.
 
-            **Other Linux (x86_64)**
+            **Other Linux (x86_64 or arm64)**
             ```bash
-            mkdir -p ~/.local/opt/openausbas-desktop
-            curl -fL https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-Desktop-Linux-x86_64.tar.gz | tar -xz -C ~/.local/opt/openausbas-desktop
-            chmod +x ~/.local/opt/openausbas-desktop/OpenAusBAS-Desktop
-            ~/.local/opt/openausbas-desktop/OpenAusBAS-Desktop
+            # Use OpenAusBAS-Linux-arm64.tar.gz on arm64.
+            mkdir -p ~/.local/opt/openausbas
+            curl -fL https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-Linux-x86_64.tar.gz | tar -xz -C ~/.local/opt/openausbas
+            chmod +x ~/.local/opt/openausbas/OpenAusBAS
+            ~/.local/opt/openausbas/OpenAusBAS
             ```
 
             **Windows (PowerShell)**
             ```powershell
-            $out = "$env:USERPROFILE\Downloads\OpenAusBAS-Desktop.exe"
-            Invoke-WebRequest "https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-Desktop-Windows-x86_64.exe" -OutFile $out
+            # Use OpenAusBAS-Windows-arm64.exe on Windows on Arm.
+            $out = "$env:USERPROFILE\Downloads\OpenAusBAS.exe"
+            Invoke-WebRequest "https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-Windows-x86_64.exe" -OutFile $out
             Start-Process $out
             ```
+            SmartScreen may warn because the executable is unsigned: choose **More info**, then **Run anyway**.
 
-            **macOS**
-            No prebuilt macOS artifact is published while GitHub's macOS runners are unavailable. Build locally with `./packaging/build-macos.sh`; it produces `OpenAusBAS-Desktop-macOS-<arch>.zip`.
+            **macOS (Apple Silicon arm64 / Intel x86_64)**
+            Download the `.dmg` (recommended) or the `.zip` from the Assets list:
+            - `OpenAusBAS-macOS-arm64.dmg` / `OpenAusBAS-macOS-x86_64.dmg` — open it and drag `OpenAusBAS.app` into Applications.
+            - `OpenAusBAS-macOS-arm64.zip` / `OpenAusBAS-macOS-x86_64.zip` — unzip and drag `OpenAusBAS.app` into Applications.
+
+            The app is ad-hoc signed, not notarized: right-click `OpenAusBAS.app` and choose **Open** the first time.
+
+            The built-in updater checks GitHub releases on launch (no telemetry) and can update in place for packaged installs.
