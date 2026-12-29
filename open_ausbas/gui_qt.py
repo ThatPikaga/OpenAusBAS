@@ -5,6 +5,7 @@ All files OpenAusBAS creates stay inside its own folder (see paths.py).
 """
 import os
 import sys
+from datetime import datetime, timezone
 
 from PySide6.QtCore import QDate, QEvent, QSettings, QSize, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import (
@@ -583,7 +584,7 @@ class CloudUploadThread(QThread):
             engine = cloud_sync.SyncEngine(
                 client, self.local_path, self.state_path, self.backup_dir)
             snapshot = engine.make_snapshot()
-            result = engine.upload_local(snapshot)
+            result = engine.sync(on_conflict="ask", snapshot_path=snapshot)
             self.done.emit(result, None)
         except Exception as exc:                                # noqa: BLE001
             self.done.emit(None, exc)
@@ -1048,6 +1049,17 @@ class App(QMainWindow):
         self.statusBar().showMessage("Disconnected from Google Drive", 6000)
         return True, "Disconnected from Google Drive"
 
+    def _reopen_db_after_cloud(self, error=None):
+        try:
+            self.db = DataFile(self.path, read_only=False)
+        except Exception as exc:                                # noqa: BLE001
+            self.db = None
+            if error is None:
+                error = exc
+        else:
+            self._load_worksheets()
+        return error
+
     def cloud_sync_now(self, manual=False):
         if self._cloud_uploading or self._cloud_syncing:
             return False, "A Google Drive sync is already running.", None
@@ -1056,6 +1068,72 @@ class App(QMainWindow):
         except Exception as exc:                                # noqa: BLE001
             return False, "Google Drive sync is unavailable: " + str(exc), None
         try:
+            client = cloud_sync.GoogleDriveClient(paths.config_dir())
+            if not client.is_connected:
+                return False, "Google Drive is not connected.", None
+        except Exception as exc:                                # noqa: BLE001
+            return False, str(exc), None
+        self._cloud_upload_timer.stop()
+        self._cloud_syncing = True
+        error = None
+        result = None
+        cancelled = False
+        try:
+            thread = getattr(self, "_cloud_upload_thread", None)
+            if thread is not None and thread.isRunning():
+                thread.wait(5000)
+            try:
+                self.db.close()
+            except Exception:
+                pass
+            engine = None
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            try:
+                engine = cloud_sync.SyncEngine(
+                    client, self.path, _cloud_state_path(), paths.backups_dir())
+                result = engine.sync(on_conflict="ask")
+            except Exception as exc:                            # noqa: BLE001
+                error = exc
+            finally:
+                QApplication.restoreOverrideCursor()
+            if (error is None and engine is not None
+                    and getattr(result, "action", "") == "conflict"):
+                choice = _ask_cloud_conflict(self, result)
+                if choice is None:
+                    cancelled = True
+                else:
+                    QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+                    try:
+                        result = engine.resolve_conflict(choice)
+                    except Exception as exc:                    # noqa: BLE001
+                        error = exc
+                    finally:
+                        QApplication.restoreOverrideCursor()
+            error = self._reopen_db_after_cloud(error)
+        finally:
+            self._cloud_syncing = False
+        if error is not None:
+            msg = str(error)
+            self.statusBar().showMessage("Google Drive sync failed: " + msg, 8000)
+            return False, msg, None
+        if cancelled:
+            msg = (
+                "Google Drive sync cancelled. Both copies and the sync state "
+                "were left unchanged."
+            )
+            self.statusBar().showMessage(msg, 8000)
+            return False, msg, None
+        msg = _cloud_result_text(result)
+        conflict = getattr(result, "conflict_path", None)
+        self.statusBar().showMessage(msg, 8000)
+        return True, msg, conflict
+
+    def _cloud_resolve_conflict(self, choice):
+        """Apply a user's conflict choice from the main thread."""
+        if self._cloud_uploading or self._cloud_syncing:
+            return False, "A Google Drive sync is already running.", None
+        try:
+            from . import cloud_sync
             client = cloud_sync.GoogleDriveClient(paths.config_dir())
             if not client.is_connected:
                 return False, "Google Drive is not connected.", None
@@ -1077,29 +1155,20 @@ class App(QMainWindow):
             try:
                 engine = cloud_sync.SyncEngine(
                     client, self.path, _cloud_state_path(), paths.backups_dir())
-                result = engine.sync()
+                result = engine.resolve_conflict(choice)
             except Exception as exc:                            # noqa: BLE001
                 error = exc
             finally:
                 QApplication.restoreOverrideCursor()
-                try:
-                    self.db = DataFile(self.path, read_only=False)
-                except Exception as exc:                        # noqa: BLE001
-                    self.db = None
-                    if error is None:
-                        error = exc
-                else:
-                    self._load_worksheets()
+            error = self._reopen_db_after_cloud(error)
         finally:
             self._cloud_syncing = False
         if error is not None:
             msg = str(error)
             self.statusBar().showMessage("Google Drive sync failed: " + msg, 8000)
             return False, msg, None
-        msg = getattr(result, "message", "") or "Google Drive sync complete."
+        msg = _cloud_result_text(result)
         conflict = getattr(result, "conflict_path", None)
-        if conflict and conflict not in msg:
-            msg = msg + f" Conflict copy saved to {conflict}."
         self.statusBar().showMessage(msg, 8000)
         return True, msg, conflict
 
@@ -1144,6 +1213,19 @@ class App(QMainWindow):
             self.statusBar().showMessage(
                 "Google Drive upload failed: " + str(error), 8000)
         elif result is not None:
+            if getattr(result, "action", "") == "conflict":
+                self._cloud_upload_pending = False
+                choice = _ask_cloud_conflict(self, result)
+                if choice is None:
+                    self.statusBar().showMessage(
+                        "Google Drive sync postponed. Both copies and the sync "
+                        "state were left unchanged.", 8000)
+                    return
+                ok, msg, _conflict = self._cloud_resolve_conflict(choice)
+                if not ok:
+                    self.statusBar().showMessage(
+                        "Google Drive sync failed: " + msg, 8000)
+                return
             self.statusBar().showMessage(
                 result.message or "Uploaded to Google Drive", 6000)
         if self._cloud_upload_pending:
@@ -2581,6 +2663,90 @@ def _first_run_path():
     return p
 
 
+def _format_sync_time(value):
+    """Format an RFC3339/ISO timestamp for the conflict prompt."""
+    if not value:
+        return "unknown time"
+    text = str(value).strip()
+    if text.endswith("Z") or text.endswith("z"):
+        text = text[:-1] + "+00:00"
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return str(value)
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc).strftime("%d %b %Y %H:%M UTC")
+
+
+def _format_sync_size(value):
+    return f"{int(value):,} bytes" if value is not None else "size unknown"
+
+
+def _conflict_prompt_box(result):
+    """Build the Drive conflict chooser.
+
+    Returns (box, local_btn, remote_btn, cancel_btn) so it can be inspected
+    by offscreen tests without blocking on exec().
+    """
+    box = QMessageBox()
+    box.setIcon(QMessageBox.Icon.Warning)
+    box.setWindowTitle("Google Drive sync conflict")
+    box.setText(
+        "Both this device and Google Drive have changed since the last sync."
+    )
+    local_time = _format_sync_time(
+        getattr(result, "local_modified_time", None))
+    local_size = _format_sync_size(getattr(result, "local_size", None))
+    remote_time = _format_sync_time(
+        getattr(result, "remote_modified_time", None))
+    remote_size = _format_sync_size(getattr(result, "remote_size", None))
+    box.setInformativeText(
+        "This device: " + local_time + " (" + local_size + ")\n"
+        "Google Drive: " + remote_time + " (" + remote_size + ")\n\n"
+        "Choose which copy to keep. The copy that is not kept is saved as a "
+        "timestamped backup in the backups folder before anything is "
+        "replaced or uploaded.\n\n"
+        "Not now leaves both copies and the sync state unchanged."
+    )
+    local_btn = box.addButton(
+        "Use this device (upload)", QMessageBox.ButtonRole.AcceptRole)
+    remote_btn = box.addButton(
+        "Use Google Drive (download)", QMessageBox.ButtonRole.AcceptRole)
+    cancel_btn = box.addButton("Not now", QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(cancel_btn)
+    box.setEscapeButton(cancel_btn)
+    return box, local_btn, remote_btn, cancel_btn
+
+
+def _conflict_choice_from_clicked(clicked, local_btn, remote_btn):
+    if clicked is local_btn:
+        return "local"
+    if clicked is remote_btn:
+        return "remote"
+    return None
+
+
+def _ask_cloud_conflict(parent, result):
+    """Show the conflict prompt and return 'local', 'remote' or None."""
+    if QApplication.instance() is None:
+        return None
+    box, local_btn, remote_btn, _cancel = _conflict_prompt_box(result)
+    if parent is not None:
+        box.setParent(parent)
+    box.exec()
+    return _conflict_choice_from_clicked(
+        box.clickedButton(), local_btn, remote_btn)
+
+
+def _cloud_result_text(result):
+    msg = getattr(result, "message", "") or "Google Drive sync complete."
+    conflict = getattr(result, "conflict_path", None)
+    if conflict and conflict not in msg:
+        msg = msg + f" Conflict copy saved to {conflict}."
+    return msg
+
+
 def _cloud_startup_sync(path):
     """Pull remote changes before the App opens the .qbs file."""
     try:
@@ -2593,11 +2759,16 @@ def _cloud_startup_sync(path):
             return None
         engine = cloud_sync.SyncEngine(
             client, path, _cloud_state_path(), paths.backups_dir())
-        result = engine.sync()
-        msg = getattr(result, "message", "") or ""
-        conflict = getattr(result, "conflict_path", None)
-        if conflict and conflict not in msg:
-            msg += f" Conflict copy saved to {conflict}."
+        result = engine.sync(on_conflict="ask")
+        if getattr(result, "action", "") == "conflict":
+            choice = _ask_cloud_conflict(None, result)
+            if choice is None:
+                return (
+                    "Google Drive: sync postponed. Both this device and "
+                    "Google Drive have changes; nothing was replaced."
+                )
+            result = engine.resolve_conflict(choice)
+        msg = _cloud_result_text(result)
         return ("Google Drive: " + msg) if msg else None
     except Exception as exc:                                    # noqa: BLE001
         print(f"{__app_name__}: Google Drive startup sync skipped: {exc}",

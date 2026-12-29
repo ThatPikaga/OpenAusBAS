@@ -29,6 +29,24 @@ def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def make_sqlite_bytes(rows=("one",)):
+    tmp = tempfile.mkdtemp(prefix="openausbas-sqlite-test-")
+    try:
+        path = os.path.join(tmp, "sample.qbs")
+        con = sqlite3.connect(path)
+        try:
+            con.execute("CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT)")
+            for name in rows:
+                con.execute("INSERT INTO items (name) VALUES (?)", (name,))
+            con.commit()
+        finally:
+            con.close()
+        with open(path, "rb") as fh:
+            return fh.read()
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 class FakeDrive(CloudDrive):
     """In-memory CloudDrive that mimics the Drive appdata single-file model."""
 
@@ -54,6 +72,7 @@ class FakeDrive(CloudDrive):
             name=REMOTE_FILE_NAME,
             modified_time=self.remote["modified_time"],
             md5=hashlib.md5(self.remote["data"]).hexdigest(),
+            size=len(self.remote["data"]),
         )
 
     def download(self, file_id):
@@ -419,6 +438,157 @@ class TestSyncEngine(CloudSyncTestCase):
     def test_upload_local_missing_local_raises(self):
         with self.assertRaises(CloudSyncError):
             self.engine.upload_local()
+
+    def _create_pending_conflict(self, local_data, remote_data):
+        self.write_local(b"old-local")
+        self.engine.sync()
+        old_state = self.engine.state
+        self.drive.upload_calls.clear()
+
+        self.write_local(local_data)
+        local_dt = datetime(2024, 5, 1, 12, 0, tzinfo=timezone.utc)
+        remote_dt = datetime(2024, 5, 2, 13, 30, tzinfo=timezone.utc)
+        self.set_local_mtime(local_dt)
+        remote_mt = remote_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.drive.set_remote(remote_data, remote_mt, "file-1")
+        return old_state, remote_mt
+
+    def test_sync_ask_conflict_returns_pending_without_mutation(self):
+        changed_local = b"changed-local"
+        changed_remote = b"changed-remote"
+        old_state, remote_mt = self._create_pending_conflict(
+            changed_local, changed_remote
+        )
+        with open(self.state_path, encoding="utf-8") as fh:
+            state_before = fh.read()
+        backups_before = self.backups()
+
+        result = self.engine.sync(on_conflict="ask")
+
+        self.assertEqual(result.action, "conflict")
+        self.assertFalse(result.pulled)
+        self.assertFalse(result.pushed)
+        self.assertIsNone(result.conflict_path)
+        self.assertEqual(
+            result.message,
+            "Both this device and Google Drive have changed since the last sync.",
+        )
+        self.assertEqual(result.local_size, len(changed_local))
+        self.assertEqual(result.remote_size, len(changed_remote))
+        self.assertEqual(
+            result.local_modified_time, "2024-05-01T12:00:00Z"
+        )
+        self.assertEqual(result.remote_modified_time, remote_mt)
+        self.assertEqual(self.read_local(), changed_local)
+        self.assertEqual(self.drive.remote["data"], changed_remote)
+        self.assertEqual(self.engine.state, old_state)
+        self.assertEqual(self.drive.upload_calls, [])
+        self.assertEqual(self.backups(), backups_before)
+        with open(self.state_path, encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), state_before)
+
+        # Asking again (as if the user chose "Not now") changes nothing.
+        second = self.engine.sync(on_conflict="ask")
+        self.assertEqual(second.action, "conflict")
+        self.assertEqual(self.read_local(), changed_local)
+        self.assertEqual(self.drive.remote["data"], changed_remote)
+        self.assertEqual(self.engine.state, old_state)
+        self.assertEqual(self.backups(), backups_before)
+
+    def test_resolve_conflict_local_uploads_and_backs_up_remote(self):
+        changed_local = b"changed-local"
+        changed_remote = b"changed-remote"
+        _old_state, remote_mt = self._create_pending_conflict(
+            changed_local, changed_remote
+        )
+        pending = self.engine.sync(on_conflict="ask")
+        self.assertEqual(pending.action, "conflict")
+
+        result = self.engine.resolve_conflict("local")
+
+        self.assertEqual(result.action, "conflict_uploaded")
+        self.assertTrue(result.pushed)
+        self.assertFalse(result.pulled)
+        self.assertIsNotNone(result.conflict_path)
+        self.assertTrue(
+            os.path.basename(result.conflict_path).startswith(
+                "openausbas-remote-conflict-"
+            )
+        )
+        with open(result.conflict_path, "rb") as fh:
+            self.assertEqual(fh.read(), changed_remote)
+        self.assertEqual(self.read_local(), changed_local)
+        self.assertEqual(self.drive.remote["data"], changed_local)
+        self.assertEqual(self.engine.state["local_hash"], sha256(changed_local))
+        self.assertEqual(
+            self.engine.state["remote_time"],
+            self.drive.remote["modified_time"],
+        )
+        self.assertIn(os.path.basename(result.conflict_path), self.backups())
+        self.assertNotEqual(remote_mt, self.drive.remote["modified_time"])
+
+    def test_resolve_conflict_remote_downloads_and_backs_up_local(self):
+        old_local = make_sqlite_bytes(("old",))
+        new_local = make_sqlite_bytes(("local",))
+        new_remote = make_sqlite_bytes(("remote",))
+        self.write_local(old_local)
+        self.engine.sync()
+        self.write_local(new_local)
+        self.set_local_mtime(datetime(2024, 5, 1, 12, 0, tzinfo=timezone.utc))
+        remote_mt = "2024-05-02T13:30:00.000Z"
+        self.drive.set_remote(new_remote, remote_mt, "file-1")
+
+        pending = self.engine.sync(on_conflict="ask")
+        self.assertEqual(pending.action, "conflict")
+        result = self.engine.resolve_conflict("remote")
+
+        self.assertEqual(result.action, "conflict_downloaded")
+        self.assertTrue(result.pulled)
+        self.assertFalse(result.pushed)
+        self.assertIsNotNone(result.conflict_path)
+        self.assertTrue(
+            os.path.basename(result.conflict_path).startswith(
+                "openausbas-conflict-"
+            )
+        )
+        with open(result.conflict_path, "rb") as fh:
+            self.assertEqual(fh.read(), new_local)
+        self.assertEqual(self.read_local(), new_remote)
+        self.assertEqual(self.engine.state["remote_time"], remote_mt)
+        self.assertEqual(self.engine.state["local_hash"], sha256(new_remote))
+        self.assertIn(os.path.basename(result.conflict_path), self.backups())
+
+    def test_resolve_conflict_remote_invalid_data_keeps_local_and_state(self):
+        old_local = make_sqlite_bytes(("old",))
+        new_local = make_sqlite_bytes(("local",))
+        self.write_local(old_local)
+        self.engine.sync()
+        self.write_local(new_local)
+        local_dt = datetime(2024, 5, 1, 12, 0, tzinfo=timezone.utc)
+        remote_mt = "2024-05-02T13:30:00.000Z"
+        self.set_local_mtime(local_dt)
+        self.drive.set_remote(b"not-a-sqlite-database", remote_mt, "file-1")
+        self.engine.sync(on_conflict="ask")
+        state_before = self.engine.state
+
+        with self.assertRaises(CloudSyncError):
+            self.engine.resolve_conflict("remote")
+
+        self.assertEqual(self.read_local(), new_local)
+        self.assertEqual(self.engine.state, state_before)
+        # The local copy was still backed up before validation failed.
+        local_backups = [
+            name
+            for name in self.backups()
+            if name.startswith("openausbas-conflict-")
+        ]
+        self.assertEqual(len(local_backups), 1)
+
+    def test_resolve_conflict_invalid_choice_raises(self):
+        with self.assertRaises(ValueError):
+            self.engine.resolve_conflict("newest")
+        with self.assertRaises(ValueError):
+            self.engine.sync(on_conflict="newest")
 
     def test_remote_modified_time_with_z_suffix_parses(self):
         dt = cloud_sync._parse_remote_time("2024-09-01T12:34:56.789Z")
@@ -827,6 +997,7 @@ class TestGoogleDriveClientOffline(unittest.TestCase):
         self.assertEqual(
             file_obj.modified_time, "2024-01-01T00:00:00.000Z"
         )
+        self.assertEqual(file_obj.size, 2)
         url = request.call_args[0][0]
         self.assertEqual(
             url,

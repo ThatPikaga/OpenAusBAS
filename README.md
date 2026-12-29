@@ -411,7 +411,7 @@ Google Drive backup is optional, off until you sign in, and uses the same hidden
 
 **Sharing with mobile:** install the mobile app or open the hosted PWA, sign in to the same Google account, and enable its Google Drive sync. Both apps read/write the same hidden `openausbas-sync.qbs` from the Drive app data folder. Changes from one side arrive on the next launch or manual sync on the other.
 
-**Conflicts and safety:** when both sides changed since the last sync, the newer copy wins by modified time; before replacing anything the app saves timestamped conflict copies such as `openausbas-conflict-*.qbs` (local kept) or `openausbas-remote-conflict-*.qbs` (Drive kept) in `backups/`. The client secret is never logged. If cloud dependencies or the network are unavailable, the rest of the app keeps working offline.
+**Conflicts and safety:** when both this device and Google Drive have changed since the last sync (including a first connect with data on both sides), the app asks which copy to keep instead of choosing by modified time. The dialog shows both copies' modified times and sizes with **Use this device (upload)**, **Use Google Drive (download)** and **Not now** (the safe default). The copy that is not kept is always saved first as a timestamped backup in `backups/` (`openausbas-remote-conflict-*.qbs` when keeping this device, `openausbas-conflict-*.qbs` when keeping Google Drive). **Not now** leaves local data, Drive data and sync state untouched; choosing Google Drive validates the downloaded `.qbs` database and reloads the open workbook after replacing the local file. The prompt appears at startup sync, **Sync now**, and automatic upload after edits when the remote copy also changed. The client secret is never logged. If cloud dependencies or the network are unavailable, the rest of the app keeps working offline.
 
 **Publisher setup (one-time, for release builders):**
 
@@ -572,7 +572,7 @@ The demo workbook uses ABN 51 824 753 556, the ATO's checksum-valid sample, beca
 - **Linux shows no window or a Qt platform plugin error.** Try the X11 backend: `QT_QPA_PLATFORM=xcb ./OpenAusBAS`. Qt 6 may need `libxcb-cursor` on some distributions.
 - **Where did it put my file?** `~/Documents/OpenAusBAS/data/` for packaged installs, never next to the app bundle. Point `OPEN_AUS_BAS_HOME` elsewhere to keep records on another disk.
 - **"Sign in with Google is not configured in this build."** This build has no bundled OAuth credentials. Release builders should follow [Publisher setup](#google-drive-sync); end users never enter a Client ID or secret.
-- **Google Drive sync fails or TLS/certificate errors appear.** Use a current release (0.7.1+ bundles the certifi CA store), check your network/proxy and try **Sync now**. If both desktop and mobile changed, look in `backups/` for `openausbas-conflict-*.qbs` or `openausbas-remote-conflict-*.qbs`.
+- **Google Drive sync fails or TLS/certificate errors appear.** Use a current release (0.7.1+ bundles the certifi CA store), check your network/proxy and try **Sync now**. If both desktop and mobile changed, the app asks which copy to keep before replacing anything and saves the copy not kept in `backups/` as `openausbas-conflict-*.qbs` or `openausbas-remote-conflict-*.qbs`.
 - **An update could not install in place.** Running from source, a read-only folder, or a missing asset falls back to the release page; download the per-OS asset manually from [Downloads](#downloads).
 - **A non-SQLite file renamed to `.qbs` is rejected.** The app validates the file and shows a warning instead of a traceback; import a genuine `.qbs` SQLite database.
 - **ABN shows an invalid checksum.** The field uses the modulus-89 checksum, so a typo or wrong digit is flagged. A valid checksum still does not prove the ABN is registered — use ABN Lookup for that.
@@ -600,7 +600,7 @@ The demo workbook uses ABN 51 824 753 556, the ATO's checksum-valid sample, beca
 
 **Is there a server that stores my data?** No. Google Drive sync talks directly from your device to Google Drive using its own OAuth desktop client, and stores one hidden `openausbas-sync.qbs` in Drive's private app data folder — the same file the mobile OpenAusBAS app uses. There is no OpenAusBAS sync service.
 
-**What happens if desktop and mobile both change the file before syncing?** The newer copy wins by modified time, and the app saves timestamped conflict copies in `backups/` before replacing anything. You never silently lose the other side's copy.
+**What happens if desktop and mobile both change the file before syncing?** The desktop app asks which copy to keep (**Use this device** or **Use Google Drive**, with **Not now** as the safe default) and shows both modified times and sizes. The copy not kept is saved as a timestamped backup in `backups/` before anything is uploaded or replaced, so you never silently lose the other side's copy.
 
 **Can I use it without Google Drive?** Yes. Local data, backups and exports work with no Google account; Cloud Backup stays off until you click Sign in with Google.
 

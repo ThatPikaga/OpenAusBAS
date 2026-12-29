@@ -108,15 +108,20 @@ class DriveFile:
     name: str = REMOTE_FILE_NAME
     modified_time: str = ""  # RFC3339
     md5: str = ""
+    size: int = 0
 
 
 @dataclass
 class SyncResult:
-    action: str  # noop | uploaded | downloaded | conflict_uploaded | conflict_downloaded
+    action: str  # noop | uploaded | downloaded | conflict | conflict_uploaded | conflict_downloaded
     message: str
     pulled: bool = False
     pushed: bool = False
     conflict_path: Optional[str] = None
+    local_modified_time: Optional[str] = None
+    local_size: Optional[int] = None
+    remote_modified_time: Optional[str] = None
+    remote_size: Optional[int] = None
 
 
 class CloudDrive:
@@ -434,11 +439,17 @@ class GoogleDriveClient(CloudDrive):
     def _parse_file(payload: Any) -> DriveFile:
         if not isinstance(payload, dict) or not payload.get("id"):
             raise CloudSyncError("Unexpected response from Google Drive.")
+        raw_size = payload.get("size")
+        try:
+            size = int(raw_size) if raw_size not in (None, "") else 0
+        except (TypeError, ValueError):
+            size = 0
         return DriveFile(
             id=str(payload["id"]),
             name=str(payload.get("name") or REMOTE_FILE_NAME),
             modified_time=str(payload.get("modifiedTime") or ""),
             md5=str(payload.get("md5Checksum") or ""),
+            size=size,
         )
 
     def find_file(self) -> Optional[DriveFile]:
@@ -516,6 +527,49 @@ class GoogleDriveClient(CloudDrive):
         except (ValueError, UnicodeDecodeError) as exc:
             raise CloudSyncError("Could not parse Google Drive response.") from exc
         return self._parse_file(payload)
+
+
+def _validate_qbs_bytes(data: bytes) -> None:
+    """Ensure downloaded bytes are a readable SQLite .qbs database."""
+    if not data:
+        raise CloudSyncError("Downloaded Google Drive copy is empty.")
+    try:
+        fd, tmp_path = tempfile.mkstemp(
+            prefix="openausbas-validate-", suffix=".qbs"
+        )
+    except OSError as exc:
+        raise CloudSyncError(
+            f"Could not prepare validation file: {exc}"
+        ) from exc
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        try:
+            con = sqlite3.connect(tmp_path)
+            try:
+                row = con.execute("PRAGMA quick_check").fetchone()
+            finally:
+                con.close()
+        except sqlite3.Error as exc:
+            raise CloudSyncError(
+                "Downloaded Google Drive copy is not a valid .qbs database: "
+                f"{exc}"
+            ) from exc
+        if not row or str(row[0]).lower() != "ok":
+            raise CloudSyncError(
+                "Downloaded Google Drive copy failed database validation."
+            )
+    finally:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+
+
+def _format_local_time(timestamp: float) -> str:
+    return datetime.fromtimestamp(timestamp, tz=timezone.utc).strftime(
+        "%Y-%m-%dT%H:%M:%SZ"
+    )
 
 
 class SyncEngine:
@@ -690,19 +744,38 @@ class SyncEngine:
             pushed=True,
         )
 
-    def sync(self) -> SyncResult:
-        """Run a full startup/manual sync against Drive."""
+    def sync(
+        self,
+        on_conflict: str = "auto",
+        snapshot_path: Optional[str] = None,
+    ) -> SyncResult:
+        """Run a full startup/manual sync against Drive.
+
+        ``on_conflict="auto"`` preserves the legacy behaviour of picking the
+        newer copy by modified time and backing up the losing side. With
+        ``on_conflict="ask"`` a conflict returns a pending ``conflict`` result
+        without modifying the local file, remote file or sync state; call
+        :meth:`resolve_conflict` once the user has chosen.
+        """
+        if on_conflict not in ("auto", "ask"):
+            raise ValueError("on_conflict must be 'auto' or 'ask'")
         remote = self.drive.find_file()
         local_exists = os.path.exists(self.local_path)
         local_bytes = _read_bytes(self.local_path) if local_exists else None
         local_hash = _sha256_bytes(local_bytes) if local_bytes is not None else None
+        if snapshot_path:
+            upload_bytes = _read_bytes(snapshot_path)
+            if not local_exists:
+                local_hash = _sha256_bytes(upload_bytes)
+        else:
+            upload_bytes = local_bytes
 
         if remote is None:
-            if not local_exists:
+            if not local_exists and upload_bytes is None:
                 return SyncResult(
                     action="noop", message="Nothing to sync yet."
                 )
-            uploaded = self.drive.upload(local_bytes)
+            uploaded = self.drive.upload(upload_bytes)
             self._set_state(uploaded.modified_time, local_hash)
             return SyncResult(
                 action="uploaded",
@@ -710,7 +783,7 @@ class SyncEngine:
                 pushed=True,
             )
 
-        if not local_exists:
+        if not local_exists and upload_bytes is None:
             data = self.drive.download(remote.id)
             self._write_local(data)
             self._set_state(remote.modified_time, _sha256_bytes(data))
@@ -742,7 +815,7 @@ class SyncEngine:
             )
 
         if local_changed and not remote_changed:
-            uploaded = self.drive.upload(local_bytes, remote.id)
+            uploaded = self.drive.upload(upload_bytes, remote.id)
             self._set_state(uploaded.modified_time, local_hash)
             return SyncResult(
                 action="uploaded",
@@ -751,13 +824,29 @@ class SyncEngine:
             )
 
         # Both sides changed (or first connect with no state): conflict.
+        local_mtime = os.path.getmtime(self.local_path)
+        local_dt = datetime.fromtimestamp(local_mtime, tz=timezone.utc)
+        remote_dt = _parse_remote_time(remote.modified_time)
+        local_time_text = _format_local_time(local_mtime)
+        local_size = os.path.getsize(self.local_path)
+        remote_size = remote.size if remote.size else None
+
+        if on_conflict == "ask":
+            return SyncResult(
+                action="conflict",
+                message=(
+                    "Both this device and Google Drive have changed since "
+                    "the last sync."
+                ),
+                local_modified_time=local_time_text,
+                local_size=local_size,
+                remote_modified_time=remote.modified_time or None,
+                remote_size=remote_size,
+            )
+
         local_conflict_path = self._write_backup(
             local_bytes, "openausbas-conflict"
         )
-        local_dt = datetime.fromtimestamp(
-            os.path.getmtime(self.local_path), tz=timezone.utc
-        )
-        remote_dt = _parse_remote_time(remote.modified_time)
 
         if remote_dt is not None and remote_dt > local_dt:
             # Backup exists above as the local conflict copy.
@@ -779,7 +868,7 @@ class SyncEngine:
         remote_conflict_path = self._write_backup(
             remote_bytes, "openausbas-remote-conflict"
         )
-        uploaded = self.drive.upload(local_bytes, remote.id)
+        uploaded = self.drive.upload(upload_bytes, remote.id)
         self._set_state(uploaded.modified_time, local_hash)
         return SyncResult(
             action="conflict_uploaded",
@@ -789,4 +878,62 @@ class SyncEngine:
             ),
             pushed=True,
             conflict_path=remote_conflict_path,
+        )
+
+    def resolve_conflict(
+        self,
+        choice: str,
+        snapshot_path: Optional[str] = None,
+    ) -> SyncResult:
+        """Apply the user's choice for a pending conflict.
+
+        The losing copy is always written as a timestamped backup in
+        ``backups/`` before anything is uploaded or replaced.
+        """
+        if choice not in ("local", "remote"):
+            raise ValueError("choice must be 'local' or 'remote'")
+        remote = self.drive.find_file()
+
+        if choice == "local":
+            if not os.path.exists(self.local_path) and not snapshot_path:
+                raise CloudSyncError(
+                    f"Local data file not found: {self.local_path}"
+                )
+            backup_path = None
+            if remote is not None:
+                remote_bytes = self.drive.download(remote.id)
+                backup_path = self._write_backup(
+                    remote_bytes, "openausbas-remote-conflict"
+                )
+            self.upload_local(snapshot_path)
+            return SyncResult(
+                action="conflict_uploaded",
+                message=(
+                    "Kept this device's copy and uploaded it to Google Drive; "
+                    "the Google Drive copy was backed up."
+                ),
+                pushed=True,
+                conflict_path=backup_path,
+            )
+
+        if remote is None:
+            raise CloudSyncError("No Google Drive copy to download.")
+        backup_path = None
+        if os.path.exists(self.local_path):
+            local_bytes = _read_bytes(self.local_path)
+            backup_path = self._write_backup(
+                local_bytes, "openausbas-conflict"
+            )
+        data = self.drive.download(remote.id)
+        _validate_qbs_bytes(data)
+        self._write_local(data)
+        self._set_state(remote.modified_time, _sha256_bytes(data))
+        return SyncResult(
+            action="conflict_downloaded",
+            message=(
+                "Kept the Google Drive copy and replaced this device's copy; "
+                "your previous local copy was backed up."
+            ),
+            pulled=True,
+            conflict_path=backup_path,
         )

@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.7.2
+
+### Added
+
+- **Google Drive conflict chooser:** when both this device and Google Drive
+  have changed since the last sync (or on first connect with data on both
+  sides), the desktop app now asks which copy to keep instead of silently
+  choosing by modified time. The dialog shows each copy's modified time and
+  size (human-readable) with **Use this device (upload)** and **Use Google
+  Drive (download)** buttons, plus a safe default **Not now** option. The copy
+  that is not kept is saved as a timestamped backup in `backups/` before
+  anything is uploaded or replaced; choosing **Not now** leaves local data,
+  Drive data and the sync state untouched, and choosing Google Drive reloads
+  the open workbook after validating the downloaded database. This prompt is
+  wired into startup sync, **Sync now**, and automatic upload-after-edits.
+
+### Changed
+
+- Version bumped to 0.7.2.
+
+
 ## 0.7.1
 
 ### Fixed
