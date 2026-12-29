@@ -59,6 +59,29 @@ On Windows use `py -3 -m venv .venv`, `.venv\Scripts\python -m pip install -r re
 
 ### Install instructions by platform
 
+**Not technical? Start here.** Pick your computer below and follow the numbered steps. You never need to type commands, install Python or know what a terminal is.
+
+#### Windows (most PCs)
+
+1. Open the [latest release](https://github.com/ThatPikaga/OpenAusBAS/releases/latest) and click **`OpenAusBAS-Windows-x86_64.exe`** (use the `arm64` one only if you have a Windows on ARM laptop).
+2. When the download finishes, double-click the file in your Downloads folder.
+3. If a blue box says *Windows protected your PC*, click **More info**, then **Run anyway**. This shows because the app is not signed with a paid certificate yet; it is safe to run.
+4. OpenAusBAS opens. Create a new worksheet or click **Import .qbs** to open a file you already have. To try it first, download `OpenAusBAS-demo.qbs` from the same release page.
+
+#### Mac
+
+1. Open the [latest release](https://github.com/ThatPikaga/OpenAusBAS/releases/latest). Check your chip first: Apple menu → **About This Mac**. "Apple M…" means use **arm64**; "Intel" means use **x86_64**.
+2. Click the **`.dmg`** file for your chip. It downloads to your Downloads folder.
+3. Double-click the `.dmg`. A window opens with **OpenAusBAS** and an **Applications** shortcut. Drag OpenAusBAS onto Applications.
+4. Open **Applications**, **right-click** OpenAusBAS and choose **Open**, then click **Open** again. You only need to do this the first time, because the app is not notarised yet.
+5. If macOS still refuses, open the Terminal app and paste `xattr -dr com.apple.quarantine /Applications/OpenAusBAS.app`, then press Return and open it again.
+
+#### Linux (Ubuntu, Mint, Fedora and most others)
+
+1. Download **`OpenAusBAS-Linux-x86_64.tar.gz`** (or `arm64` for ARM boards such as Raspberry Pi) from the [latest release](https://github.com/ThatPikaga/OpenAusBAS/releases/latest).
+2. Double-click the file and choose **Extract** to a folder such as Home → `openausbas`.
+3. Open the extracted folder and double-click **`OpenAusBAS`**. If it asks, choose **Run**. (Or right-click → Properties → Permissions → tick *Allow executing as program*.)
+
 #### Omarchy / Arch one-liner
 
 ```bash
@@ -67,9 +90,9 @@ curl -fsSL https://raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/packag
 
 This downloads the Linux tar.gz for your architecture, installs it to `~/.local/opt/openausbas`, links `~/.local/bin/OpenAusBAS`, and writes an app-launcher entry. Re-running it is safe; older `~/.local/opt/openausbas-desktop` installs are migrated to the new launcher.
 
-#### Other Linux (x86_64 or arm64)
+#### Linux from the command line (optional)
 
-Replace `x86_64` with `arm64` in both the URL and comment if you are on arm64:
+For people comfortable with a terminal. Replace `x86_64` with `arm64` on ARM machines:
 
 ```bash
 mkdir -p ~/.local/opt/openausbas
@@ -92,9 +115,9 @@ Start-Process $out
 
 The executable is unsigned, so SmartScreen may warn: choose **More info**, then **Run anyway**.
 
-#### macOS (Apple Silicon arm64 or Intel x86_64)
+#### macOS, command-line details
 
-Download the `.dmg` (recommended) or `.zip` for your Mac from [Downloads](#downloads), open the disk image, and drag `OpenAusBAS.app` into Applications. The app is ad-hoc signed, **not notarized**: right-click `OpenAusBAS.app` and choose **Open** the first time, or clear the quarantine flag:
+The app is ad-hoc signed, **not notarized**: right-click `OpenAusBAS.app` and choose **Open** the first time, or clear the quarantine flag:
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/OpenAusBAS.app
@@ -518,6 +541,16 @@ python3 -m venv .venv
 ```
 
 On Linux CI, tests run with `QT_QPA_PLATFORM=offscreen`. Run `python3 tools/check_readme.py` (without `--offline`) when online to also validate external badge/release links.
+
+### Build it yourself (if your computer has no download)
+
+Every platform has a build script that makes the app on your own computer. It needs internet for the first run (about 200 MB of parts, roughly 5–10 minutes) and then works offline.
+
+- **Windows:** first install Python 3 from [python.org](https://www.python.org/downloads/windows/) and tick **Add python.exe to PATH**. Then download the source (green **Code** button → *Download ZIP*), unzip it, and **double-click `packaging\build-windows.bat`**. When it finishes, `OpenAusBAS-Windows-<arch>.exe` is in your **Downloads** folder.
+- **Mac:** open **Terminal** (Applications → Utilities), type `cd ` (with a space), drag the unzipped OpenAusBAS folder into the Terminal window, press Return, then type `sh packaging/build-macos.sh` and press Return. The `.dmg` and `.zip` appear in Downloads. Install Apple's command line tools first if asked (`xcode-select --install`).
+- **Linux:** open a terminal in the OpenAusBAS folder and run `sh packaging/build-linux.sh`. The `.tar.gz` lands in Downloads.
+
+Each script's output is the same as the release downloads above.
 
 ### Building release artifacts
 
