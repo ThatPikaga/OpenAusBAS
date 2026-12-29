@@ -1,7 +1,7 @@
-"""OpenAusBAS-Desktop - PySide6 desktop GUI for the independent .qbs reader/editor.
+"""OpenAusBAS - PySide6 desktop GUI for the independent .qbs reader/editor.
 
 Cross-platform: same code runs on macOS, Linux and Windows.
-All files OpenAusBAS-Desktop creates stay inside its own folder (see paths.py).
+All files OpenAusBAS creates stay inside its own folder (see paths.py).
 """
 import os
 import sys
@@ -49,7 +49,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import __app_name__, file_dialog, icons, paths, reports, theme
+from . import __app_name__, file_dialog, icons, paths, reports, theme, ui_tutorial
 from . import abn as abn_mod
 from . import bas as bas_mod
 from . import pdf as pdf_mod
@@ -61,26 +61,32 @@ from .ui_health import DataHealthTab
 from .ui_settings import SettingsDialog
 
 SETTINGS_ORG = "OpenAusBAS"
-SETTINGS_APP = "OpenAusBAS-Desktop"
-LEGACY_SETTINGS_APP = "OpenAusBAS"
+SETTINGS_APP = __app_name__
+# Older builds stored the same organisation with the "OpenAusBAS-Desktop"
+# application name. Copy any values that are missing from the canonical store
+# so existing preferences and Google sync details survive the rename back.
+LEGACY_SETTINGS_APPS = ("OpenAusBAS-Desktop",)
 
 
 def _make_settings():
-    """New QSettings, copying legacy OpenAusBAS values when missing."""
+    """QSettings for the app, migrating values from older app names."""
     settings = QSettings(SETTINGS_ORG, SETTINGS_APP)
-    try:
-        legacy = QSettings(SETTINGS_ORG, LEGACY_SETTINGS_APP)
-        legacy_keys = legacy.allKeys()
-    except Exception:
-        legacy_keys = []
     changed = False
-    for key in legacy_keys:
+    for legacy_app in LEGACY_SETTINGS_APPS:
+        if legacy_app == SETTINGS_APP:
+            continue
         try:
-            if not settings.contains(key):
-                settings.setValue(key, legacy.value(key))
-                changed = True
+            legacy = QSettings(SETTINGS_ORG, legacy_app)
+            legacy_keys = legacy.allKeys()
         except Exception:
             continue
+        for key in legacy_keys:
+            try:
+                if not settings.contains(key):
+                    settings.setValue(key, legacy.value(key))
+                    changed = True
+            except Exception:
+                continue
     if changed:
         settings.sync()
     return settings
@@ -666,6 +672,7 @@ class App(QMainWindow):
         self.tabs.setIconSize(QSize(icon_size, icon_size))
         lay.addWidget(self.tabs)
         self.tables = {}
+        self.entry_panels = {}
         self.filter_boxes = {}
         self.search_boxes = {}
         self.entries = {}
@@ -717,7 +724,9 @@ class App(QMainWindow):
 
             body = QHBoxLayout()
             if kind in ("income", "expenses"):
-                body.addWidget(self._make_entry_panel(kind))
+                panel = self._make_entry_panel(kind)
+                self.entry_panels[kind] = panel
+                body.addWidget(panel)
             t = QTableWidget(0, len(cols))
             t.setHorizontalHeaderLabels(cols)
             t.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -846,6 +855,17 @@ class App(QMainWindow):
     def _open_settings(self):
         dlg = SettingsDialog(self)
         dlg.exec()
+
+    def show_tutorial(self):
+        """Replay the in-app coach-mark tour."""
+        return ui_tutorial.show_tutorial(self, self.settings)
+
+    def _maybe_show_tutorial(self):
+        try:
+            return ui_tutorial.maybe_show_tutorial(self, self.settings)
+        except Exception as exc:                                # noqa: BLE001
+            print(f"{__app_name__}: tutorial skipped: {exc}", file=sys.stderr)
+            return None
 
     def _confirm_duplicate(self, kind, data, exclude_id=None):
         if not self.ws:
@@ -1163,6 +1183,12 @@ class App(QMainWindow):
             self.calc_tab.apply_theme()
         if hasattr(self, "health_tab"):
             self.health_tab.apply_theme()
+        overlay = getattr(self, "_tutorial_overlay", None)
+        if overlay is not None:
+            try:
+                overlay.apply_theme()
+            except RuntimeError:
+                self._tutorial_overlay = None
         self.update()
 
     def _make_watermark(self):
@@ -2610,7 +2636,14 @@ def main(path=None):
     win.show()
     if not win.ws:
         # Fresh data file (or empty workbook): ask for the first worksheet.
-        QTimer.singleShot(0, win._new_worksheet)
+        def _first_worksheet_then_tutorial():
+            win._new_worksheet()
+            QTimer.singleShot(250, win._maybe_show_tutorial)
+
+        QTimer.singleShot(0, _first_worksheet_then_tutorial)
+    else:
+        # Non-blocking first-launch tour; persists tutorial_seen once dismissed.
+        QTimer.singleShot(400, win._maybe_show_tutorial)
     app.exec()
 
 

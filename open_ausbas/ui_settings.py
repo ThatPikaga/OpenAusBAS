@@ -1,5 +1,5 @@
-"""Settings dialog: UI layout, sound effects and Google Drive backup."""
-from PySide6.QtCore import QThread, Signal
+"""Settings dialog: UI layout, sound effects, tutorial and Google Drive backup."""
+from PySide6.QtCore import QThread, QTimer, Signal
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -69,11 +69,19 @@ class SettingsDialog(QDialog):
         tabs.addTab(self._cloud_tab(), "Cloud Backup")
         root.addWidget(tabs)
 
+        footer = QHBoxLayout()
+        self.tutorial_btn = QPushButton("Tutorial")
+        self.tutorial_btn.setToolTip("Replay the in-app tour of the main window")
+        self.tutorial_btn.clicked.connect(self._replay_tutorial)
+        footer.addWidget(self.tutorial_btn)
+        footer.addStretch(1)
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
                               | QDialogButtonBox.StandardButton.Cancel)
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
-        root.addWidget(bb)
+        footer.addWidget(bb)
+        root.addLayout(footer)
+        self.tutorial_requested = False
         self._refresh_cloud_status()
 
     # ---- tabs ------------------------------------------------------------
@@ -207,6 +215,14 @@ class SettingsDialog(QDialog):
 
     def _toggle_cloud_auto(self, checked):
         self.app._set_cloud_auto_sync(checked, persist=True)
+
+    # ---- tutorial --------------------------------------------------------
+    def _replay_tutorial(self):
+        self.tutorial_requested = True
+        self.reject()
+        show = getattr(self.app, "show_tutorial", None)
+        if callable(show):
+            QTimer.singleShot(0, show)
 
     # ---- cloud -----------------------------------------------------------
     def _refresh_cloud_status(self, extra=None):

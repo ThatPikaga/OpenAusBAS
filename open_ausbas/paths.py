@@ -1,4 +1,4 @@
-"""Where OpenAusBAS-Desktop keeps its files.
+"""Where OpenAusBAS keeps its files.
 
   <root>/              the app folder when running from source
   <root>/data/         working .qbs copy OpenAusBAS opens
@@ -34,9 +34,9 @@ def resource_path(*parts):
 def config_file():
     """Location of the small file that remembers the chosen data folder.
 
-    The path intentionally stays under the original ``OpenAusBAS`` name so
-    existing installs keep their chosen folder, Google Drive token and sync
-    state after the desktop app was renamed to OpenAusBAS-Desktop.
+    The path intentionally stays under ``OpenAusBAS`` so existing installs
+    keep their chosen folder, Google Drive token and sync state across app
+    name changes.
     """
     if sys.platform == "win32":
         base = os.environ.get("APPDATA") or os.path.expanduser("~")
