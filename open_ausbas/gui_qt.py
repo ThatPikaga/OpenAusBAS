@@ -813,13 +813,10 @@ class App(QMainWindow):
         theme.set_layout(name)
         self._apply_theme()
 
-    def apply_settings(self, layout, sound_enabled, cloud_id, cloud_secret,
-                       cloud_auto):
+    def apply_settings(self, layout, sound_enabled, cloud_auto):
         theme.set_layout(layout)
         self.settings.setValue("layout", theme.layout_name())
         self._set_sound_enabled(sound_enabled)
-        self.settings.setValue("cloud_client_id", cloud_id or "")
-        self.settings.setValue("cloud_client_secret", cloud_secret or "")
         self._set_cloud_auto_sync(cloud_auto, persist=False)
         self.settings.sync()
         self._apply_theme()
@@ -847,35 +844,41 @@ class App(QMainWindow):
         except OSError:
             pass
 
-    def save_cloud_credentials(self, client_id, client_secret):
-        old_id = str(self.settings.value("cloud_client_id", "") or "")
-        new_id = (client_id or "").strip()
-        if old_id.strip() != new_id:
-            self.reset_cloud_state()
-        self.settings.setValue("cloud_client_id", new_id)
-        self.settings.setValue("cloud_client_secret", (client_secret or "").strip())
-        self.settings.sync()
-
     def save_cloud_email(self, email):
         self.settings.setValue("cloud_email", email or "")
         self.settings.sync()
+
+    def cloud_oauth_config(self):
+        """App-owned Google OAuth config, with legacy QSettings fallback."""
+        from . import cloud_sync
+        cfg = cloud_sync.load_google_oauth_config()
+        if cfg.configured:
+            return cfg
+        legacy_id = str(self.settings.value("cloud_client_id", "") or "").strip()
+        legacy_secret = str(self.settings.value("cloud_client_secret", "") or "").strip()
+        if legacy_id:
+            return cloud_sync.GoogleOAuthConfig(legacy_id, legacy_secret)
+        return cfg
 
     # ---- Google Drive sync ----------------------------------------------
     def cloud_status_info(self):
         try:
             from . import cloud_sync
         except Exception as exc:                                # noqa: BLE001
-            return {"available": False, "connected": False, "email": None,
+            return {"available": False, "configured": False, "connected": False,
+                    "email": None,
                     "detail": "Google Drive sync is unavailable: " + str(exc)}
         try:
             client = cloud_sync.GoogleDriveClient(paths.config_dir())
             connected = bool(client.is_connected)
+            configured = bool(self.cloud_oauth_config().configured)
         except Exception as exc:                                # noqa: BLE001
-            return {"available": True, "connected": False, "email": None,
+            return {"available": True, "configured": False, "connected": False,
+                    "email": None,
                     "detail": "Google Drive status error: " + str(exc)}
         email = str(self.settings.value("cloud_email", "") or "") or None
-        return {"available": True, "connected": connected, "email": email,
-                "detail": None}
+        return {"available": True, "configured": configured,
+                "connected": connected, "email": email, "detail": None}
 
     def cloud_disconnect(self):
         if hasattr(self, "_cloud_upload_timer"):

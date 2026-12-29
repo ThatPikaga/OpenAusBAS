@@ -31,6 +31,13 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt -r requirements-build.txt
 
+      - name: Configure Google OAuth client
+        env:
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+        run: |
+          python -c "import json,os; cid=(os.environ.get('GOOGLE_OAUTH_CLIENT_ID') or '').strip(); open('open_ausbas/assets/google_oauth.json','w',encoding='utf-8').write(json.dumps({'client_id': cid, 'client_secret': (os.environ.get('GOOGLE_OAUTH_CLIENT_SECRET') or '').strip()}, indent=2)) if cid else None"
+
       - name: Build
         run: python packaging/build.py
 

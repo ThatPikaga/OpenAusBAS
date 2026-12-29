@@ -9,7 +9,6 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QHBoxLayout,
     QLabel,
-    QLineEdit,
     QMessageBox,
     QPushButton,
     QTabWidget,
@@ -31,17 +30,16 @@ class CloudConnectThread(QThread):
 
     done = Signal(object, object)
 
-    def __init__(self, client_id, client_secret, parent=None):
+    def __init__(self, oauth_config, parent=None):
         super().__init__(parent)
-        self.client_id = client_id
-        self.client_secret = client_secret
+        self.oauth_config = oauth_config
 
     def run(self):
         try:
             from . import cloud_sync
             client = cloud_sync.GoogleDriveClient(paths.config_dir())
-            email = client.connect(self.client_id, self.client_secret,
-                                   open_browser=True)
+            email = client.connect(open_browser=True,
+                                   oauth_config=self.oauth_config)
             self.done.emit(email, None)
         except Exception as exc:                                # noqa: BLE001
             self.done.emit(None, exc)
@@ -56,7 +54,7 @@ class SettingsDialog(QDialog):
         self._original_cloud_auto = bool(getattr(app, "_cloud_auto_sync", True))
         self._connect_thread = None
         self.setWindowTitle("Settings - " + __app_name__)
-        self.setMinimumWidth(540)
+        self.setMinimumSize(580, 430)
 
         root = QVBoxLayout(self)
         tabs = QTabWidget()
@@ -120,24 +118,13 @@ class SettingsDialog(QDialog):
         self.cloud_status.setObjectName("sectionTitle")
         v.addWidget(self.cloud_status)
 
-        form = QFormLayout()
-        self.cloud_id = QLineEdit(str(self.app.settings.value("cloud_client_id", "") or ""))
-        self.cloud_id.setPlaceholderText("Google OAuth desktop client ID")
-        form.addRow("Client ID", self.cloud_id)
-        self.cloud_secret = QLineEdit(
-            str(self.app.settings.value("cloud_client_secret", "") or ""))
-        self.cloud_secret.setEchoMode(QLineEdit.EchoMode.Password)
-        self.cloud_secret.setPlaceholderText("Optional client secret")
-        form.addRow("Client secret", self.cloud_secret)
-        v.addLayout(form)
-
         self.cloud_auto = QCheckBox("Sync automatically")
         self.cloud_auto.setChecked(bool(getattr(self.app, "_cloud_auto_sync", True)))
         self.cloud_auto.toggled.connect(self._toggle_cloud_auto)
         v.addWidget(self.cloud_auto)
 
         row = QHBoxLayout()
-        self.connect_btn = QPushButton("Connect Google Drive")
+        self.connect_btn = QPushButton("Sign in with Google")
         self.connect_btn.clicked.connect(self._on_connect)
         row.addWidget(self.connect_btn)
         self.sync_btn = QPushButton("Sync now")
@@ -150,11 +137,14 @@ class SettingsDialog(QDialog):
         v.addLayout(row)
 
         hint = QLabel(
-            "Backup uses your own Google OAuth desktop client (Drive appdata "
-            "scope). The token stays in the local config folder; the secret is "
-            "never logged. With automatic sync on, the desktop app checks "
-            "Google Drive at launch and uploads after changes. Conflicts keep "
-            "timestamped copies in the backups folder.")
+            "Click Sign in with Google to open Google sign-in and the account "
+            "chooser in your browser, then approve Drive app data access. "
+            "Your records are stored in your own Google Drive appdata folder; "
+            "there is no OpenAusBAS server. The sign-in token stays in the "
+            "local config folder with user-only permissions. With automatic "
+            "sync on, the desktop app checks Google Drive at launch and "
+            "uploads after changes. Conflicts keep timestamped copies in the "
+            "backups folder.")
         hint.setWordWrap(True)
         hint.setObjectName("muted")
         v.addWidget(hint)
@@ -177,6 +167,7 @@ class SettingsDialog(QDialog):
     def _refresh_cloud_status(self, extra=None):
         info = self.app.cloud_status_info()
         available = info.get("available", False)
+        configured = info.get("configured", False)
         connected = info.get("connected", False)
         email = info.get("email")
         if not available:
@@ -187,29 +178,29 @@ class SettingsDialog(QDialog):
             text = "Connected to Google Drive"
             if email:
                 text += f" ({email})"
+        elif not configured:
+            text = ("Not connected \u2014 Sign in with Google is not configured "
+                    "in this build.")
         else:
             text = "Not connected to Google Drive"
         if extra:
             text += "\n" + str(extra)
         self.cloud_status.setText(text)
-        self.connect_btn.setEnabled(available and self._connect_thread is None)
-        self.sync_btn.setEnabled(available and connected and self._connect_thread is None)
-        self.disconnect_btn.setEnabled(available and connected and self._connect_thread is None)
+        busy = self._connect_thread is not None
+        self.connect_btn.setEnabled(available and configured and not busy)
+        self.sync_btn.setEnabled(available and connected and not busy)
+        self.disconnect_btn.setEnabled(available and connected and not busy)
 
     def _on_connect(self):
-        client_id = self.cloud_id.text().strip()
-        client_secret = self.cloud_secret.text().strip()
-        if not client_id:
+        config = self.app.cloud_oauth_config()
+        if not config.configured:
             QMessageBox.information(
-                self, "Google Drive",
-                "Enter your Google OAuth Client ID first.\n\nCreate a "
-                "Desktop app OAuth client in Google Cloud Console and enable "
-                "the Drive API.")
+                self, "Sign in with Google",
+                "Sign in with Google is not configured in this build.\n\n"
+                "Release builds must provide app OAuth credentials (see "
+                "README: Publisher setup).")
             return
-        self.app.save_cloud_credentials(client_id, client_secret)
-        self.cloud_status.setText(
-            "Waiting for Google sign-in in your browser...")
-        self._connect_thread = CloudConnectThread(client_id, client_secret, self)
+        self._connect_thread = CloudConnectThread(config, self)
         self._connect_thread.done.connect(self._connect_done)
         self._refresh_cloud_status()
         self.cloud_status.setText(
@@ -264,8 +255,6 @@ class SettingsDialog(QDialog):
         self.app.apply_settings(
             layout=self.layout_combo.currentData() or "classic",
             sound_enabled=self.sound_check.isChecked(),
-            cloud_id=self.cloud_id.text().strip(),
-            cloud_secret=self.cloud_secret.text().strip(),
             cloud_auto=self.cloud_auto.isChecked(),
         )
         super().accept()

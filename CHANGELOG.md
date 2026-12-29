@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Single-click **Sign in with Google** in **Settings → Cloud Backup**: opens
+  Google sign-in and the account chooser in the system browser using the
+  app's own OAuth desktop client (loopback PKCE flow), then finishes in the
+  app. End users no longer see or enter a Client ID or Client secret.
+
+### Changed
+
+- Removed the user-entered Client ID/Client secret fields from the Cloud
+  Backup tab; tokens from earlier releases remain valid.
+- Added bundled app OAuth configuration (`assets/google_oauth.json`) with
+  environment-variable overrides and legacy QSettings fallback. Release builds
+  inject credentials from repository secrets; unconfigured builds show a
+  clear developer-facing message instead of asking end users for a client ID.
+
 ## 0.5.0
 
 ### Added

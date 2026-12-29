@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -18,7 +19,9 @@ from open_ausbas.cloud_sync import (
     CloudSyncError,
     DriveFile,
     GoogleDriveClient,
+    GoogleOAuthConfig,
     SyncEngine,
+    load_google_oauth_config,
 )
 
 
@@ -526,6 +529,111 @@ class TestSnapshot(CloudSyncTestCase):
             os.unlink(snap_path)
 
 
+class TestGoogleOAuthConfig(unittest.TestCase):
+    def test_from_dict_simple(self):
+        cfg = GoogleOAuthConfig.from_dict(
+            {"client_id": "  app-id  ", "client_secret": "  app-secret "}
+        )
+        self.assertTrue(cfg.configured)
+        self.assertEqual(cfg.client_id, "app-id")
+        self.assertEqual(cfg.client_secret, "app-secret")
+
+    def test_from_dict_installed_app_format(self):
+        cfg = GoogleOAuthConfig.from_dict(
+            {
+                "installed": {
+                    "client_id": " installed-id ",
+                    "client_secret": " installed-secret ",
+                    "redirect_uris": ["http://localhost"],
+                }
+            }
+        )
+        self.assertTrue(cfg.configured)
+        self.assertEqual(cfg.client_id, "installed-id")
+        self.assertEqual(cfg.client_secret, "installed-secret")
+
+    def test_from_dict_invalid_or_missing_is_unconfigured(self):
+        for data in (
+            None,
+            [],
+            {},
+            {"client_id": "   ", "client_secret": "secret"},
+            {"client_id": 123, "client_secret": 456},
+            {"installed": "not-a-dict"},
+        ):
+            cfg = GoogleOAuthConfig.from_dict(data)
+            self.assertFalse(cfg.configured, data)
+        empty = GoogleOAuthConfig()
+        self.assertFalse(empty.configured)
+
+    def test_load_env_precedence(self):
+        env = {
+            "OPENAUSBAS_GOOGLE_CLIENT_ID": "  new-id ",
+            "OPENAUSBAS_GOOGLE_CLIENT_SECRET": " new-secret ",
+            "GOOGLE_OAUTH_CLIENT_ID": "old-id",
+            "GOOGLE_OAUTH_CLIENT_SECRET": "old-secret",
+        }
+        with mock.patch.dict(os.environ, env, clear=True):
+            cfg = load_google_oauth_config(asset_path="/does/not/exist.json")
+        self.assertEqual(cfg.client_id, "new-id")
+        self.assertEqual(cfg.client_secret, "new-secret")
+
+    def test_load_env_falls_back_to_google_oauth_vars(self):
+        env = {
+            "GOOGLE_OAUTH_CLIENT_ID": " fallback-id ",
+            "GOOGLE_OAUTH_CLIENT_SECRET": " fallback-secret ",
+        }
+        with mock.patch.dict(os.environ, env, clear=True):
+            cfg = load_google_oauth_config(asset_path="/does/not/exist.json")
+        self.assertEqual(cfg.client_id, "fallback-id")
+        self.assertEqual(cfg.client_secret, "fallback-secret")
+
+    def test_load_from_asset_file(self):
+        tmp = tempfile.mkdtemp(prefix="openausbas-oauth-test-")
+        try:
+            asset = os.path.join(tmp, "google_oauth.json")
+            with open(asset, "w", encoding="utf-8") as fh:
+                json.dump(
+                    {"client_id": "asset-id", "client_secret": "asset-secret"}, fh
+                )
+            with mock.patch.dict(os.environ, {}, clear=True):
+                cfg = load_google_oauth_config(asset_path=asset)
+            self.assertTrue(cfg.configured)
+            self.assertEqual(cfg.client_id, "asset-id")
+            self.assertEqual(cfg.client_secret, "asset-secret")
+
+            with open(asset, "w", encoding="utf-8") as fh:
+                json.dump(
+                    {
+                        "installed": {
+                            "client_id": "asset-installed-id",
+                            "client_secret": "s",
+                        }
+                    },
+                    fh,
+                )
+            with mock.patch.dict(os.environ, {}, clear=True):
+                cfg = load_google_oauth_config(asset_path=asset)
+            self.assertEqual(cfg.client_id, "asset-installed-id")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_load_missing_or_invalid_asset_is_unconfigured(self):
+        tmp = tempfile.mkdtemp(prefix="openausbas-oauth-test-")
+        try:
+            bad = os.path.join(tmp, "bad.json")
+            with open(bad, "w", encoding="utf-8") as fh:
+                fh.write("not json")
+            with mock.patch.dict(os.environ, {}, clear=True):
+                self.assertFalse(load_google_oauth_config(asset_path=bad).configured)
+                missing = os.path.join(tmp, "missing.json")
+                self.assertFalse(
+                    load_google_oauth_config(asset_path=missing).configured
+                )
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 class TestGoogleDriveClientOffline(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="openausbas-gdrive-test-")
@@ -549,10 +657,124 @@ class TestGoogleDriveClientOffline(unittest.TestCase):
         client.disconnect()
         self.assertFalse(os.path.exists(client.token_path))
 
-    def test_connect_requires_client_id(self):
+    def test_connect_unconfigured_raises_without_opening_browser(self):
         client = GoogleDriveClient(self.tmp)
-        with self.assertRaises(CloudSyncError):
-            client.connect("")
+        with mock.patch.object(client, "_import_flow") as import_flow:
+            with self.assertRaisesRegex(
+                CloudSyncError,
+                "Sign in with Google is not configured in this build\\.",
+            ):
+                client.connect(oauth_config=GoogleOAuthConfig())
+        self.assertFalse(import_flow.called)
+
+    def test_connect_uses_app_oauth_config_and_saves_token(self):
+        payload = base64.urlsafe_b64encode(
+            json.dumps({"email": "user@example.com"}).encode("utf-8")
+        ).decode("ascii").rstrip("=")
+
+        class FakeCreds:
+            token = "tok"
+            valid = True
+            expired = False
+            refresh_token = "refresh"
+            id_token = "x." + payload + ".y"
+
+            def to_json(self):
+                return json.dumps(
+                    {"token": self.token, "refresh_token": self.refresh_token}
+                )
+
+        calls = {}
+        creds = FakeCreds()
+
+        class FakeFlow:
+            @classmethod
+            def from_client_config(cls, config, scopes):
+                calls["config"] = config
+                calls["scopes"] = scopes
+                return cls()
+
+            def run_local_server(self, **kwargs):
+                calls["run"] = kwargs
+                return creds
+
+        config = GoogleOAuthConfig("app-id", "app-secret")
+        client = GoogleDriveClient(self.tmp)
+        client._import_flow = lambda: FakeFlow
+        client._import_credentials = lambda: (object, object)
+        email = client.connect(open_browser=False, oauth_config=config)
+        self.assertEqual(email, "user@example.com")
+        installed = calls["config"]["installed"]
+        self.assertEqual(installed["client_id"], "app-id")
+        self.assertEqual(installed["client_secret"], "app-secret")
+        self.assertEqual(installed["redirect_uris"], ["http://localhost"])
+        self.assertEqual(calls["scopes"], SCOPES)
+        self.assertEqual(calls["run"]["port"], 0)
+        self.assertIs(calls["run"]["open_browser"], False)
+        self.assertIs(calls["run"]["autogenerate_code_verifier"], True)
+        self.assertTrue(os.path.exists(client.token_path))
+        with open(client.token_path, encoding="utf-8") as fh:
+            self.assertEqual(json.load(fh)["token"], "tok")
+
+    def test_connect_uses_stored_oauth_config(self):
+        calls = {}
+
+        class FakeCreds:
+            token = "tok"
+            valid = True
+            expired = False
+            refresh_token = "refresh"
+            id_token = None
+
+            def to_json(self):
+                return json.dumps({"token": self.token})
+
+        class FakeFlow:
+            @classmethod
+            def from_client_config(cls, config, scopes):
+                calls["config"] = config
+                return cls()
+
+            def run_local_server(self, **kwargs):
+                return FakeCreds()
+
+        client = GoogleDriveClient(
+            self.tmp, oauth_config=GoogleOAuthConfig("stored-id", "stored-secret")
+        )
+        client._import_flow = lambda: FakeFlow
+        client._import_credentials = lambda: (object, object)
+        with mock.patch.object(
+            client, "_request", side_effect=CloudSyncError("offline")
+        ):
+            email = client.connect(open_browser=False)
+        self.assertIsNone(email)
+        self.assertEqual(
+            calls["config"]["installed"]["client_id"], "stored-id"
+        )
+
+    def test_connect_uses_env_config_by_default(self):
+        calls = {}
+
+        class FakeFlow:
+            @classmethod
+            def from_client_config(cls, config, scopes):
+                calls["config"] = config
+                return cls()
+
+            def run_local_server(self, **kwargs):
+                raise RuntimeError("cancelled")
+
+        client = GoogleDriveClient(self.tmp)
+        client._import_flow = lambda: FakeFlow
+        client._import_credentials = lambda: (object, object)
+        env = {
+            "OPENAUSBAS_GOOGLE_CLIENT_ID": "env-id",
+            "OPENAUSBAS_GOOGLE_CLIENT_SECRET": "env-secret",
+        }
+        with mock.patch.dict(os.environ, env, clear=True):
+            with self.assertRaises(CloudSyncError):
+                client.connect(open_browser=False)
+        self.assertEqual(calls["config"]["installed"]["client_id"], "env-id")
 
     def test_token_saved_with_0600_permissions(self):
         class FakeCreds:

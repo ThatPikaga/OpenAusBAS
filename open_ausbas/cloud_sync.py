@@ -43,6 +43,60 @@ class CloudSyncError(Exception):
 
 
 @dataclass
+class GoogleOAuthConfig:
+    """App-owned Google OAuth desktop client credentials."""
+
+    client_id: str = ""
+    client_secret: str = ""
+
+    @property
+    def configured(self) -> bool:
+        return bool(self.client_id.strip())
+
+    @classmethod
+    def from_dict(cls, data: Any) -> "GoogleOAuthConfig":
+        if not isinstance(data, dict):
+            return cls()
+        source = data.get("installed") if isinstance(data.get("installed"), dict) else data
+        if not isinstance(source, dict):
+            return cls()
+        client_id = source.get("client_id")
+        client_secret = source.get("client_secret")
+        client_id = client_id.strip() if isinstance(client_id, str) else ""
+        client_secret = (
+            client_secret.strip() if isinstance(client_secret, str) else ""
+        )
+        return cls(client_id=client_id, client_secret=client_secret)
+
+
+def load_google_oauth_config(
+    asset_path: Optional[str] = None,
+) -> GoogleOAuthConfig:
+    """Load app-owned OAuth credentials from env vars or bundled JSON."""
+    client_id = (os.environ.get("OPENAUSBAS_GOOGLE_CLIENT_ID") or "").strip()
+    if not client_id:
+        client_id = (os.environ.get("GOOGLE_OAUTH_CLIENT_ID") or "").strip()
+    client_secret = (os.environ.get("OPENAUSBAS_GOOGLE_CLIENT_SECRET") or "").strip()
+    if not client_secret:
+        client_secret = (os.environ.get("GOOGLE_OAUTH_CLIENT_SECRET") or "").strip()
+    if client_id:
+        return GoogleOAuthConfig(client_id=client_id, client_secret=client_secret)
+
+    if asset_path is None:
+        from . import paths
+
+        asset_path = paths.resource_path(
+            "open_ausbas", "assets", "google_oauth.json"
+        )
+    try:
+        with open(asset_path, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return GoogleOAuthConfig()
+    return GoogleOAuthConfig.from_dict(data)
+
+
+@dataclass
 class DriveFile:
     id: str
     name: str = REMOTE_FILE_NAME
@@ -143,9 +197,14 @@ def _parse_remote_time(value: str) -> Optional[datetime]:
 class GoogleDriveClient(CloudDrive):
     """Google Drive appdata sync client using urllib and google-auth."""
 
-    def __init__(self, config_dir: str):
+    def __init__(
+        self,
+        config_dir: str,
+        oauth_config: Optional[GoogleOAuthConfig] = None,
+    ):
         self.config_dir = os.path.abspath(os.path.expanduser(config_dir))
         self.token_path = os.path.join(self.config_dir, "google_token.json")
+        self._oauth_config = oauth_config
         self._creds: Any = None
         self._email_cache: Optional[str] = None
         self._load_token()
@@ -278,17 +337,24 @@ class GoogleDriveClient(CloudDrive):
         return None
 
     def connect(
-        self, client_id: str, client_secret: str = "", open_browser: bool = True
+        self,
+        open_browser: bool = True,
+        oauth_config: Optional[GoogleOAuthConfig] = None,
     ) -> Optional[str]:
-        """Run OAuth loopback flow, save token, return email if available."""
-        if not client_id or not client_id.strip():
-            raise CloudSyncError("A Google OAuth client_id is required.")
+        """Run the loopback PKCE OAuth flow, save token, return email."""
+        config_source = oauth_config or self._oauth_config
+        if config_source is None:
+            config_source = load_google_oauth_config()
+        if not config_source.configured:
+            raise CloudSyncError(
+                "Sign in with Google is not configured in this build."
+            )
         InstalledAppFlow = self._import_flow()
         self._import_credentials()
         config = {
             "installed": {
-                "client_id": client_id.strip(),
-                "client_secret": (client_secret or "").strip(),
+                "client_id": config_source.client_id.strip(),
+                "client_secret": (config_source.client_secret or "").strip(),
                 "auth_uri": "https://accounts.google.com/o/oauth2/auth",
                 "token_uri": "https://oauth2.googleapis.com/token",
                 "redirect_uris": ["http://localhost"],
@@ -296,7 +362,11 @@ class GoogleDriveClient(CloudDrive):
         }
         try:
             flow = InstalledAppFlow.from_client_config(config, SCOPES)
-            creds = flow.run_local_server(port=0, open_browser=open_browser)
+            creds = flow.run_local_server(
+                port=0,
+                open_browser=open_browser,
+                autogenerate_code_verifier=True,
+            )
         except Exception as exc:
             raise CloudSyncError(f"Google sign-in failed: {exc}") from exc
         self._creds = creds

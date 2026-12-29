@@ -50,8 +50,8 @@ Your BAS software writes a `.qbs` file. It is a **plain SQLite 3 database** — 
 records are already open, portable and yours, but the tool that made it is the
 only thing that can read it back. OpenAusBAS-Desktop reads and edits that file
 directly and applies the ATO's published BAS rules to it. No subscription or
-vendor account, and the optional Google Drive backup uses your own OAuth client
-and stays off until you connect it.
+vendor account, and the optional Google Drive backup uses the app's own Google
+OAuth client via Sign in with Google and stays off until you connect it.
 
 > [!WARNING]
 > **This is not tax advice and it does not lodge anything.** The figures come
@@ -141,7 +141,8 @@ layout, sound and Google Drive settings.
 - **Subtle sound effects** — optional click, success and delete sounds, toggled
   in Settings.
 - **Optional Google Drive sync** — back up and sync your `.qbs` between the
-  desktop and mobile OpenAusBAS apps using your own Google OAuth client.
+  desktop and mobile OpenAusBAS apps with a single-click **Sign in with
+  Google**; no Client ID or Client secret fields.
 - **BAS Calculator** — the QuickBAS-style GST, PAYG and owe/owed panels, including
   WET, LCT, FBT, fuel tax credits and PAYG instalments.
 - **Worksheets** — one per business per financial year. New worksheets clone the
@@ -181,13 +182,15 @@ OpenAusBAS versions are copied from the old settings automatically.
 
 Google Drive backup is optional and uses the same hidden
 `openausbas-sync.qbs` file in Drive's private `appDataFolder` as the mobile
-OpenAusBAS app, so the two can share one workbook.
+OpenAusBAS app, so the two can share one workbook. The desktop app talks
+directly from your device to Google Drive using its own Google OAuth client;
+there is no OpenAusBAS server. Desktop OAuth is a public installed-app client,
+so its client secret is not confidential and stays local; the sign-in token is
+stored locally with user-only (0600) permissions.
 
-1. In Google Cloud Console create an **OAuth desktop app** client and enable
-   the Google Drive API.
-2. Open **Settings → Cloud Backup**, paste your **Client ID** and optional
-   **Client secret**, and click **Connect Google Drive**. Sign in through the
-   browser window; the token is stored locally with user-only permissions.
+1. Open **Settings → Cloud Backup** and click **Sign in with Google**.
+2. Your browser opens Google sign-in and the account chooser. Pick an account
+   and approve Drive app data access; the app finishes signing in.
 3. Use **Sync now** for a full check, **Disconnect** to remove the local token,
    and keep **Sync automatically** enabled if you want the app to check Drive
    at launch (before opening the `.qbs`) and upload a consistent SQLite
@@ -197,6 +200,24 @@ Each side keeps its data if both changed: the app saves timestamped conflict
 copies such as `openausbas-conflict-*.qbs` in `backups/` before replacing a
 file. The client secret is never logged. If the cloud dependencies or network
 are unavailable the rest of the app keeps working offline.
+
+### Publisher setup (one-time, for release builders)
+
+Release builds ship the app's OAuth client credentials; end users only click
+**Sign in with Google**. To configure a build:
+
+1. Create a Google Cloud project, enable the **Google Drive API**, and set up
+   an OAuth consent screen requesting the `drive.appdata` scope.
+2. Create a **Desktop app** OAuth client.
+3. Either edit `open_ausbas/assets/google_oauth.json` with the client ID and
+   secret, or add GitHub repository secrets `GOOGLE_OAUTH_CLIENT_ID` and
+   `GOOGLE_OAUTH_CLIENT_SECRET` so the release workflow injects them before
+   packaging. Local runs can also set `OPENAUSBAS_GOOGLE_CLIENT_ID` and
+   `OPENAUSBAS_GOOGLE_CLIENT_SECRET`.
+
+If no credentials are present the app shows a clear "not configured in this
+build" message instead of asking users for a Client ID. Existing
+`~/Documents/OpenAusBAS` data, choices and Google tokens are preserved.
 
 ## Screenshots
 
@@ -234,7 +255,7 @@ are unavailable the rest of the app keeps working offline.
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/dialog-settings.png" alt="Settings dialog with Classic, Emerald and Compact layout choices"><br><sub><b>Settings</b> — Classic / Emerald / Compact layouts</sub></td>
-    <td width="50%"><img src="docs/screenshots/dialog-cloud.png" alt="Settings Cloud Backup tab with optional Google Drive controls"><br><sub><b>Cloud backup</b> — optional Google Drive sync with your own OAuth client</sub></td>
+    <td width="50%"><img src="docs/screenshots/dialog-cloud.png" alt="Settings Cloud Backup tab with optional Google Drive controls"><br><sub><b>Cloud backup</b> — optional Google Drive sync with Sign in with Google</sub></td>
   </tr>
 </table>
 
@@ -408,7 +429,7 @@ open_ausbas/
   paths.py      where data, backups, exports and config live
   theme.py      light/dark themes, Classic/Emerald/Compact layouts and metrics
   icons.py      runtime-drawn icons and the QSS chevrons
-  assets/       dark blue & gold app icon (PNG / ICO), master and UI sound WAVs
+  assets/       dark blue & gold app icon (PNG / ICO), UI sound WAVs, google_oauth.json
 packaging/      PyInstaller builder, per-OS build scripts, Omarchy installer
 tools/          demo data, screenshot generator, README link checker, icon helpers
 tests/          unit tests and verification against stored data
@@ -442,6 +463,10 @@ python3 tools/make_demo.py                       # invented demo workbook
 - **Upgrading from OpenAusBAS 0.4.x?** Your `~/Documents/OpenAusBAS` data,
   `config.json` home choice, theme setting and Google token path are preserved;
   the app just now displays as OpenAusBAS-Desktop.
+- **"Sign in with Google is not configured in this build."** This build has no
+  bundled OAuth client credentials. Release builders should follow
+  [Publisher setup](#publisher-setup-one-time-for-release-builders); end users
+  never need to enter a Client ID or secret.
 
 ## Not included
 
@@ -453,7 +478,8 @@ python3 tools/make_demo.py                       # invented demo workbook
 - **ABN registration lookup** — the app checks the ABN checksum, not whether the
   business is registered; use the ABN Lookup web service for that.
 - **Hosted sync service, passcode, attachments** — Google Drive sync is
-  optional and uses your own OAuth client; there is no vendor-run server.
+  optional and uses the app's own public installed-app OAuth client; there is
+  no vendor-run server.
 
 ## Legal
 
