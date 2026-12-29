@@ -956,7 +956,7 @@ def table_style(palette_key="reports"):
         f" background-color: {head}; color: {c['text']};"
         f" padding: {m['table_padding']};"
         f" border: none; border-right: {m['border_width']}px solid {c['border']};"
-        " font-weight: 600; }}"
+        " font-weight: 600; }"
         "QTableCornerButton::section {"
         f" background-color: {head}; border: none; }}"
     )

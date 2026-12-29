@@ -153,6 +153,22 @@ class TestTheme(unittest.TestCase):
         self.assertGreaterEqual(outlined["card_radius"], 10)
         self.assertEqual(outlined["border_width"], 2)
 
+    def test_table_style_balanced_for_all_themes_and_styles(self):
+        for mode in ("light", "dark"):
+            theme.set_theme(mode)
+            for layout in theme.LAYOUT_THEMES:
+                theme.set_layout(layout)
+                for style in theme.UI_STYLES:
+                    theme.set_ui_style(style)
+                    css = theme.table_style("income")
+                    self.assertEqual(
+                        css.count("{"), css.count("}"),
+                        f"{mode}/{layout}/{style} produced unbalanced QSS",
+                    )
+        theme.set_theme("light")
+        theme.set_layout("classic")
+        theme.set_ui_style("rounded")
+
 
 if __name__ == "__main__":
     unittest.main()
