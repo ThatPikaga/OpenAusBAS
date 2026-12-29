@@ -283,8 +283,7 @@ class MonthlyDialog(QDialog):
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setAlternatingRowColors(True)
         self.table.horizontalHeader().setSectionResizeMode(
-            QHeaderView.ResizeMode.ResizeToContents)
-        self.table.horizontalHeader().setStretchLastSection(True)
+            QHeaderView.ResizeMode.Stretch)
         for r, row in enumerate(self._rows):
             for c, text in enumerate(row):
                 item = QTableWidgetItem(text)
@@ -421,6 +420,9 @@ class BasSheet(QWidget):
         self.owe_card = self._owe_card()
         self.owed_card = self._owed_card()
         self.payment_card = self._payment_card()
+        for card in (self.gst_card, self.payg_card, self.owe_card, self.owed_card):
+            # Keep titles at the top when a neighbouring card is taller.
+            card.layout().addStretch(1)
         grid.addWidget(self.gst_card, 0, 0)
         grid.addWidget(self.payg_card, 0, 1)
         grid.addWidget(self.owe_card, 1, 0)
