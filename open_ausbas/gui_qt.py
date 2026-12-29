@@ -5,6 +5,7 @@ All files OpenAusBAS creates stay inside its own folder (see paths.py).
 """
 import os
 import sys
+from dataclasses import replace
 from datetime import datetime, timezone
 
 from PySide6.QtCore import QDate, QEvent, QSettings, QSize, Qt, QThread, QTimer, Signal
@@ -59,6 +60,19 @@ from .db import DataFile
 from .sound import SoundPlayer
 from .ui_calculator import CalculatorTab
 from .ui_health import DataHealthTab
+from .ui_records import (
+    EXPENSE_TYPES,
+    HEADERS,
+    INCOME_TYPES,
+    WITHHELD_TYPES,
+    RecordsView,
+    build_payload,
+    category_names,
+    entry_error,
+    export_text,
+    filter_rows,
+    sort_rows,
+)
 from .ui_settings import SettingsDialog
 from .ui_worksheets import WorksheetsTab
 
@@ -147,12 +161,6 @@ def apply_qt_style(name):
     except Exception:
         return ""
 
-
-INCOME_TYPES = ["Income with GST", "GST-Free Income", "Export Income"]
-EXPENSE_TYPES = ["Non-Capital Expense", "Capital Expense", "GST-Free Expense"]
-WITHHELD_TYPES = ["PAYG Tax Withheld", "Other Amounts Withheld"]
-QUARTER_FILTERS = ["All year", bas_mod.QUARTERS[1], bas_mod.QUARTERS[2],
-                   bas_mod.QUARTERS[3], bas_mod.QUARTERS[4]]
 
 TAB_TITLES = [("income", "Income"), ("expenses", "Expenses"), ("wages", "Wages")]
 
@@ -356,21 +364,6 @@ def dot_icon(color):
     pm.fill(QColor(color))
     return QIcon(pm)
 
-# Column headings shown in the tables (split columns).
-TABLE_COLS = {
-    "categories": ["Category", "Category Type", "Includes GST", "Super Percent", "Business Use"],
-    "income": ["Date", "Category", "Income with GST", "GST-Free Income", "Export Income",
-               "Income Total", "Net GST", "GST", "Notes"],
-    "expenses": ["Date", "Category", "Non-Capital", "Capital", "% Use", "Business Cost",
-                 "Net GST", "GST Paid", "Notes"],
-    "wages": ["Date", "Employee", "Wage", "Withheld Type", "Withheld", "Super", "Notes"],
-}
-MONEY = {"amount", "nett_gst", "gst", "business_amount", "wage", "withheld",
-         "superannuation", "business_use", "super_percent"}
-RIGHT = {"amount", "nett_gst", "gst", "business_amount", "wage", "withheld",
-         "superannuation", "business_use", "super_percent", "id"}
-
-
 def _f(v, d=0.0):
     try:
         return float(v)
@@ -378,55 +371,9 @@ def _f(v, d=0.0):
         return d
 
 
-def income_display(r):
-    t = (r.get("income_type") or "").lower()
-    amt = _f(r.get("amount"))
-    with_gst = amt if "with gst" in t else 0.0
-    free = amt if ("gst-free" in t or "gst free" in t) else 0.0
-    export = amt if "export" in t else 0.0
-    return [r.get("entry_date") or "", r.get("income_category") or "",
-            _money(with_gst), _money(free), _money(export), _money(amt),
-            _money(r.get("nett_gst")), _money(r.get("gst")), r.get("notes") or ""]
-
-
-def expense_display(r):
-    t = (r.get("expense_type") or "").lower()
-    amt = _f(r.get("amount"))
-    is_cap = ("capital" in t) and ("non-capital" not in t) and ("non capital" not in t)
-    buse = _f(r.get("business_use"), 100.0)
-    return [r.get("entry_date") or "", r.get("expense_category") or "",
-            _money(0.0 if is_cap else amt), _money(amt if is_cap else 0.0),
-            f"{buse:g}%", _money(r.get("business_amount")),
-            _money(r.get("nett_gst")), _money(r.get("gst")), r.get("notes") or ""]
-
-
-def wages_display(r):
-    return [r.get("entry_date") or "", r.get("employee") or "", _money(r.get("wage")),
-            r.get("withheld_type") or "", _money(r.get("withheld")),
-            _money(r.get("superannuation")), r.get("notes") or ""]
-
-
-def categories_display(r):
-    return [r.get("category") or "", r.get("category_type") or "",
-            "" if r.get("includes_gst") is None else str(r.get("includes_gst")),
-            "" if r.get("super_percent") is None else f"{_f(r.get('super_percent')):g}",
-            "" if r.get("business_use") is None else f"{_f(r.get('business_use')):g}"]
-
-
-DISPLAY = {"income": income_display, "expenses": expense_display,
-           "wages": wages_display, "categories": categories_display}
-RIGHT_COLS = {"income": {2, 3, 4, 5, 6, 7}, "expenses": {2, 3, 4, 5, 6, 7},
-              "wages": {2, 4, 5}, "categories": set()}
-
-
-def _money(v):
-    try:
-        return f"{float(v):,.2f}"
-    except (TypeError, ValueError):
-        return "" if v is None else str(v)
-
-
 # ---------------------------------------------------------------------------
+
+
 class TransactionDialog(QDialog):
     def __init__(self, kind, categories, row=None, parent=None):
         super().__init__(parent)
@@ -689,61 +636,34 @@ class App(QMainWindow):
         self.report_period = "quarterly"
         self.report_mode = "inc"
         self._build_categories_tab()
+        self.records = {}
+        self._shown = {}
+        self._sort_state = {}
         for kind, title in TAB_TITLES:
-            cols = TABLE_COLS[kind]
             page, _content, v = scroll_page()
             banner = QLabel(title.upper())
             banner.setStyleSheet(banner_style(kind + "_head"))
             self.banners.append((banner, kind + "_head"))
-            v.addWidget(banner)
-            top = QHBoxLayout()
-            top.addWidget(QLabel("Period:"))
-            fb = QComboBox()
-            fb.addItems(QUARTER_FILTERS)
-            fb.currentIndexChanged.connect(self._refresh_table)
-            top.addWidget(fb)
-            self.filter_boxes[kind] = fb
-            search = QLineEdit()
-            search.setPlaceholderText("search")
-            search.setMaximumWidth(180)
-            search.textChanged.connect(self._refresh_table)
-            top.addWidget(search)
-            self.search_boxes[kind] = search
-            if kind == "wages":
-                add = self._action_button("add", "Add")
-                add.clicked.connect(lambda _c=False, k=kind: self._add(k))
-                top.addWidget(add)
-            rm = self._action_button("delete", "Delete")
-            rm.clicked.connect(lambda _c=False, k=kind: self._delete(k))
-            top.addWidget(rm)
-            exp = self._action_button("pdf", "Export PDF")
-            exp.clicked.connect(lambda _c=False, k=kind: self._export_table_pdf(k))
-            top.addWidget(exp)
-            csvb = self._action_button("csv", "Export CSV")
-            csvb.clicked.connect(lambda _c=False, k=kind: self._export_table_csv(k))
-            top.addWidget(csvb)
-            top.addStretch(1)
-            v.addLayout(top)
-
-            body = QHBoxLayout()
-            if kind in ("income", "expenses"):
-                panel = self._make_entry_panel(kind)
-                self.entry_panels[kind] = panel
-                body.addWidget(panel)
-            t = QTableWidget(0, len(cols))
-            t.setHorizontalHeaderLabels(cols)
-            t.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-            t.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-            t.setAlternatingRowColors(True)
-            t.setStyleSheet(table_style(kind))
-            t.verticalHeader().setVisible(False)
-            t.horizontalHeader().setStretchLastSection(True)
-            t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-            t.horizontalHeader().setSectionResizeMode(len(cols) - 1, QHeaderView.ResizeMode.Stretch)
-            t.doubleClicked.connect(lambda _i, k=kind: self._edit(k))
-            body.addWidget(t, 1)
-            v.addLayout(body)
-            self.tables[kind] = (t, cols)
+            view = RecordsView(kind, banner, self._action_button)
+            self.records[kind] = view
+            self.tables[kind] = (view.table, HEADERS[kind])
+            self.filter_boxes[kind] = view.period
+            self.search_boxes[kind] = view.search
+            self.entry_panels[kind] = view.panel
+            self.entries[kind] = view.panel.fields
+            panel = view.panel
+            panel.add_requested.connect(lambda k=kind: self._add(k))
+            panel.update_requested.connect(lambda k=kind: self._panel_update(k))
+            panel.delete_requested.connect(lambda k=kind: self._delete(k))
+            panel.cancel_requested.connect(lambda k=kind: self.records[k].table.clearSelection())
+            view.changed.connect(self._refresh_table)
+            view.sort_requested.connect(lambda col, k=kind: self._sort_column(k, col))
+            view.selection_changed.connect(lambda k=kind: self._sync_panel(k))
+            view.edit_requested.connect(lambda k=kind: self._edit(k))
+            view.export_pdf.clicked.connect(lambda _c=False, k=kind: self._export_table_pdf(k))
+            view.export_csv.clicked.connect(lambda _c=False, k=kind: self._export_table_csv(k))
+            view.export_tsv.clicked.connect(lambda _c=False, k=kind: self._export_table_tsv(k))
+            v.addWidget(view)
             self.tabs.addTab(page, icons.tab_icon(kind), title)
 
         self._build_bas_tab()
@@ -1349,8 +1269,8 @@ class App(QMainWindow):
         icon_size = max(16, int(m["tab_icon"]))
         for button in getattr(self, "nav_buttons", {}).values():
             button.setIconSize(QSize(icon_size, icon_size))
-        for kind, (table, _cols) in self.tables.items():
-            table.setStyleSheet(table_style(kind))
+        for view in self.records.values():
+            view.restyle()
         for ctype, table in self.cat_tables.items():
             table.setStyleSheet(table_style(self.cat_palette[ctype]))
         self.bas_table.setStyleSheet(table_style("bas"))
@@ -1992,265 +1912,23 @@ class App(QMainWindow):
         self.statusBar().showMessage("Wrote " + path)
 
     # ---- inline new-transaction panels ----------------------------------
-    def _make_entry_panel(self, kind):
-        box = QWidget()
-        box.setMinimumWidth(248)
-        box.setMaximumWidth(336)
-        box.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
-        v = QVBoxLayout(box)
-        v.setContentsMargins(0, 0, 8, 0)
-        title = QLabel("New")
-        title.setObjectName("sectionTitle")
-        v.addWidget(title)
-        sub = QLabel("Enter a new Income Transaction" if kind == "income"
-                     else "Enter a new Expense Transaction")
-        v.addWidget(sub)
 
-        form = QFormLayout()
-        form.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
-        d = {}
-
-        d["date"] = QDateEdit(calendarPopup=True)
-        d["date"].setDisplayFormat("dd/MM/yyyy")
-        d["date"].setDate(QDate.currentDate())
-        form.addRow("Date", d["date"])
-
-        d["category"] = QComboBox()
-        form.addRow("Category", d["category"])
-
-        d["type"] = QComboBox()
-        d["type"].addItems(INCOME_TYPES if kind == "income" else EXPENSE_TYPES)
-        form.addRow("Type", d["type"])
-
-        d["total"] = QDoubleSpinBox()
-        d["total"].setRange(0, 99999999.99)
-        d["total"].setDecimals(2)
-        d["total"].setGroupSeparatorShown(True)
-        form.addRow("Total", d["total"])
-
-        if kind == "income":
-            d["gst"] = QLineEdit()
-            d["gst"].setReadOnly(True)
-            d["gst"].setAlignment(Qt.AlignmentFlag.AlignRight)
-            form.addRow("GST", d["gst"])
-            d["nett"] = QLabel("")
-            d["nett"].setObjectName("muted")
-            form.addRow("Net GST", d["nett"])
-        else:
-            d["includes_gst"] = QCheckBox("Includes GST")
-            d["includes_gst"].setChecked(True)
-            form.addRow("", d["includes_gst"])
-            d["buse"] = QSpinBox()
-            d["buse"].setRange(0, 100)
-            d["buse"].setSuffix(" %")
-            d["buse"].setValue(100)
-            form.addRow("Business Use", d["buse"])
-            d["preview"] = QLabel("")
-            d["preview"].setObjectName("muted")
-            d["preview"].setWordWrap(True)
-            form.addRow("", d["preview"])
-
-        d["notes"] = QLineEdit()
-        form.addRow("Notes", d["notes"])
-
-        d["repeat"] = QComboBox()
-        d["repeat"].addItems(["Never", "Daily", "Weekly", "Monthly"])
-        form.addRow("Repeats", d["repeat"])
-        d["every"] = QSpinBox()
-        d["every"].setRange(1, 365)
-        d["every"].setValue(1)
-        d["every"].setEnabled(False)
-        form.addRow("Repeats Every", d["every"])
-        d["until"] = QDateEdit(calendarPopup=True)
-        d["until"].setDisplayFormat("dd/MM/yyyy")
-        d["until"].setDate(QDate.currentDate().addMonths(1))
-        d["until"].setEnabled(False)
-        form.addRow("Repeats Until", d["until"])
-        v.addLayout(form)
-
-        btns = QHBoxLayout()
-        clear = self._action_button("cancel", "Clear")
-        add = self._action_button("add", "Add")
-        btns.addWidget(clear)
-        btns.addWidget(add)
-        v.addLayout(btns)
-        v.addStretch(1)
-        self.entries[kind] = d
-
-        def on_repeat():
-            on = d["repeat"].currentText() != "Never"
-            d["every"].setEnabled(on)
-            d["until"].setEnabled(on)
-
-        def recalc():
-            if not self.ws:
-                return
-            rate = DataFile._gst_rate(self.ws) if self.ws else 0.10
-            if kind == "income":
-                f = DataFile.derive_income(d["total"].value(), d["type"].currentText(),
-                                           gst_rate=rate)
-                d["gst"].setText(f"${f['gst']:,.2f}")
-                d["nett"].setText(f"${f['nett_gst']:,.2f}")
-            else:
-                total = d["total"].value()
-                t = d["type"].currentText()
-                buse = d["buse"].value()
-                if d["includes_gst"].isChecked():
-                    f = DataFile.derive_expense(total, buse, t, gst_rate=rate)
-                    gst = f["gst"]
-                    nett = f["nett_gst"]
-                    bcost = f["business_amount"]
-                else:
-                    no_gst = ("gst-free" in t.lower()) or ("gst free" in t.lower())
-                    gst = 0.0 if no_gst else round(total * rate, 2)
-                    nett = total
-                    bcost = round((total + gst) * buse / 100.0, 2)
-                d["preview"].setText(f"GST ${gst:,.2f}   Net ${nett:,.2f}   Business ${bcost:,.2f}")
-
-        def on_cat():
-            if kind != "expenses" or not self.ws:
-                return
-            name = d["category"].currentText()
-            for c in self.db.transactions(self.ws, "categories"):
-                if c.get("category") == name and c.get("business_use") is not None:
-                    d["buse"].setValue(int(_f(c["business_use"], 100)))
-                    break
-
-        def on_clear():
-            d["total"].setValue(0.0)
-            d["notes"].clear()
-            d["repeat"].setCurrentText("Never")
-
-        def on_add():
-            if not self.ws:
-                return
-            if not d["category"].currentText().strip():
-                QMessageBox.information(self, "Add", "Choose a category first.")
-                return
-            dates = self._panel_dates(d)
-            added = 0
-            skipped = 0
-            try:
-                for ds in dates:
-                    if kind == "income":
-                        data = {"entry_date": ds,
-                                "income_category": d["category"].currentText(),
-                                "income_type": d["type"].currentText(),
-                                "amount": d["total"].value(),
-                                "notes": d["notes"].text()}
-                    else:
-                        data = self._expense_from_panel(d, ds)
-                    if not self._confirm_duplicate(kind, data):
-                        skipped += 1
-                        continue
-                    self.db.add_transaction(self.ws, kind, data)
-                    added += 1
-            except Exception as e:
-                QMessageBox.critical(self, "Add", str(e))
-                return
-            if added:
-                self._refresh_table()
-                self._refresh_bas()
-                if skipped:
-                    msg = (f"Added {added} {kind} transaction"
-                           f"{'s' if added != 1 else ''} ({skipped} duplicate"
-                           f"{'s' if skipped != 1 else ''} skipped)")
-                else:
-                    msg = (f"Added {added} {kind} transaction"
-                           f"{'s' if added != 1 else ''}")
-                self.statusBar().showMessage(msg)
-                self.sound.play("success")
-                self._mark_data_changed()
-            else:
-                self.statusBar().showMessage(
-                    "No transactions added (duplicates skipped)" if skipped
-                    else "No transactions added")
-            d["total"].setValue(0.0)
-            d["notes"].clear()
-
-        d["repeat"].currentTextChanged.connect(on_repeat)
-        d["total"].valueChanged.connect(recalc)
-        d["type"].currentTextChanged.connect(recalc)
-        if kind == "income":
-            pass
-        else:
-            d["includes_gst"].toggled.connect(recalc)
-            d["buse"].valueChanged.connect(recalc)
-            d["category"].currentTextChanged.connect(on_cat)
-        clear.clicked.connect(on_clear)
-        add.clicked.connect(on_add)
-        d["_recalc"] = recalc
-        d["_add"] = on_add
-        d["_clear"] = on_clear
-        recalc()
-        return box
-
-    def _panel_dates(self, d):
-        mode = d["repeat"].currentText()
-        start = d["date"].date()
-        if mode == "Never":
-            return [start.toString("yyyy-MM-dd")]
-        until = d["until"].date()
-        every = max(1, d["every"].value())
-        out, cur = [], start
-        for _ in range(500):
-            if cur > until:
-                break
-            out.append(cur.toString("yyyy-MM-dd"))
-            if mode == "Daily":
-                cur = cur.addDays(every)
-            elif mode == "Weekly":
-                cur = cur.addDays(7 * every)
-            else:
-                cur = cur.addMonths(every)
-        return out or [start.toString("yyyy-MM-dd")]
-
-    def _expense_from_panel(self, d, ds):
-        total = d["total"].value()
-        t = d["type"].currentText()
-        buse = d["buse"].value()
-        if d["includes_gst"].isChecked():
-            amount = total
-        else:
-            no_gst = ("gst-free" in t.lower()) or ("gst free" in t.lower())
-            rate = DataFile._gst_rate(self.ws) if self.ws else 0.10
-            gst = 0.0 if no_gst else round(total * rate, 2)
-            amount = round(total + gst, 2)
-        return {"entry_date": ds, "expense_category": d["category"].currentText(),
-                "expense_type": t, "amount": amount, "business_use": buse,
-                "notes": d["notes"].text()}
 
     def _refresh_entry_categories(self):
+        """Refill the category, type and employee choices from the worksheet."""
         if not self.ws:
-            for kind in ("income", "expenses"):
-                d = self.entries.get(kind)
-                if not d:
-                    continue
-                cb = d.get("category")
-                if cb is not None:
-                    cb.blockSignals(True)
-                    cb.clear()
-                    cb.blockSignals(False)
+            for panel in self.entry_panels.values():
+                panel.clear_choices()
             return
         cats = self.db.transactions(self.ws, "categories")
-        inc = [c.get("category") for c in cats
-               if (c.get("category_type") or "").upper() == "INCOME" and c.get("category")]
-        exp = [c.get("category") for c in cats
-               if (c.get("category_type") or "").upper() == "EXPENSE" and c.get("category")]
-        for kind, names in (("income", inc), ("expenses", exp)):
-            d = self.entries.get(kind)
-            if not d:
-                continue
-            cb = d["category"]
-            cur = cb.currentText()
-            cb.blockSignals(True)
-            cb.clear()
-            cb.addItems(names)
-            if cur and cur in names:
-                cb.setCurrentText(cur)
-            cb.blockSignals(False)
-            if "_recalc" in d:
-                d["_recalc"]()
+        for kind, ctype in (("income", "INCOME"), ("expenses", "EXPENSE")):
+            rows = [c for c in cats if (c.get("category_type") or "").upper() == ctype
+                    and c.get("category")]
+            defaults = {c["category"]: c.get("business_use") for c in rows}
+            self.entry_panels[kind].set_choices(
+                [c["category"] for c in rows], defaults=defaults)
+        self.entry_panels["wages"].set_choices(
+            category_names("wages", self.db.transactions(self.ws, "wages")))
 
     # ---- data -----------------------------------------------------------
     def _clear_table_selection(self, table):
@@ -2269,11 +1947,9 @@ class App(QMainWindow):
 
     def _clear_worksheet_views(self):
         """Empty every worksheet-dependent view when no worksheet is open."""
-        for table, _cols in self.tables.values():
-            table.blockSignals(True)
-            table.setRowCount(0)
-            self._clear_table_selection(table)
-            table.blockSignals(False)
+        self._shown = {}
+        for view in self.records.values():
+            view.show_rows([])
         for table in self.cat_tables.values():
             table.blockSignals(True)
             table.setRowCount(0)
@@ -2289,27 +1965,9 @@ class App(QMainWindow):
         if hasattr(self, "report_title"):
             self.report_title.setText("No worksheet open")
         self.report_data = None
-        for kind, d in self.entries.items():
-            cb = d.get("category")
-            if cb is not None:
-                cb.blockSignals(True)
-                cb.clear()
-                cb.blockSignals(False)
-            if "_clear" in d:
-                d["_clear"]()
-            else:
-                if d.get("total") is not None:
-                    d["total"].setValue(0.0)
-                if d.get("notes") is not None:
-                    d["notes"].clear()
-            if kind == "income":
-                if d.get("gst") is not None:
-                    d["gst"].setText("")
-                if d.get("nett") is not None:
-                    d["nett"].setText("")
-            else:
-                if d.get("preview") is not None:
-                    d["preview"].setText("")
+        for panel in self.entry_panels.values():
+            panel.clear_choices()
+            panel.reset()
         if hasattr(self, "health_tab"):
             self.health_tab.refresh()
         if hasattr(self, "calc_tab"):
@@ -2389,97 +2047,49 @@ class App(QMainWindow):
         i = self.period.currentIndex()
         return None if i <= 0 else i
 
-    def _filter_quarter(self, kind):
-        fb = self.filter_boxes.get(kind)
-        if fb is None:
-            return None
-        i = fb.currentIndex()
-        return None if i <= 0 else i
-
-    def _filtered_table_rows(self, kind):
-        """Rows matching the data tab's current period and search filters."""
-        if not self.ws:
-            return []
-        rows = self.db.transactions(self.ws, kind)
-        if kind != "categories":
-            q = self._filter_quarter(kind)
-            if q is not None:
-                rows = [r for r in rows
-                        if bas_mod.quarter_of(r.get("entry_date"), self.ws.tax_year) == q]
-        needle = ""
-        sb = self.search_boxes.get(kind)
-        if sb is not None:
-            needle = sb.text().strip().lower()
-        disp = DISPLAY[kind]
-        if needle:
-            rows = [r for r in rows
-                    if any(needle in str(v).lower() for v in disp(r))]
-        return rows
 
     def _visible_table_rows(self, kind):
-        """Return the exact rows the user currently sees on a data tab."""
+        """The exact rows on screen for a records tab, in screen order."""
         if not self.ws:
             return []
-        table_info = self.tables.get(kind)
-        if table_info is None:
-            return self._filtered_table_rows(kind)
-        t, _cols = table_info
-        by_id = {r.get("id"): r for r in self.db.transactions(self.ws, kind)}
-        out = []
-        for i in range(t.rowCount()):
-            item = t.item(i, 0)
-            rid = item.data(Qt.ItemDataRole.UserRole) if item else None
-            row = by_id.get(rid)
-            if row is not None:
-                out.append(row)
-        return out
+        return list(self._shown.get(kind, []))
 
     def _refresh_table(self, *a):
+        """Rebuild every records tab from the database and the filter controls."""
         if not self.ws:
-            for t, _cols in self.tables.values():
-                t.blockSignals(True)
-                t.setRowCount(0)
-                self._clear_table_selection(t)
-                t.blockSignals(False)
+            self._shown = {}
+            for view in self.records.values():
+                view.set_category_choices([])
+                view.show_rows([])
             return
-        for kind, (t, cols) in self.tables.items():
-            rows = self._filtered_table_rows(kind)
-            disp = DISPLAY[kind]
-            right_idx = RIGHT_COLS.get(kind, set())
-            t.setRowCount(0)
-            for r in rows:
-                values = disp(r)
-                i = t.rowCount()
-                t.insertRow(i)
-                for j, v in enumerate(values):
-                    item = QTableWidgetItem("" if v is None else str(v))
-                    if j in right_idx:
-                        item.setTextAlignment(int(Qt.AlignmentFlag.AlignRight |
-                                                  Qt.AlignmentFlag.AlignVCenter))
-                    if j == 0:
-                        item.setData(Qt.ItemDataRole.UserRole, r.get("id"))
-                    t.setItem(i, j, item)
-            self._clear_table_selection(t)
+        self._refresh_entry_categories()
+        for kind, view in self.records.items():
+            rows = self.db.transactions(self.ws, kind)
+            view.set_category_choices(category_names(kind, rows))
+            needle = view.needle()
+            hiding = view.hiding()
+            shown = filter_rows(kind, rows, self.ws.tax_year, view.quarter(),
+                                view.category_value(), needle, hiding)
+            sort = self._sort_state.get(kind)
+            if sort is None:
+                view.set_sort(None)
+            else:
+                shown = sort_rows(kind, shown, sort[0], sort[1])
+                view.set_sort(sort[0], sort[1])
+            self._shown[kind] = shown
+            ids = view.selected_ids()
+            view.show_rows(shown, needle=needle, hiding=hiding)
+            view.select_ids(ids)
+            self._sync_panel(kind)
+
+    def _selected_ids(self, kind):
+        view = self.records.get(kind)
+        return view.selected_ids() if view is not None else []
 
     def _selected_id(self, kind):
-        t, _ = self.tables[kind]
-        row = t.currentRow()
-        if row < 0:
-            items = t.selectedItems()
-            if items:
-                row = items[0].row()
-        if row < 0:
-            return None
-        item = t.item(row, 0)
-        return item.data(Qt.ItemDataRole.UserRole) if item else None
+        ids = self._selected_ids(kind)
+        return ids[0] if ids else None
 
-    def _row_by_id(self, kind, rid):
-        if not self.ws:
-            return None
-        for r in self.db.transactions(self.ws, kind):
-            if r.get("id") == rid:
-                return r
-        return None
 
     def _add(self, kind):
         if not self.ws:
@@ -2502,87 +2112,159 @@ class App(QMainWindow):
                     self.sound.play("success")
                     self._mark_data_changed()
             return
-        cats = self.db.transactions(self.ws, "categories")
-        if kind == "wages":
-            dlg = TransactionDialog(kind, cats, parent=self)
-            # populate employees from existing wages
-            emps = sorted({r.get("employee") for r in self.db.transactions(self.ws, "wages")
-                           if r.get("employee")})
-            dlg.emp.blockSignals(True)
-            dlg.emp.clear()
-            for e in emps:
-                dlg.emp.addItem(e)
-            dlg.emp.blockSignals(False)
-        else:
-            dlg = TransactionDialog(kind, cats, parent=self)
-        if dlg.exec() == QDialog.DialogCode.Accepted:
-            data = dlg.data()
-            if not self._confirm_duplicate(kind, data):
-                return
-            ok = True
-            try:
-                self.db.add_transaction(self.ws, kind, data)
-            except Exception as e:
-                ok = False
-                QMessageBox.critical(self, "Error", str(e))
-            self._refresh_table()
-            self._refresh_bas()
-            if ok:
-                self.sound.play("success")
-                self._mark_data_changed()
+        if kind in self.records:
+            self._panel_add(kind)
 
-    def _edit(self, kind):
-        if not self.ws or kind == "categories":
-            return
-        rid = self._selected_id(kind)
-        if rid is None:
-            return
-        row = self._row_by_id(kind, rid)
-        if row is None:
-            return
-        cats = self.db.transactions(self.ws, "categories")
-        dlg = TransactionDialog(kind, cats, row=row, parent=self)
-        if dlg.exec() == QDialog.DialogCode.Accepted:
-            data = dlg.data()
-            if not self._confirm_duplicate(kind, data, exclude_id=rid):
-                return
-            ok = True
-            try:
-                self.db.update_transaction(self.ws, kind, rid, data)
-            except Exception as e:
-                ok = False
-                QMessageBox.critical(self, "Error", str(e))
-            self._refresh_table()
-            self._refresh_bas()
-            if ok:
-                self.sound.play("success")
-                self._mark_data_changed()
-
-    def _delete(self, kind):
+    def _panel_add(self, kind):
+        """Add the New panel's entry, once per repeat date (duplicates asked first)."""
         if not self.ws:
             return
-        rid = self._selected_id(kind)
-        if rid is None:
+        panel = self.entry_panels[kind]
+        values = panel.values()
+        problem = entry_error(kind, values)
+        if problem:
+            QMessageBox.information(self, "Add", problem)
             return
-        if QMessageBox.question(self, "Delete", "Delete this entry?") != QMessageBox.StandardButton.Yes:
+        rate = DataFile._gst_rate(self.ws)
+        try:
+            payloads = [build_payload(kind, replace(values, date=ds), {}, rate)
+                        for ds in panel.repeat_dates()]
+        except ValueError as e:
+            QMessageBox.information(self, "Add", str(e))
+            return
+        added = skipped = 0
+        try:
+            for data in payloads:
+                if not self._confirm_duplicate(kind, data):
+                    skipped += 1
+                    continue
+                self.db.add_transaction(self.ws, kind, data)
+                added += 1
+        except Exception as e:
+            QMessageBox.critical(self, "Add", str(e))
+            return
+        if added:
+            self._refresh_table()
+            self._refresh_bas()
+            if skipped:
+                msg = (f"Added {added} {kind} transaction"
+                       f"{'s' if added != 1 else ''} ({skipped} duplicate"
+                       f"{'s' if skipped != 1 else ''} skipped)")
+            else:
+                msg = (f"Added {added} {kind} transaction"
+                       f"{'s' if added != 1 else ''}")
+            self.statusBar().showMessage(msg)
+            self.sound.play("success")
+            self._mark_data_changed()
+        else:
+            self.statusBar().showMessage(
+                "No transactions added (duplicates skipped)" if skipped
+                else "No transactions added")
+        panel.after_add()
+
+    def _edit(self, kind):
+        """Double-click: the row is already highlighted, so jump to Total."""
+        if not self.ws or kind not in self.records or self._selected_id(kind) is None:
+            return
+        self.entry_panels[kind].focus_total()
+
+    def _delete(self, kind):
+        """Delete every highlighted entry (one or several), after confirming."""
+        if not self.ws or kind not in self.records:
+            return
+        ids = self._selected_ids(kind)
+        if not ids:
+            return
+        n = len(ids)
+        text = "Delete this entry?" if n == 1 else f"Delete these {n} entries?"
+        if QMessageBox.question(self, "Delete", text) != QMessageBox.StandardButton.Yes:
             return
         ok = True
         try:
-            if kind == "categories":
-                self.db.delete_category(self.ws, rid)
-            else:
+            for rid in ids:
                 self.db.delete_transaction(self.ws, kind, rid)
         except Exception as e:
             ok = False
             QMessageBox.critical(self, "Error", str(e))
         self._refresh_table()
-        if kind in self.tables:
-            self._clear_table_selection(self.tables[kind][0])
         self._refresh_bas()
         self._refresh_report()
         if ok:
             self.sound.play("delete")
             self._mark_data_changed()
+
+    def _panel_update(self, kind):
+        """Update the highlighted entry, or every highlighted income/expense entry.
+
+        Blank panel fields keep each entry's own value. Batch edits ask first.
+        """
+        if not self.ws or kind not in self.records:
+            return
+        panel = self.entry_panels[kind]
+        rows = self._selected_rows(kind)
+        if not rows or panel.mode == "wages-batch":
+            return
+        values = panel.values()
+        if panel.mode == "edit":
+            problem = entry_error(kind, values)
+            if problem:
+                QMessageBox.information(self, "Update", problem)
+                return
+        rate = DataFile._gst_rate(self.ws)
+        try:
+            plan = [(row, build_payload(kind, values, row, rate)) for row in rows]
+        except ValueError as e:
+            QMessageBox.information(self, "Update", str(e))
+            return
+        n = len(plan)
+        if n > 1:
+            question = (f"Update {n} entries? Only the fields you filled in change. "
+                        "Blank fields keep each entry's current value.")
+            if QMessageBox.question(self, "Update entries", question) != QMessageBox.StandardButton.Yes:
+                return
+        dupes = [(row, data) for row, data in plan
+                 if self.db.find_duplicate_transaction(
+                     self.ws, kind, {**row, **data}, exclude_id=row.get("id")) is not None]
+        if len(dupes) and n == 1:
+            row, data = plan[0]
+            if not self._confirm_duplicate(kind, {**row, **data}, exclude_id=row.get("id")):
+                return
+        elif len(dupes):
+            if QMessageBox.question(
+                    self, "Possible duplicates",
+                    f"{len(dupes)} of these entries would match another entry with the "
+                    "same date, category and amount. Update them anyway?",
+            ) != QMessageBox.StandardButton.Yes:
+                return
+        ok = True
+        try:
+            for row, data in plan:
+                self.db.update_transaction(self.ws, kind, row.get("id"), data)
+        except Exception as e:
+            ok = False
+            QMessageBox.critical(self, "Error", str(e))
+        self._refresh_table()
+        self._refresh_bas()
+        self._sync_panel(kind, force=True)
+        if ok:
+            self.sound.play("success")
+            self._mark_data_changed()
+
+    def _selected_rows(self, kind):
+        view = self.records.get(kind)
+        return view.selected_rows() if view is not None else []
+
+    def _sync_panel(self, kind, force=False):
+        """Show the table selection in the entry panel (New, Edit or batch)."""
+        if kind in self.records:
+            self.entry_panels[kind].load_rows(self._selected_rows(kind), force=force)
+
+    def _sort_column(self, kind, col):
+        """Header click: sort ascending, then descending on the next click."""
+        cur = self._sort_state.get(kind)
+        descending = bool(cur and cur[0] == col and not cur[1])
+        self._sort_state[kind] = (col, descending)
+        self._refresh_table()
 
     # ---- ATO rate table updates -----------------------------------------
     def _refresh_rules_banner(self):
@@ -2724,22 +2406,32 @@ class App(QMainWindow):
             f.write(reports.bas_html(self.ws, self._values(q), q))
         self.statusBar().showMessage("Wrote " + path)
 
+    def _export_suffix(self, kind):
+        """Filter description for exported titles, e.g. 'Q2 Oct-Dec - Sales'."""
+        view = self.records[kind]
+        parts = []
+        if view.quarter():
+            parts.append(bas_mod.QUARTERS[view.quarter()])
+        if view.category_value():
+            parts.append(view.category_value())
+        if view.hiding() and view.needle():
+            parts.append(f'search "{view.needle()}"')
+        return " - ".join(parts) or None
+
     def _export_table_pdf(self, kind):
         if not self.ws:
             return
-        q = self._filter_quarter(kind)
         path = self._asksave(f"{self.ws.fy}_{kind}.pdf", "PDF (*.pdf)")
         if not path:
             return
         p = path if path.lower().endswith(".pdf") else path + ".pdf"
         rows = self._visible_table_rows(kind)
-        self._write_table_pdf(kind, rows, p, q)
+        self._write_table_pdf(kind, rows, p, self._export_suffix(kind))
+        self.statusBar().showMessage("Wrote " + p)
 
-    def _write_table_pdf(self, kind, rows, path, q=None):
+    def _write_table_pdf(self, kind, rows, path, suffix=None):
         w = self.ws
-        suffix = bas_mod.QUARTERS[q] if q else None
-        rep = reports.build_detail_report(kind, rows, w.tax_year,
-                                          title_suffix=suffix)
+        rep = reports.build_detail_report(kind, rows, w.tax_year, title_suffix=suffix)
         pdf_mod.detail_pdf(
             rep["title"],
             [w.business_name, f"ABN: {w.abn or 'n/a'}"],
@@ -2749,15 +2441,23 @@ class App(QMainWindow):
             note="Generated from your own .qbs data. Not financial advice.")
 
     def _export_table_csv(self, kind):
+        self._export_text_file(kind, tsv=False)
+
+    def _export_table_tsv(self, kind):
+        self._export_text_file(kind, tsv=True)
+
+    def _export_text_file(self, kind, tsv):
         if not self.ws:
             return
-        path = self._asksave(f"{self.ws.fy}_{kind}.csv", "CSV (*.csv)")
+        ext = "tsv" if tsv else "csv"
+        path = self._asksave(f"{self.ws.fy}_{kind}.{ext}", f"{ext.upper()} (*.{ext})")
         if not path:
             return
+        p = path if path.lower().endswith("." + ext) else path + "." + ext
         rows = self._visible_table_rows(kind)
-        with open(path, "w", newline="", encoding="utf-8") as f:
-            f.write(reports.detail_csv(kind, rows))
-        self.statusBar().showMessage("Wrote " + path)
+        with open(p, "w", newline="", encoding="utf-8") as f:
+            f.write(export_text(kind, rows, tsv=tsv))
+        self.statusBar().showMessage("Wrote " + p)
 
 
 class NewWorksheetDialog(QDialog):

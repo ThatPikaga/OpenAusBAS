@@ -7,7 +7,7 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QSettings, Qt
-from PySide6.QtWidgets import QApplication, QDialog, QPushButton
+from PySide6.QtWidgets import QApplication, QPushButton
 
 from open_ausbas import gui_qt, paths, theme
 from open_ausbas.db import KINDS, DataFile
@@ -291,24 +291,24 @@ class TestWorksheetsUI(unittest.TestCase):
         page_by_title = {
             win.tabs.tabText(i): win.tabs.widget(i) for i in range(win.tabs.count())}
 
+        # Delete lives in the entry panel ("Delete This Entry"), not on the strip.
         for kind, title in (("income", "Income"), ("expenses", "Expenses"),
                             ("wages", "Wages")):
             page = page_by_title[title]
             button_texts = [b.text() for b in page.findChildren(QPushButton)]
             self.assertNotIn("Edit", button_texts)
-            self.assertIn("Delete", button_texts)
+            self.assertNotIn("Delete", button_texts)
 
             before = len(win.db.transactions(win.ws, kind))
             others = {k: len(win.db.transactions(win.ws, k))
                       for k in ("income", "expenses", "wages") if k != kind}
             table = win.tables[kind][0]
-            win._refresh_table()
             table.selectRow(0)
             self.app.processEvents()
             target = win._selected_id(kind)
             self.assertIsNotNone(target)
-            delete_btn = next(
-                b for b in page.findChildren(QPushButton) if b.text() == "Delete")
+            delete_btn = win.entry_panels[kind].delete_btn
+            self.assertEqual(delete_btn.text(), "Delete This Entry")
             with patch.object(
                     gui_qt.QMessageBox, "question",
                     return_value=gui_qt.QMessageBox.StandardButton.Yes):
@@ -325,44 +325,21 @@ class TestWorksheetsUI(unittest.TestCase):
             self.assertIsNotNone(win.report_data)
             self.assertNotEqual(win.report_title.text(), "No worksheet open")
 
-        # Double-click still opens the edit dialog on every entry tab.
-        class FakeTxnDialog:
-            def __init__(self, kind, categories, row=None, parent=None):
-                self.kind = kind
-                self.row = dict(row or {})
-
-            def exec(self):
-                return QDialog.DialogCode.Accepted
-
-            def data(self):
-                r = self.row
-                if self.kind == "income":
-                    return {"entry_date": r.get("entry_date"),
-                            "income_category": r.get("income_category"),
-                            "income_type": r.get("income_type"),
-                            "amount": r.get("amount"),
-                            "notes": "edited via double-click"}
-                if self.kind == "expenses":
-                    return {"entry_date": r.get("entry_date"),
-                            "expense_category": r.get("expense_category"),
-                            "expense_type": r.get("expense_type"),
-                            "amount": r.get("amount"),
-                            "business_use": r.get("business_use"),
-                            "notes": "edited via double-click"}
-                return {"entry_date": r.get("entry_date"),
-                        "employee": r.get("employee"),
-                        "withheld_type": r.get("withheld_type"),
-                        "wage": r.get("wage"),
-                        "withheld": r.get("withheld"),
-                        "superannuation": r.get("superannuation"),
-                        "notes": "edited via double-click"}
-
-        with patch.object(gui_qt, "TransactionDialog", FakeTxnDialog):
+        # Double-click puts the row in Edit mode; Update saves it.
+        with patch.object(
+                gui_qt.QMessageBox, "question",
+                return_value=gui_qt.QMessageBox.StandardButton.Yes):
             for kind in ("income", "expenses", "wages"):
                 table = win.tables[kind][0]
                 table.selectRow(0)
                 self.app.processEvents()
                 table.doubleClicked.emit(table.model().index(0, 0))
+                self.app.processEvents()
+                panel = win.entry_panels[kind]
+                self.assertEqual(panel.mode, "edit")
+                self.assertEqual(panel.title.text(), "Edit")
+                panel.fields["notes"].setText("edited via double-click")
+                panel.add_btn.click()
                 self.app.processEvents()
                 rows = win.db.transactions(win.ws, kind)
                 self.assertTrue(any(r.get("notes") == "edited via double-click"
