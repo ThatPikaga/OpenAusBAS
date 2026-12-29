@@ -65,6 +65,7 @@ class Worksheet:
     bas_name: str
     gst: float
     complete: bool
+    created_date: str = ""
 
     @property
     def fy(self):
@@ -185,9 +186,12 @@ class DataFile:
 
     # ---- worksheets -----------------------------------------------------
     def worksheets(self):
+        # Older .qbs files may not have a created_date column on bas.
+        cols = self._cols("bas")
+        created_col = "created_date" if "created_date" in cols else "NULL AS created_date"
         rows = self.con.execute(
-            "SELECT tax_year, business_name, abn, bas_name, gst, complete "
-            "FROM bas ORDER BY tax_year"
+            "SELECT tax_year, business_name, abn, bas_name, gst, complete, "
+            f"{created_col} FROM bas ORDER BY tax_year"
         ).fetchall()
         out = []
         for r in rows:
@@ -199,6 +203,7 @@ class DataFile:
                     bas_name=str(r["bas_name"] or ""),
                     gst=float(r["gst"] or 10.0),
                     complete=str(r["complete"]).upper() == "TRUE",
+                    created_date=str(r["created_date"] or "").strip(),
                 )
             )
         return out
@@ -605,7 +610,7 @@ class DataFile:
             (new_name, new_abn, new_year, new_gst, match.bas_name))
         self.con.commit()
         updated = Worksheet(new_year, new_name, new_abn, match.bas_name,
-                            new_gst, match.complete)
+                            new_gst, match.complete, match.created_date)
         try:
             ws.tax_year = updated.tax_year
             ws.business_name = updated.business_name

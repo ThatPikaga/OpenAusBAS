@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QSettings, Qt
 from PySide6.QtWidgets import QApplication, QDialog, QPushButton
 
 from open_ausbas import gui_qt, paths, theme
@@ -99,6 +99,50 @@ class TestWorksheetsUI(unittest.TestCase):
              "withheld_type": "PAYG Tax Withheld", "withheld": 0.0,
              "superannuation": 0.0, "notes": ""})
 
+    @staticmethod
+    def _row_for(manager, bas_name):
+        for row in range(manager.table.rowCount()):
+            item = manager.table.item(row, 1)
+            if item and item.data(Qt.ItemDataRole.UserRole) == bas_name:
+                return row
+        return -1
+
+    # ---- top navigation and chrome --------------------------------------
+    def test_top_nav_has_worksheets_first_and_no_old_top_bar(self):
+        def seed(db):
+            db.create_worksheet(
+                "Alpha", abn="51824753556", tax_year=2025, copy_categories=False)
+
+        win = self._open_app(seed)
+        self.assertFalse(hasattr(win, "pick"))
+        self.assertTrue(win.tabs.tabBar().isHidden())
+        self.assertEqual(
+            win.nav_order,
+            ["Worksheets", "Categories", "Income", "Expenses", "Wages",
+             "BAS", "Calculator", "Data Health", "Reports"])
+        self.assertEqual(win.tabs.tabText(0), "Worksheets")
+        self.assertEqual(win.tabs.currentIndex(), 0)
+        self.assertTrue(win.nav_buttons["Worksheets"].isChecked())
+        self.assertIs(win.manage_btn, win.nav_buttons["Worksheets"])
+        self.assertFalse(win.import_btn.isHidden())
+        self.assertIn("Import", win.import_btn.text())
+        self.assertTrue(win.findChildren(gui_qt.FancyText))
+        # Worksheets is the leftmost nav button in the layout order.
+        nav_buttons = [win.nav_bar.itemAt(i).widget()
+                       for i in range(win.nav_bar.count())]
+        nav_buttons = [b for b in nav_buttons if isinstance(b, QPushButton)]
+        self.assertEqual(nav_buttons[0].text(), "Worksheets")
+
+        # Clicking a nav button changes the tab and checked state.
+        win.nav_buttons["Reports"].click()
+        self.app.processEvents()
+        self.assertEqual(win.tabs.tabText(win.tabs.currentIndex()), "Reports")
+        self.assertTrue(win.nav_buttons["Reports"].isChecked())
+        self.assertFalse(win.nav_buttons["Worksheets"].isChecked())
+        win.nav_buttons["Worksheets"].click()
+        self.app.processEvents()
+        self.assertEqual(win.tabs.currentIndex(), 0)
+
     # ---- deleting the last worksheet ------------------------------------
     def test_delete_last_worksheet_clears_every_view_immediately(self):
         def seed(db):
@@ -112,16 +156,15 @@ class TestWorksheetsUI(unittest.TestCase):
         self.assertGreater(win.entries["income"]["category"].count(), 0)
         win.calc_tab.hint.setText("Loaded 2024-25 Alpha")
         win.calc_tab.inputs["G1"].setValue(100.0)
+        manager = win.worksheets_tab
         with patch.object(
                 gui_qt.QMessageBox, "question",
                 return_value=gui_qt.QMessageBox.StandardButton.Yes):
-            win._delete_worksheet()
+            manager.row_button(0, "delete").click()
         self.app.processEvents()
 
         self.assertIsNone(win.ws)
         self.assertEqual(win.ws_list, [])
-        self.assertEqual(win.pick.count(), 0)
-        self.assertEqual(win.pick.currentIndex(), -1)
         for _kind, (table, _cols) in win.tables.items():
             self.assertEqual(table.rowCount(), 0)
         for table in win.cat_tables.values():
@@ -137,7 +180,7 @@ class TestWorksheetsUI(unittest.TestCase):
         self.assertFalse(win.cat_delete.isEnabled())
         self.assertTrue(win.no_worksheet_banner.isVisible())
         self.assertIn("No worksheet", win.statusBar().currentMessage())
-        self.assertFalse(win.del_btn.isEnabled())
+        self.assertEqual(manager.table.rowCount(), 0)
         self.assertEqual(win.calc_tab.hint.text(), "")
         self.assertEqual(win.calc_tab.inputs["G1"].value(), 0.0)
 
@@ -147,96 +190,79 @@ class TestWorksheetsUI(unittest.TestCase):
         win._add("wages")
         win._cat_save()
         win._cat_delete()
-        win._delete_worksheet()
+        manager.delete_selected()
         win._export_table_pdf("income")
         win._export_table_csv("expenses")
         win._export_bas_pdf()
         win._export_bas_html()
         win._report_export_menu()
         self.assertIsNone(win.ws)
-        self.assertEqual(win.pick.count(), 0)
+        self.assertEqual(manager.table.rowCount(), 0)
 
     # ---- new worksheet flow ---------------------------------------------
     def test_new_worksheet_works_from_zero_and_existing(self):
         win = self._open_app()
+        manager = win.worksheets_tab
         self.assertIsNone(win.ws)
         self.assertTrue(win.no_worksheet_banner.isVisible())
+        self.assertEqual(win.tabs.currentIndex(), 0)
+        self.assertEqual(manager.mode, "new")
+        self.assertFalse(manager.empty_label.isHidden())
+        self.assertEqual(manager.new_gst.value(), 10.0)
 
-        class FakeDialog:
-            payload = {}
-            seen_current = []
-
-            def __init__(self, parent=None, current=None):
-                self.current = current
-                FakeDialog.seen_current.append(current)
-
-            def exec(self):
-                return QDialog.DialogCode.Accepted
-
-            def data(self):
-                return dict(FakeDialog.payload)
-
-        FakeDialog.payload = {
-            "business_name": "Zero Co", "abn": "51824753556",
-            "tax_year": 2025, "gst": 10.0, "copy_categories": False,
-        }
-        with patch.object(gui_qt, "NewWorksheetDialog", FakeDialog):
-            win._new_worksheet()
+        # ABN checksum updates live.
+        manager.new_business.setText("Zero Co")
+        manager.new_abn.setText("123")
+        self.assertIn("invalid", manager.new_abn_status.text().lower())
+        manager.new_abn.setText("51824753556")
+        self.assertIn("valid", manager.new_abn_status.text().lower())
+        manager.new_year.setValue(2025)
+        manager.new_gst.setValue(10.0)
+        manager.new_save_btn.click()
         self.app.processEvents()
         self.assertIsNotNone(win.ws)
         self.assertEqual(win.ws.business_name, "Zero Co")
-        self.assertEqual(win.pick.count(), 1)
-        self.assertIn("Zero Co", win.pick.currentText())
         self.assertFalse(win.no_worksheet_banner.isVisible())
-        self.assertEqual(FakeDialog.seen_current, [None])
+        self.assertEqual(manager.table.rowCount(), 1)
+        self.assertEqual(manager.new_business.text(), "")
+        self.assertEqual(manager.new_gst.value(), 10.0)
 
-        # The real dialog opens cleanly for an existing worksheet (ABN is a
-        # string even though SQLite stores numeric-looking ABNs as numbers).
-        win.db.add_category(
-            win.ws, {"category": "Sales", "category_type": "INCOME",
-                     "includes_gst": "Yes", "business_use": 100})
-        win._load_worksheets(select_bas_name=win.ws.bas_name)
-        dlg = gui_qt.NewWorksheetDialog(win, win.ws)
-        self.assertEqual(dlg.business.text(), "Zero Co")
-        self.assertEqual(dlg.abn.text(), "51824753556")
-        self.assertTrue(dlg.copy_cats.isEnabled())
-        self.assertTrue(dlg.copy_cats.isChecked())
-        self.assertEqual(dlg.data()["tax_year"], 2026)
-        dlg.close()
-        blank_dlg = gui_qt.NewWorksheetDialog(win, None)
-        self.assertFalse(blank_dlg.copy_cats.isChecked())
-        self.assertFalse(blank_dlg.copy_cats.isEnabled())
-        blank_dlg.close()
+        # Blank business is rejected without changing anything.
+        manager.new_business.setText("")
+        with patch.object(gui_qt.QMessageBox, "information") as info:
+            self.assertFalse(manager.save_new())
+        info.assert_called_once()
+        self.assertEqual(len(win.db.worksheets()), 1)
 
-        # A second worksheet copies categories from the explicit current one.
-        FakeDialog.payload = {
-            "business_name": "New Co", "abn": "51824753556",
-            "tax_year": 2026, "gst": 12.5, "copy_categories": True,
-        }
-        with patch.object(gui_qt, "NewWorksheetDialog", FakeDialog):
-            win._new_worksheet()
+        # A second worksheet opens automatically and refreshes the views.
+        manager.new_business.setText("New Co")
+        manager.new_abn.setText("51824753556")
+        manager.new_year.setValue(2026)
+        manager.new_gst.setValue(12.5)
+        manager.new_save_btn.click()
         self.app.processEvents()
         self.assertEqual(win.ws.business_name, "New Co")
         self.assertEqual(win.ws.tax_year, 2026)
         self.assertAlmostEqual(win.ws.gst, 12.5)
-        self.assertEqual(FakeDialog.seen_current[-1].business_name, "Zero Co")
-        cats = [c["category"] for c in win.db.transactions(win.ws, "categories")]
-        self.assertEqual(cats, ["Sales"])
-        self.assertIn("Sales", [win.entries["income"]["category"].itemText(i)
-                                for i in range(win.entries["income"]["category"].count())])
-        self.assertIn("New Co", win.pick.currentText())
+        self.assertEqual(manager.table.rowCount(), 2)
+        status = win.statusBar().currentMessage()
+        self.assertIn("New Co", status)
+        self.assertIn("2025-26", status)
 
-        # A validation error shows a critical message and leaves state intact.
-        FakeDialog.payload = {
-            "business_name": "New Co", "abn": "51824753556",
-            "tax_year": 2026, "gst": 10.0, "copy_categories": False,
-        }
-        with patch.object(gui_qt, "NewWorksheetDialog", FakeDialog), \
-                patch.object(gui_qt.QMessageBox, "critical") as critical:
-            win._new_worksheet()
-        critical.assert_called_once()
-        self.assertEqual(win.ws.business_name, "New Co")
-        self.assertEqual(len(win.db.worksheets()), 2)
+        # Duplicate creates from an explicit source and opens it.
+        manager.dup_mode_btn.click()
+        self.app.processEvents()
+        self.assertEqual(manager.mode, "duplicate")
+        self.assertIn("categories", manager.mode_caption.text().lower())
+        src = win.db.worksheets()[0]
+        manager.dup_source.setCurrentIndex(
+            manager.dup_source.findData(src.bas_name))
+        manager.dup_year.setValue(2026)
+        manager.dup_copy_cats.setChecked(True)
+        manager.dup_save_btn.click()
+        self.app.processEvents()
+        self.assertEqual(win.ws.tax_year, 2026)
+        self.assertEqual(len(win.db.worksheets()), 3)
 
     # ---- row delete / edit gesture --------------------------------------
     def test_row_delete_all_tabs_no_edit_button_and_double_click_edit(self):
@@ -343,7 +369,7 @@ class TestWorksheetsUI(unittest.TestCase):
                                     for r in rows), kind)
 
     # ---- worksheet manager ----------------------------------------------
-    def test_manager_create_edit_complete_filter_and_open(self):
+    def test_manager_table_actions_edit_complete_filter_and_open(self):
         def seed(db):
             ws = db.create_worksheet(
                 "Alpha", abn="51824753556", tax_year=2025, copy_categories=False)
@@ -351,19 +377,28 @@ class TestWorksheetsUI(unittest.TestCase):
             self._add_txns(db, ws)
 
         win = self._open_app(seed)
-        self.assertIn("Worksheets", [win.tabs.tabText(i)
-                                     for i in range(win.tabs.count())])
-        self.assertEqual(win.manage_btn.text(), "Manage worksheets")
-        self.assertIn("Import", win.import_btn.text())
-        win.manage_btn.click()
-        self.app.processEvents()
-        self.assertEqual(win.tabs.tabText(win.tabs.currentIndex()), "Worksheets")
+        self.assertEqual(win.tabs.currentIndex(), 0)
+        self.assertEqual(win.tabs.tabText(0), "Worksheets")
         manager = win.worksheets_tab
+        headers = [manager.table.horizontalHeaderItem(i).text()
+                   for i in range(manager.table.columnCount())]
+        self.assertEqual(headers, [
+            "Created", "Business Name", "Tax Year", "ABN", "GST",
+            "Open", "Done", "Edit", "Delete"])
         self.assertEqual(manager.table.rowCount(), 1)
-        self.assertEqual(manager.table.item(0, 0).text(), "Alpha")
-        self.assertEqual(manager.table.item(0, 1).text(), "2024-25")
-        self.assertEqual(manager.table.item(0, 2).text(), "51824753556")
-        self.assertEqual(manager.table.item(0, 3).text(), "Open")
+        alpha = win.db.worksheet(2025, "Alpha")
+        self.assertEqual(manager.table.item(0, 0).text(),
+                         alpha.created_date[:10])
+        self.assertEqual(manager.table.item(0, 1).text(), "Alpha")
+        self.assertEqual(manager.table.item(0, 2).text(), "2024 - 2025")
+        self.assertEqual(manager.table.item(0, 3).text(), "51824753556")
+        self.assertEqual(manager.table.item(0, 4).text(), "10%")
+        for action in ("open", "done", "edit", "delete"):
+            button = manager.row_button(0, action)
+            self.assertIsNotNone(button)
+            self.assertFalse(button.icon().isNull())
+            self.assertTrue(button.toolTip())
+            self.assertEqual(button.property("rowAction"), action)
 
         # New worksheet form: defaults, ABN checksum hint, create + auto-open.
         self.assertEqual(manager.new_gst.value(), 10.0)
@@ -377,7 +412,6 @@ class TestWorksheetsUI(unittest.TestCase):
         self.app.processEvents()
         self.assertEqual(win.ws.business_name, "Beta")
         self.assertEqual(win.ws.tax_year, 2025)
-        self.assertIn("Beta", win.pick.currentText())
         self.assertEqual(manager.table.rowCount(), 2)
         self.assertEqual(manager.new_business.text(), "")
 
@@ -388,15 +422,21 @@ class TestWorksheetsUI(unittest.TestCase):
         info.assert_called_once()
         self.assertEqual(len(win.db.worksheets()), 2)
 
-        # Edit details keeps table names/data and refreshes active UI/status.
+        # Row pencil opens the clean Edit mode in the sidebar.
         win.db.add_transaction(
             win.ws, "income",
             {"entry_date": "2025-08-01", "income_category": "Sales",
              "income_type": "Income with GST", "amount": 220.0, "notes": "keep"})
         win._load_worksheets(select_bas_name=win.ws.bas_name)
+        manager.refresh()
         old_bas = win.ws.bas_name
         old_tables = [win.db._table(win.ws, k) for k in KINDS]
-        manager.refresh()
+        beta_row = self._row_for(manager, old_bas)
+        self.assertGreaterEqual(beta_row, 0)
+        manager.row_button(beta_row, "edit").click()
+        self.app.processEvents()
+        self.assertEqual(manager.mode, "edit")
+        self.assertEqual(manager.form_stack.currentWidget(), manager.edit_page)
         self.assertEqual(manager.edit_business.text(), "Beta")
         manager.edit_business.setText("Beta Pty")
         manager.edit_abn.setText("51824753556")
@@ -410,23 +450,24 @@ class TestWorksheetsUI(unittest.TestCase):
         self.assertAlmostEqual(win.ws.gst, 12.5)
         self.assertEqual([win.db._table(win.ws, k) for k in KINDS], old_tables)
         self.assertEqual(len(win.db.transactions(win.ws, "income")), 1)
-        self.assertIn("Beta Pty", win.pick.currentText())
-        self.assertIn("2025-26", win.pick.currentText())
         status = win.statusBar().currentMessage()
         self.assertIn("Beta Pty", status)
         self.assertIn("2025-26", status)
         self.assertIn("51824753556", status)
-        self.assertIn("2025-26", manager.table.item(0, 1).text()
-                      + manager.table.item(1, 1).text())
+        beta_row = self._row_for(manager, old_bas)
+        self.assertEqual(manager.table.item(beta_row, 2).text(), "2025 - 2026")
 
-        # Complete / reopen and the Hide Completed / Show All filter.
-        row = next(r for r in range(manager.table.rowCount())
-                   if manager.table.item(r, 0).data(gui_qt.Qt.ItemDataRole.UserRole)
-                   == win.ws.bas_name)
-        manager.table.selectRow(row)
+        # Cancel leaves Edit mode and discards unsaved field text.
+        manager.edit_business.setText("Discarded")
+        manager.edit_cancel_btn.click()
         self.app.processEvents()
-        self.assertEqual(manager.complete_btn.text(), "Mark Completed")
-        manager.complete_btn.click()
+        self.assertEqual(manager.mode, "new")
+        self.assertEqual(win.db.worksheet(2026, "Beta Pty").business_name,
+                         "Beta Pty")
+
+        # Done icon toggles completed/reopen and updates active status.
+        beta_row = self._row_for(manager, old_bas)
+        manager.row_button(beta_row, "done").click()
         self.app.processEvents()
         raw = win.db.con.execute(
             "SELECT complete FROM bas WHERE bas_name = ?",
@@ -434,46 +475,52 @@ class TestWorksheetsUI(unittest.TestCase):
         self.assertEqual(raw, "TRUE")
         self.assertTrue(win.ws.complete)
         self.assertIn("complete", win.statusBar().currentMessage())
-        self.assertEqual(manager.complete_btn.text(), "Reopen")
+        beta_row = self._row_for(manager, old_bas)
+        done_btn = manager.row_button(beta_row, "done")
+        self.assertTrue(done_btn.property("completed"))
+        self.assertIn("Reopen", done_btn.toolTip())
 
+        # Hide Completed / Show All segmented filter with clear active state.
+        self.assertTrue(manager.show_all_btn.isChecked())
+        self.assertFalse(manager.hide_completed_btn.isChecked())
         manager.hide_completed_btn.click()
         self.app.processEvents()
-        self.assertEqual(manager.hide_completed_btn.text(), "Show All")
+        self.assertTrue(manager.hide_completed_btn.isChecked())
+        self.assertFalse(manager.show_all_btn.isChecked())
         self.assertEqual(manager.table.rowCount(), 1)
-        self.assertEqual(manager.table.item(0, 0).text(), "Alpha")
-        manager.hide_completed_btn.click()
+        self.assertEqual(manager.table.item(0, 1).text(), "Alpha")
+        self.assertTrue(manager.empty_label.isHidden())
+        manager.show_all_btn.click()
         self.app.processEvents()
-        self.assertEqual(manager.hide_completed_btn.text(), "Hide Completed")
+        self.assertTrue(manager.show_all_btn.isChecked())
         self.assertEqual(manager.table.rowCount(), 2)
 
-        row = next(r for r in range(manager.table.rowCount())
-                   if manager.table.item(r, 0).data(gui_qt.Qt.ItemDataRole.UserRole)
-                   == win.ws.bas_name)
-        manager.table.selectRow(row)
-        self.app.processEvents()
-        self.assertEqual(manager.complete_btn.text(), "Reopen")
-        manager.complete_btn.click()
+        # Reopen from the row Done icon.
+        beta_row = self._row_for(manager, old_bas)
+        manager.row_button(beta_row, "done").click()
         self.app.processEvents()
         raw = win.db.con.execute(
             "SELECT complete FROM bas WHERE bas_name = ?",
             (win.ws.bas_name,)).fetchone()[0]
         self.assertEqual(raw, "FALSE")
         self.assertFalse(win.ws.complete)
-        self.assertEqual(manager.complete_btn.text(), "Mark Completed")
-        self.assertIn("open", win.statusBar().currentMessage())
+        self.assertIn("open", win.statusBar().currentMessage().lower())
 
-        # Open another worksheet from the manager updates active + top picker.
-        alpha = win.db.worksheet(2025, "Alpha")
-        row = next(r for r in range(manager.table.rowCount())
-                   if manager.table.item(r, 0).data(gui_qt.Qt.ItemDataRole.UserRole)
-                   == alpha.bas_name)
-        manager.table.selectRow(row)
-        self.app.processEvents()
-        manager.open_btn.click()
+        # Open icon activates the worksheet and switches to the BAS tab.
+        alpha_row = self._row_for(manager, alpha.bas_name)
+        manager.row_button(alpha_row, "open").click()
         self.app.processEvents()
         self.assertEqual(win.ws.bas_name, alpha.bas_name)
-        self.assertEqual(win.pick.currentText(), alpha.label)
-        self.assertEqual(manager.import_btn.text(), "Import .qbs")
+        self.assertEqual(win.tabs.tabText(win.tabs.currentIndex()), "BAS")
+
+        # Double-click also opens the selected worksheet (back to BAS).
+        win._show_worksheets_tab()
+        beta_row = self._row_for(manager, old_bas)
+        manager.table.selectRow(beta_row)
+        manager.table.doubleClicked.emit(manager.table.model().index(beta_row, 1))
+        self.app.processEvents()
+        self.assertEqual(win.ws.bas_name, old_bas)
+        self.assertEqual(win.tabs.tabText(win.tabs.currentIndex()), "BAS")
 
     def test_manager_duplicate_with_and_without_categories_and_delete(self):
         def seed(db):
@@ -490,6 +537,8 @@ class TestWorksheetsUI(unittest.TestCase):
         source = win.db.worksheet(2025, "Alpha")
 
         # Duplicate with categories selected from the chosen source.
+        manager.dup_mode_btn.click()
+        self.app.processEvents()
         manager.refresh()
         manager.dup_source.setCurrentIndex(
             manager.dup_source.findData(source.bas_name))
@@ -499,8 +548,6 @@ class TestWorksheetsUI(unittest.TestCase):
         self.app.processEvents()
         self.assertEqual(win.ws.business_name, "Alpha")
         self.assertEqual(win.ws.tax_year, 2026)
-        self.assertIn("Alpha", win.pick.currentText())
-        self.assertIn("2025-26", win.pick.currentText())
         names = sorted(c["category"] for c in win.db.transactions(win.ws, "categories"))
         self.assertEqual(names, ["Alex", "Office", "Sales"])
         for kind in ("income", "expenses", "wages"):
@@ -519,41 +566,35 @@ class TestWorksheetsUI(unittest.TestCase):
         self.assertEqual(win.db.transactions(win.ws, "income"), [])
         for kind in KINDS:
             self.assertTrue(win.db._has(f"{win.ws.bas_name}_{kind}"))
-        self.assertIn("2026-27", win.pick.currentText())
 
         # Delete non-active from manager leaves the active worksheet alone.
         active_name = win.ws.bas_name
-        row_2026 = next(r for r in range(manager.table.rowCount())
-                        if manager.table.item(r, 0).data(gui_qt.Qt.ItemDataRole.UserRole)
-                        == "alpha2026")
+        row_2026 = self._row_for(manager, "alpha2026")
+        self.assertGreaterEqual(row_2026, 0)
         manager.table.selectRow(row_2026)
         self.app.processEvents()
         with patch.object(
                 gui_qt.QMessageBox, "question",
                 return_value=gui_qt.QMessageBox.StandardButton.No):
-            manager.delete_btn.click()
+            manager.row_button(row_2026, "delete").click()
         self.app.processEvents()
-        self.assertIsNotNone(win.db.worksheets()[1] if len(win.db.worksheets()) > 1 else None)
         self.assertEqual(len(win.db.worksheets()), 3)
 
+        row_2026 = self._row_for(manager, "alpha2026")
         with patch.object(
                 gui_qt.QMessageBox, "question",
                 return_value=gui_qt.QMessageBox.StandardButton.Yes):
-            manager.delete_btn.click()
+            manager.row_button(row_2026, "delete").click()
         self.app.processEvents()
         self.assertEqual(len(win.db.worksheets()), 2)
         self.assertEqual(win.ws.bas_name, active_name)
 
         # Deleting the active worksheet from the manager picks another one.
-        row_active = next(r for r in range(manager.table.rowCount())
-                          if manager.table.item(r, 0).data(gui_qt.Qt.ItemDataRole.UserRole)
-                          == active_name)
-        manager.table.selectRow(row_active)
-        self.app.processEvents()
+        row_active = self._row_for(manager, active_name)
         with patch.object(
                 gui_qt.QMessageBox, "question",
                 return_value=gui_qt.QMessageBox.StandardButton.Yes):
-            manager.delete_btn.click()
+            manager.row_button(row_active, "delete").click()
         self.app.processEvents()
         self.assertEqual(len(win.db.worksheets()), 1)
         self.assertIsNotNone(win.ws)
@@ -561,16 +602,13 @@ class TestWorksheetsUI(unittest.TestCase):
 
         # Deleting the last active worksheet clears the whole UI.
         manager.refresh()
-        manager.table.selectRow(0)
-        self.app.processEvents()
         with patch.object(
                 gui_qt.QMessageBox, "question",
                 return_value=gui_qt.QMessageBox.StandardButton.Yes):
-            manager.delete_btn.click()
+            manager.row_button(0, "delete").click()
         self.app.processEvents()
         self.assertEqual(win.db.worksheets(), [])
         self.assertIsNone(win.ws)
-        self.assertEqual(win.pick.count(), 0)
         self.assertEqual(manager.table.rowCount(), 0)
         self.assertTrue(win.no_worksheet_banner.isVisible())
         self.assertIn("No worksheet", win.statusBar().currentMessage())
@@ -590,9 +628,22 @@ class TestWorksheetsUI(unittest.TestCase):
         self.assertEqual(win.ws.business_name, "First Co")
         self.assertEqual(manager.table.rowCount(), 1)
         self.assertTrue(manager.empty_label.isHidden())
-        self.assertEqual(win.pick.count(), 1)
-        self.assertIn("First Co", win.pick.currentText())
         self.assertFalse(win.no_worksheet_banner.isVisible())
+
+    def test_manager_theme_switch_rebuilds_action_icons(self):
+        def seed(db):
+            db.create_worksheet(
+                "Alpha", abn="51824753556", tax_year=2025, copy_categories=False)
+
+        win = self._open_app(seed)
+        manager = win.worksheets_tab
+        before = manager.row_button(0, "open").icon().cacheKey()
+        theme.set_theme("dark")
+        win._apply_theme()
+        self.app.processEvents()
+        after = manager.row_button(0, "open").icon().cacheKey()
+        self.assertNotEqual(before, after)
+        self.assertIn(theme.colors()["surface"], manager.styleSheet())
 
 
 if __name__ == "__main__":

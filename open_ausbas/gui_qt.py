@@ -253,6 +253,13 @@ QPushButton:pressed {{ background-color: {c['button_pressed']}; }}
 QPushButton:disabled {{ color: {c['muted']}; background-color: {c['disabled_bg']}; }}
 QPushButton:checked {{ background-color: {c['accent_dark']}; color: #ffffff;
     border: {m['border_width']}px solid {c['accent_dark']}; }}
+QPushButton#navButton {{ padding: 6px 10px; border-radius: {m['radius']}px;
+    border: {m['border_width']}px solid transparent; background-color: transparent;
+    color: {c['muted']}; font-weight: 600; }}
+QPushButton#navButton:hover {{ background-color: {c['button_hover']};
+    border-color: {c['border_soft']}; color: {c['text']}; }}
+QPushButton#navButton:checked {{ background-color: {c['accent_dark']};
+    border-color: {c['accent_dark']}; color: #ffffff; }}
 QPushButton#themeSwitch, QPushButton#settingsSwitch {{ border-radius: 15px; padding: 2px;
     background-color: {c['button_bg']}; }}
 QPushButton#themeSwitch:hover, QPushButton#settingsSwitch:hover {{
@@ -650,32 +657,17 @@ class App(QMainWindow):
         self.setCentralWidget(central)
         lay = QVBoxLayout(central)
 
-        bar = QHBoxLayout()
-        bar.addWidget(QLabel("Worksheet:"))
-        self.pick = QComboBox()
-        self.pick.setMinimumWidth(200)
-        self.pick.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.pick.currentIndexChanged.connect(self._on_pick)
-        bar.addWidget(self.pick, 1)
-        self.manage_btn = self._action_button("edit", "Manage worksheets")
-        self.manage_btn.clicked.connect(self._show_worksheets_tab)
-        self.manage_worksheets_btn = self.manage_btn
-        bar.addWidget(self.manage_btn)
-        self.new_btn = self._action_button("new", "New worksheet")
-        self.new_btn.clicked.connect(self._new_worksheet)
-        bar.addWidget(self.new_btn)
-        self.del_btn = self._action_button("delete", "Delete worksheet")
-        self.del_btn.clicked.connect(self._delete_worksheet)
-        bar.addWidget(self.del_btn)
-        self.import_btn = self._action_button("import", "Import .qbs")
-        self.import_btn.clicked.connect(self._import_qbs)
-        bar.addWidget(self.import_btn)
-        bar.addStretch(1)
-        bar.addWidget(self._make_watermark())
-        lay.addLayout(bar)
+        # Single top navigation row: Worksheets first, then every other tab,
+        # with the OpenAusBAS watermark at the far right. Populated by
+        # _build_nav() once the tab pages exist.
+        self.nav_bar = QHBoxLayout()
+        self.nav_bar.setContentsMargins(0, 0, 0, 0)
+        self.nav_bar.setSpacing(4)
+        lay.addLayout(self.nav_bar)
 
         self.no_worksheet_banner = QLabel(
-            "No worksheet open. Create a new worksheet or open one from Manage worksheets.")
+            "No worksheet open. Create a new worksheet or import a .qbs file "
+            "from Worksheet Manager.")
         self.no_worksheet_banner.setObjectName("warningBanner")
         self.no_worksheet_banner.setWordWrap(True)
         self.no_worksheet_banner.hide()
@@ -759,6 +751,7 @@ class App(QMainWindow):
         self._build_health_tab()
         self._build_reports_tab()
         self._build_worksheets_tab()
+        self._build_nav()
         self.statusBar()
         self.safety = QLabel(f"All {__app_name__} files stay in " + paths.root() +
                              "  |  backups go to backups/ before the first change.")
@@ -866,16 +859,80 @@ class App(QMainWindow):
         self.tabs.addTab(self.worksheets_tab, icons.tab_icon("worksheets"),
                          "Worksheets")
 
+    def _build_nav(self):
+        """Move Worksheets to the far left and build the single nav row."""
+        ws_idx = self.tabs.indexOf(self.worksheets_tab)
+        if ws_idx > 0:
+            widget = self.tabs.widget(ws_idx)
+            icon = self.tabs.tabIcon(ws_idx)
+            title = self.tabs.tabText(ws_idx)
+            tip = self.tabs.tabToolTip(ws_idx)
+            self.tabs.removeTab(ws_idx)
+            self.tabs.insertTab(0, widget, icon, title)
+            if tip:
+                self.tabs.setTabToolTip(0, tip)
+        # The custom row is the only navigation strip.
+        self.tabs.tabBar().hide()
+        self.nav_buttons = {}
+        self.nav_order = []
+        self.nav_button_group = QButtonGroup(self)
+        self.nav_button_group.setExclusive(True)
+        icon_size = max(16, int(theme.metrics()["tab_icon"]))
+        for i in range(self.tabs.count()):
+            title = self.tabs.tabText(i)
+            button = QPushButton(title)
+            button.setObjectName("navButton")
+            button.setCheckable(True)
+            button.setIcon(self.tabs.tabIcon(i))
+            button.setIconSize(QSize(icon_size, icon_size))
+            button.setToolTip(f"{title} tab")
+            button.setAccessibleName(title)
+            button.clicked.connect(
+                lambda _c=False, idx=i: self.tabs.setCurrentIndex(idx))
+            self.nav_button_group.addButton(button, i)
+            self.nav_buttons[title] = button
+            self.nav_order.append(title)
+            self.nav_bar.addWidget(button)
+        self.nav_bar.addStretch(1)
+        self.nav_bar.addWidget(self._make_watermark())
+        # Compatibility handles used by the in-app tutorial spotlights and
+        # automation. They point at the new nav/manager controls, not old
+        # top-bar widgets.
+        self.manage_btn = self.nav_buttons.get("Worksheets")
+        self.manage_worksheets_btn = self.manage_btn
+        self.import_btn = self.worksheets_tab.import_btn
+        self.new_btn = self.worksheets_tab.new_business
+        self.tabs.setCurrentIndex(0)
+        self._sync_nav_buttons()
+
+    def _sync_nav_buttons(self, *a):
+        if not hasattr(self, "nav_buttons"):
+            return
+        current = self.tabs.currentIndex()
+        for i in range(self.tabs.count()):
+            button = self.nav_buttons.get(self.tabs.tabText(i))
+            if button is not None:
+                button.setChecked(i == current)
+
     def _show_worksheets_tab(self):
         idx = self.tabs.indexOf(self.worksheets_tab)
         if idx >= 0:
             self.tabs.setCurrentIndex(idx)
 
-    def _worksheet_manager_reload(self, select_bas_name=None, keep_active=False):
+    def _show_bas_tab(self):
+        for i in range(self.tabs.count()):
+            if self.tabs.tabText(i) == "BAS":
+                self.tabs.setCurrentIndex(i)
+                return
+
+    def _worksheet_manager_reload(self, select_bas_name=None, keep_active=False,
+                                  switch_to_bas=False):
         active_name = (self.ws.bas_name
                        if (keep_active and self.ws is not None) else None)
         target = select_bas_name if select_bas_name is not None else active_name
-        self._load_worksheets(select_bas_name=target)
+        self._load_worksheets(select_bas_name=target, keep_active=keep_active)
+        if switch_to_bas:
+            self._show_bas_tab()
 
     def _current_worksheet(self):
         return self.ws
@@ -887,6 +944,7 @@ class App(QMainWindow):
         return button
 
     def _on_tab_changed(self, *a):
+        self._sync_nav_buttons()
         self.sound.play("tap")
 
     def _open_settings(self):
@@ -1288,6 +1346,9 @@ class App(QMainWindow):
         m = theme.metrics()
         self.setStyleSheet(app_stylesheet())
         self.tabs.setIconSize(QSize(m["tab_icon"], m["tab_icon"]))
+        icon_size = max(16, int(m["tab_icon"]))
+        for button in getattr(self, "nav_buttons", {}).values():
+            button.setIconSize(QSize(icon_size, icon_size))
         for kind, (table, _cols) in self.tables.items():
             table.setStyleSheet(table_style(kind))
         for ctype, table in self.cat_tables.items():
@@ -2312,95 +2373,54 @@ class App(QMainWindow):
         self._set_calc_load_enabled(False)
         if hasattr(self, "no_worksheet_banner"):
             self.no_worksheet_banner.show()
-        if hasattr(self, "del_btn"):
-            self.del_btn.setEnabled(False)
         self.statusBar().showMessage(
-            "No worksheet open. Create a new worksheet or open one from Manage worksheets.")
+            "No worksheet open. Create a new worksheet or import a .qbs file "
+            "from Worksheet Manager.")
 
-    def _load_worksheets(self, select_bas_name=None):
-        self.ws_list = self.db.worksheets()
-        self.pick.blockSignals(True)
-        self.pick.clear()
-        for w in self.ws_list:
-            self.pick.addItem(w.label)
-        idx = len(self.ws_list) - 1 if self.ws_list else -1
-        if select_bas_name is not None:
-            for i, w in enumerate(self.ws_list):
-                if w.bas_name == select_bas_name:
-                    idx = i
-                    break
-        if idx >= 0:
-            self.pick.setCurrentIndex(idx)
-        self.pick.blockSignals(False)
-        self._on_pick()
+    def _load_worksheets(self, select_bas_name=None, keep_active=False):
+        """Reload worksheets and keep or choose the active one."""
+        try:
+            self.ws_list = self.db.worksheets()
+        except Exception:
+            self.ws_list = []
+        current_name = self.ws.bas_name if self.ws is not None else None
+        target = select_bas_name
+        if target is None and keep_active and current_name:
+            target = current_name
+        if target is None:
+            if current_name and any(w.bas_name == current_name
+                                    for w in self.ws_list):
+                target = current_name
+            elif self.ws_list:
+                target = self.ws_list[-1].bas_name
+        self.set_active_worksheet(target)
         if hasattr(self, "worksheets_tab"):
             try:
                 self.worksheets_tab.refresh()
             except Exception:
                 pass
 
-    def _new_worksheet(self):
-        current = None
-        if self.ws is not None:
-            current = next(
-                (w for w in self.ws_list if w.bas_name == self.ws.bas_name), None)
-        try:
-            dlg = NewWorksheetDialog(self, current)
-            if dlg.exec() != QDialog.DialogCode.Accepted:
-                return
-            d = dlg.data()
-        except Exception as e:
-            QMessageBox.critical(self, "New worksheet", str(e))
-            return
-        try:
-            source = current if (d.get("copy_categories") and current) else None
-            w = self.db.create_worksheet(
-                d["business_name"], d["abn"], d["tax_year"], d["gst"],
-                copy_categories=bool(d.get("copy_categories")), source=source)
-        except Exception as e:
-            QMessageBox.critical(self, "New worksheet", str(e))
-            return
-        self._load_worksheets(select_bas_name=w.bas_name)
-        self.statusBar().showMessage(f"Created worksheet {w.label}")
-        self.sound.play("success")
-        self._mark_data_changed()
-
-    def _delete_worksheet(self):
-        if not self.ws:
-            return
-        counts = self.db.worksheet_counts(self.ws)
-        msg = (f"Delete worksheet '{self.ws.label}'?\n\n"
-               f"This permanently removes {counts['income']} income, {counts['expenses']} expense, "
-               f"{counts['wages']} wage and {counts['categories']} category rows "
-               f"from the .qbs file.\n\nA timestamped backup is saved in the backups/ folder.")
-        if QMessageBox.question(self, "Delete worksheet", msg) != QMessageBox.StandardButton.Yes:
-            return
-        try:
-            self.db.delete_worksheet(self.ws)
-        except Exception as e:
-            QMessageBox.critical(self, "Delete worksheet", str(e))
-            return
-        self._load_worksheets()
-        if self.ws is None:
-            self.statusBar().showMessage(
-                "Worksheet deleted. No worksheet open. "
-                "Create a new worksheet or open one from Manage worksheets.")
-        else:
-            self.statusBar().showMessage("Worksheet deleted")
-        self.sound.play("delete")
-        self._mark_data_changed()
-
-    def _on_pick(self, *a):
-        i = self.pick.currentIndex()
-        if i < 0 or i >= len(self.ws_list):
+    def set_active_worksheet(self, target, switch_to_bas=False):
+        """Activate a worksheet by bas_name/Worksheet and refresh every view."""
+        bas_name = target if isinstance(target, str) else getattr(
+            target, "bas_name", None)
+        ws = None
+        if bas_name:
+            ws = next((w for w in self.ws_list if w.bas_name == bas_name), None)
+            if ws is None:
+                try:
+                    self.ws_list = self.db.worksheets()
+                except Exception:
+                    self.ws_list = []
+                ws = next((w for w in self.ws_list
+                           if w.bas_name == bas_name), None)
+        if ws is None:
             self.ws = None
             self._clear_worksheet_views()
-            return
-        self.ws = self.ws_list[i]
+            return False
+        self.ws = ws
         if hasattr(self, "no_worksheet_banner"):
             self.no_worksheet_banner.hide()
-        if hasattr(self, "del_btn"):
-            self.del_btn.setEnabled(True)
         self._set_calc_load_enabled(True)
         self._refresh_entry_categories()
         self._refresh_categories()
@@ -2412,6 +2432,9 @@ class App(QMainWindow):
         self.statusBar().showMessage(
             f"{self.ws.business_name}  |  FY {self.ws.fy}  |  ABN {self.ws.abn}  |  "
             f"{'complete' if self.ws.complete else 'open'}")
+        if switch_to_bas:
+            self._show_bas_tab()
+        return True
 
     def _quarter(self):
         i = self.period.currentIndex()
@@ -3109,12 +3132,10 @@ def main(path=None):
                  avail.y() + max(0, (avail.height() - h) // 2))
     win.show()
     if not win.ws:
-        # Fresh data file (or empty workbook): ask for the first worksheet.
-        def _first_worksheet_then_tutorial():
-            win._new_worksheet()
-            QTimer.singleShot(250, win._maybe_show_tutorial)
-
-        QTimer.singleShot(0, _first_worksheet_then_tutorial)
+        # Fresh data file (or empty workbook): the Worksheet Manager is the
+        # first page, with the no-worksheet banner and New form ready.
+        win._show_worksheets_tab()
+        QTimer.singleShot(250, win._maybe_show_tutorial)
     else:
         # Non-blocking first-launch tour; persists tutorial_seen once dismissed.
         QTimer.singleShot(400, win._maybe_show_tutorial)

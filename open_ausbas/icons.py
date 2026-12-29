@@ -290,6 +290,24 @@ def action_icon(name, size=32, color=None):
             p.setBrush(ink)
             p.drawEllipse(QPointF(cx, s * y), s * 0.075, s * 0.075)
             p.setBrush(Qt.BrushStyle.NoBrush)
+    elif name == "folder":
+        p.drawLine(QPointF(s * 0.14, s * 0.28), QPointF(s * 0.40, s * 0.28))
+        p.drawLine(QPointF(s * 0.40, s * 0.28), QPointF(s * 0.48, s * 0.38))
+        p.drawLine(QPointF(s * 0.48, s * 0.38), QPointF(s * 0.86, s * 0.38))
+        p.drawLine(QPointF(s * 0.86, s * 0.38), QPointF(s * 0.86, s * 0.76))
+        p.drawLine(QPointF(s * 0.86, s * 0.76), QPointF(s * 0.14, s * 0.76))
+        p.drawLine(QPointF(s * 0.14, s * 0.76), QPointF(s * 0.14, s * 0.28))
+    elif name in ("checkbox", "checkbox_checked"):
+        box = QRectF(s * 0.18, s * 0.18, s * 0.64, s * 0.64)
+        p.drawRoundedRect(box, s * 0.12, s * 0.12)
+        if name == "checkbox_checked":
+            p.setBrush(ink)
+            p.drawRoundedRect(box, s * 0.12, s * 0.12)
+            mark = QColor(theme.colors()["surface"])
+            p.setPen(QPen(mark, max(2.2, s * 0.12), Qt.PenStyle.SolidLine,
+                          Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+            p.drawLine(QPointF(s * 0.32, s * 0.52), QPointF(s * 0.45, s * 0.66))
+            p.drawLine(QPointF(s * 0.45, s * 0.66), QPointF(s * 0.70, s * 0.35))
     p.end()
     return QIcon(pm)
 
