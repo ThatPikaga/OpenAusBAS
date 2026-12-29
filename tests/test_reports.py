@@ -385,6 +385,7 @@ class TestGuiReportExports(unittest.TestCase):
     def test_tab_exports_respect_period_and_search_filters(self):
         self.win.filter_boxes["income"].setCurrentIndex(2)  # Q2 Oct-Dec
         self.win.search_boxes["income"].setText("Consulting")
+        self.win.records["income"].filter_btn.setChecked(True)  # Filter: hide other rows
         self.app.processEvents()
 
         csv_path = self._path_for("income_filtered.csv")
