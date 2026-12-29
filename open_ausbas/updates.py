@@ -35,6 +35,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Iterable, List, Optional, Sequence, Tuple
 
 from . import __version__
+from .certs import ssl_context
 
 REPO = "ThatPikaga/OpenAusBAS"
 LATEST_RELEASE_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
@@ -281,7 +282,9 @@ def fetch_latest_release(timeout: float = 8, url: Optional[str] = None) -> Relea
             "X-GitHub-Api-Version": "2022-11-28",
         },
     )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    with urllib.request.urlopen(
+        req, timeout=timeout, context=ssl_context()
+    ) as resp:
         raw = resp.read()
     data = json.loads(raw.decode("utf-8") if isinstance(raw, bytes) else raw)
     return Release.from_api(data)
@@ -415,7 +418,9 @@ def download_asset(
     hasher = hashlib.sha256()
     downloaded = 0
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as resp:
+        with urllib.request.urlopen(
+            request, timeout=timeout, context=ssl_context()
+        ) as resp:
             headers = getattr(resp, "headers", None)
             if headers is not None:
                 try:

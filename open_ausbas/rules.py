@@ -5,6 +5,7 @@ import urllib.request
 from datetime import date
 
 from . import paths
+from .certs import ssl_context
 
 RULES_PATH = paths.resource_path("rules.json")
 DEFAULT_URL = (
@@ -56,7 +57,9 @@ def load(path=None):
 def check_for_update(url=DEFAULT_URL, timeout=6):
     """Fetch the project rules table. Returns the new path, or None if up to date."""
     req = urllib.request.Request(url, headers={"User-Agent": "OpenAusBAS"})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    with urllib.request.urlopen(
+            req, timeout=timeout, context=ssl_context()
+        ) as resp:
         raw = resp.read()
     remote = json.loads(raw)
     if not _valid(remote):

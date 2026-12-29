@@ -29,6 +29,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
+from .certs import ssl_context
+
 REMOTE_FILE_NAME = "openausbas-sync.qbs"
 REMOTE_MIME_TYPE = "application/octet-stream"
 SCOPES = [
@@ -408,7 +410,9 @@ class GoogleDriveClient(CloudDrive):
             url, data=data, headers=request_headers, method=method
         )
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:
+            with urllib.request.urlopen(
+                request, timeout=timeout, context=ssl_context()
+            ) as response:
                 return response.read()
         except urllib.error.HTTPError as exc:
             detail = ""

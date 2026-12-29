@@ -81,6 +81,9 @@ def run_pyinstaller():
         "--hidden-import", "google_auth_oauthlib.flow",
         "--hidden-import", "google.auth.transport.requests",
         "--hidden-import", "google.oauth2.credentials",
+        # Bundled CA store so HTTPS works inside the packaged Python.
+        "--hidden-import", "certifi",
+        "--collect-data", "certifi",
         "--add-data", f"{os.path.join(ROOT, 'rules.json')}{os.pathsep}.",
         "--add-data", f"{assets}{os.pathsep}{os.path.join('open_ausbas', 'assets')}",
     ]
