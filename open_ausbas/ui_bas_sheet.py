@@ -12,6 +12,7 @@ calculation itself stays in ``bas.py``.
 import csv
 import io
 import os
+import textwrap
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
@@ -259,7 +260,7 @@ class MonthlyDialog(QDialog):
         super().__init__(parent)
         self.ws = ws
         self.setWindowTitle("Monthly summary")
-        self.resize(980, 520)
+        self.resize(1120, 520)
         v = QVBoxLayout(self)
         head = QLabel(f"Monthly summary - FY {ws.fy}")
         head.setObjectName("sectionTitle")
@@ -278,7 +279,9 @@ class MonthlyDialog(QDialog):
         self._rows = [[r[0]] + [f"{x:,.2f}" for x in r[1:]] for r in rows]
 
         self.table = QTableWidget(len(rows), len(self.HEADERS))
-        self.table.setHorizontalHeaderLabels(self.HEADERS)
+        # Two-line column titles (code, then name) so none are cut off on screen.
+        self.table.setHorizontalHeaderLabels(
+            ["\n".join(textwrap.wrap(h, 12)) for h in self.HEADERS])
         self.table.verticalHeader().setVisible(False)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setAlternatingRowColors(True)
@@ -452,6 +455,7 @@ class BasSheet(QWidget):
 
     def _build_sidebar(self):
         side = QFrame()
+        self.sidebar = side
         side.setObjectName("basSidebar")
         side.setFixedWidth(210)
         v = QVBoxLayout(side)

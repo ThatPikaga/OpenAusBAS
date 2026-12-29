@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.9.0
+
+### Added
+
+- **BAS sheet replaces the Calculator tab:** the BAS tab is now a paper-style
+  sheet with a period bar (Annual, Q1-Q4, Monthly), a sidebar, GST and PAYG
+  cards, owe and owed summaries, a payment-or-refund strip, **Edit** buttons
+  for the extras (5A opens the PAYG instalment settings), **Copy summary**,
+  **Export BAS PDF**, **Export BAS HTML**, **Export CSV** and a Monthly summary
+  dialog with its own PDF.
+- **Income, Expenses and Wages share one records layout:** a top strip with
+  All/Q1-Q4, a category or employee dropdown, search with highlighting and a
+  **Filter** toggle, a New/Edit entry panel, a sortable table (click a header to
+  sort, click again to reverse) and a **TOTAL** / **FILTERED** footer.
+- **Batch edit and multi-select:** select several income or expense rows with
+  Shift or Ctrl and change only the fields you fill in (blank fields stay
+  unchanged). **Delete This Entry** removes the selected row, or **Delete N
+  Entries** removes several after confirmation.
+- **TSV output:** **Export TSV** on the records tabs, **TSV** in the Reports
+  Export menu, and `.tsv` files from the `export` command.
+
+### Changed
+
+- **Records exports match the visible rows:** **Export PDF**, **Export CSV**
+  and **Export TSV** on the Income, Expenses and Wages tabs write exactly the
+  rows on screen, respecting the period, category or employee filter, search
+  text and displayed order.
+- **Reports Export menu** offers PDF, CSV, TSV and HTML for the report on
+  screen.
+- **PDF footers** read `Page N of M` and the PDF spacing is fixed.
+- **Updated the in-app guided tutorial** to 23 steps: the BAS sheet, the new
+  records layout and filters, batch edit and Delete This Entry, visible-rows
+  exports, and the Reports Export menu.
+- Refreshed all README screenshots for the BAS sheet, the records tabs and the
+  monthly summary. Stale screenshots are removed by `tools/make_screenshots.py`.
+
+### Removed
+
+- **Calculator tab removed:** the BAS sheet works from your records and stored
+  extras, so there is no separate scratch panel any more. The Calculator
+  screenshot and README section are gone.
+- **Full export removed from Reports:** use the Export menu for the report on
+  screen, or the records tab exports for the visible rows.
+
 ## 0.8.0
 
 ### Added

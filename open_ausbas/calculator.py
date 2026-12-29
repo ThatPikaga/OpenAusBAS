@@ -1,4 +1,5 @@
-"""Pure BAS calculator for the Calculator tab. No Qt imports."""
+"""Pure BAS arithmetic helper (no Qt). The desktop BAS tab uses bas.py instead;
+this module is kept with its unit tests."""
 from decimal import ROUND_HALF_UP, Decimal
 
 
@@ -24,7 +25,7 @@ def calculate(g1=0, g2=0, g3=0, g10=0, g11=0,
               luxury_1e=0, luxury_refund_1f=0, payg_credit_5b=0,
               fbt_6a=0, fbt_credit_6b=0, deferred_7=0,
               fuel_over_7c=0, fuel_credit_7d=0):
-    """Calculate the BAS labels shown on the calculator screen.
+    """Calculate the BAS labels for a set of scratch figures.
 
     ``g1_includes_gst`` mirrors the "Does G1 include GST?" Yes/No switch.
     Purchase figures are always treated as GST-inclusive, matching the way

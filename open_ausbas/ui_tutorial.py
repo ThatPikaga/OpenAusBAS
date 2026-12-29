@@ -156,6 +156,22 @@ def _table(win, kind):
     return ((getattr(win, "tables", {}) or {}).get(kind) or (None,))[0]
 
 
+def _records_strip(win, kind):
+    """The top strip of a records tab: period, category, search, Filter, exports."""
+    view = (getattr(win, "records", {}) or {}).get(kind)
+    if view is None:
+        return []
+    return [view.period, view.category, view.search, view.filter_btn,
+            view.export_pdf, view.export_csv, view.export_tsv]
+
+
+def _records_export_buttons(win, kind):
+    view = (getattr(win, "records", {}) or {}).get(kind)
+    if view is None:
+        return []
+    return [view.export_pdf, view.export_csv, view.export_tsv]
+
+
 def build_steps(win):
     """Rich coach-mark steps targeting the real widgets on the main window."""
     return [
@@ -361,23 +377,25 @@ def build_steps(win):
             "chapter": "Chapter 4 \u00b7 Income, expenses and wages",
             "title": "Income entries and GST treatments",
             "body": (
-                "## Record sales in the Income tab\n"
-                "Use **New** on the left to add an income entry. There is "
-                "**no Edit button**: double-click any row to open the edit "
-                "dialog. Select a row and click **Delete** to remove the "
-                "highlighted row after confirmation. The table splits income "
-                "with GST, GST-free income and export income, plus net GST, "
-                "GST and notes.\n"
+                "## Record sales on the Income tab\n"
+                "The Income tab has the records table on the right and an "
+                "entry panel on the left. With nothing selected the panel is "
+                "in **New** mode:\n"
                 "- **Date** and **Category** place the sale in the right "
                 "quarter and report line.\n"
                 "- **Type** sets GST treatment: **Income with GST** extracts "
                 "GST from the GST-inclusive total at the worksheet GST rate; "
                 "**GST-Free Income** and **Export Income** record no GST.\n"
                 "- **Total** is the GST-inclusive amount. The read-only "
-                "**GST** and **Net GST** lines update as you type.\n"
-                "- **Notes** are optional and appear in exports. Use the "
-                "Period selector and search box above the table to narrow "
-                "the list."
+                "**GST** box and the preview line under the panel update as "
+                "you type. **Notes** are optional and appear in exports.\n"
+                "- **Clear** empties the panel and **Add** saves the entry. "
+                "With repeats set, the button shows how many entries it will "
+                "add.\n"
+                "- **Edit:** select one row to load it into **Edit** mode, "
+                "then change it and press **Update**, or press **Cancel**. "
+                "**Delete This Entry** removes it after confirmation. "
+                "Double-clicking a row jumps to its **Total** box."
             ),
             "tab": "Income",
             "target": lambda w: [
@@ -392,22 +410,21 @@ def build_steps(win):
             "body": (
                 "## Claim only the business share\n"
                 "The Expenses panel works like the Income panel, with extra "
-                "controls for the business portion and capital purchases. "
-                "Double-click a row to edit it and use **Delete** to remove "
-                "the highlighted row; there is no Edit button.\n"
-                "- **Type:** **Non-Capital Expense** goes to G11 after "
+                "controls for business use and capital purchases.\n"
+                "- **Expense type:** **Non-Capital Expense** goes to G11 after "
                 "business use is applied; **Capital Expense** goes to G10; "
                 "**GST-Free Expense** is excluded from G11 and from GST "
-                "credits. The edit dialog also accepts custom expense text.\n"
-                "- **Includes GST:** in the New panel, leave it ticked when "
-                "the total already contains GST; untick to add GST at the "
-                "worksheet rate. The preview shows GST, net amount and "
-                "business cost.\n"
-                "- **Business Use %:** the claimable percentage. Business "
-                "cost is total \u00d7 use%, and the GST credit used for 1B is "
-                "also scaled by that percentage.\n"
-                "- **Notes** and repeating controls are shared with income "
-                "entries."
+                "credits.\n"
+                "- **Includes GST:** tick it when the total already contains "
+                "GST; untick it to add GST at the worksheet rate. The preview "
+                "line shows GST, net amount and business cost.\n"
+                "- **Business Use %:** the claimable share. Business cost is "
+                "total \u00d7 use%, and the GST credit used for 1B is scaled "
+                "by the same percentage. A category with a default business "
+                "use fills this box when you pick it.\n"
+                "- **Edit and Delete:** select a row to edit it in the panel, "
+                "then **Update** or **Cancel**. **Delete This Entry** removes "
+                "it after confirmation. Repeats work as they do for income."
             ),
             "tab": "Expenses",
             "target": lambda w: [
@@ -421,27 +438,58 @@ def build_steps(win):
             "title": "Wages, PAYG withholding and super",
             "body": (
                 "## Track pay, tax withheld and super\n"
-                "The Wages tab lists wage entries per employee. Use **Add** "
-                "for a new wage, double-click a row to edit it (**no Edit "
-                "button**), or select a row and click **Delete** to remove the "
-                "highlighted row. The wage dialog records:\n"
-                "- **Employee** (pick an existing name or type a new one) "
-                "and **Date**.\n"
-                "- **Wage** \u2014 gross pay for the entry.\n"
-                "- **Withheld type** \u2014 **PAYG Tax Withheld** counts "
-                "toward W2, while **Other Amounts Withheld** counts toward "
-                "W3; custom text is also accepted.\n"
-                "- **Tax withheld** \u2014 the dollar amount withheld for "
+                "The Wages tab uses the same panel. With nothing selected it "
+                "adds a new wage; select one row to edit it. The fields are:\n"
+                "- **Employee** (pick an existing name or type a new one) and "
+                "**Date**.\n"
+                "- **Total Wages** \u2014 gross pay for the entry.\n"
+                "- **Withheld Type** \u2014 **PAYG Tax Withheld** counts toward "
+                "W2, while **Other Amounts Withheld** counts toward W3.\n"
+                "- **Amount Withheld** \u2014 the dollar amount withheld for "
                 "that pay.\n"
                 "- **Superannuation** \u2014 the actual super amount for that "
                 "entry. Separately, the BAS tab adds a super estimate at the "
                 "statutory rate for the financial year from rules.json "
                 "(total gross wages \u00d7 rate).\n"
                 "- **Notes** for your own reference. Wages and withholding "
-                "feed W1, W2, W3 and W5 on the BAS tab."
+                "feed W1, W2, W3 and W5 on the BAS tab. **Delete This Entry** "
+                "removes the selected wage after confirmation."
             ),
             "tab": "Wages",
-            "target": lambda w: [_table(w, "wages")],
+            "target": lambda w: [
+                (getattr(w, "entry_panels", {}) or {}).get("wages"),
+                _table(w, "wages"),
+            ],
+        },
+        {
+            "key": "records_tools",
+            "chapter": "Chapter 4 \u00b7 Income, expenses and wages",
+            "title": "Filters, search, sort and footer totals",
+            "body": (
+                "## The strip above every records table\n"
+                "Income, Expenses and Wages share one layout:\n"
+                "- **All, Q1, Q2, Q3, Q4:** show the whole year or one quarter. "
+                "The dropdown beside them filters by category (or by employee "
+                "on Wages).\n"
+                "- **Search** highlights matching text in the rows. Turn on "
+                "**Filter** to hide the rows that do not match. **Esc** clears "
+                "the search box.\n"
+                "- **Click a column header** to sort ascending; click it again "
+                "to sort descending.\n"
+                "- **Footer:** the **TOTAL** row adds up the rows shown. While "
+                "Filter is on and the search box has text, it reads "
+                "**FILTERED**.\n"
+                "- **Several rows:** select them with Shift-click or Ctrl-click. "
+                "On income and expenses the panel becomes a batch edit: change "
+                "only the fields you need, because blank fields stay unchanged. "
+                "Wages can be deleted in bulk but not batch-edited. "
+                "**Delete N Entries** removes the highlighted rows after "
+                "confirmation.\n"
+                "- **Export PDF, Export CSV and Export TSV** save exactly the "
+                "rows on screen."
+            ),
+            "tab": "Income",
+            "target": lambda w: _records_strip(w, "income"),
         },
         {
             "key": "repeats",
@@ -476,19 +524,18 @@ def build_steps(win):
                 "## A BAS sheet laid out like the paper form\n"
                 "- **Period bar:** choose **Annual**, **Q1 Jul-Sep**, **Q2 "
                 "Oct-Dec**, **Q3 Jan-Mar** or **Q4 Apr-Jun**. Annual adds the "
-                "four quarters together. **Monthly** opens a read-only GST and "
-                "PAYG summary for each month.\n"
-                "- **GST card:** **G1** total sales, **G2** export sales, "
-                "**G3** other GST-free sales, **G10** capital purchases and "
-                "**G11** non-capital purchases. The GST reporting option is "
-                "set per quarter; option 3 also shows the GST instalment "
-                "fields.\n"
+                "four quarters together. **Monthly** opens the monthly "
+                "summary, covered in the last BAS step.\n"
+                "- **Sidebar:** shows the quarter or tax year, the business "
+                "name and ABN, the **My BAS Form** picker and quick tips.\n"
+                "- **GST card:** the GST reporting option for the quarter, then "
+                "**G1** total sales, **G2** export sales, **G3** other GST-free "
+                "sales, **G10** capital purchases and **G11** non-capital "
+                "purchases.\n"
                 "- **PAYG Tax Withheld card:** **W1** total wages and salary, "
                 "**W2** amount withheld from W1, **W3** other amounts withheld, "
                 "**W4** withheld with no ABN quoted and **W5** total withheld "
                 "(W2 + W3 + W4).\n"
-                "- **Sidebar:** shows the quarter or tax year, the business "
-                "name and ABN, and short tips.\n"
                 "Transaction figures are calculated from your income, expense "
                 "and wage rows. They are never typed in."
             ),
@@ -496,6 +543,7 @@ def build_steps(win):
             "target": lambda w: [
                 *((getattr(getattr(w, "bas_sheet", None), "period_buttons", None)
                    or {}).values()),
+                getattr(getattr(w, "bas_sheet", None), "sidebar", None),
                 getattr(getattr(w, "bas_sheet", None), "gst_card", None),
                 getattr(getattr(w, "bas_sheet", None), "payg_card", None),
             ],
@@ -503,31 +551,33 @@ def build_steps(win):
         {
             "key": "bas_extras",
             "chapter": "Chapter 5 \u00b7 BAS and data health",
-            "title": "BAS edits, PAYG instalment, payment or refund",
+            "title": "Owe and owed summaries, Edit buttons and payment",
             "body": (
                 "## Edit the extras, then read 8A, 8B and 9\n"
+                "- **Owe and owed summaries:** 8A (amounts you owe the ATO) "
+                "adds 1A, 1C, 1E, W5 (shown as 4), 5A, 6A, 7 and 7C. 8B "
+                "(amounts the ATO owes you) adds 1B, 1D, 1F, 5B, 6B and 7D.\n"
                 "- **Edit buttons:** choose a quarter, then press **Edit** "
                 "beside an amount to save it for that quarter. Editable "
-                "amounts are W4, 1C, 1E, 5A, 6A, 7, 7C, 1D, 1F, 5B, 6B and 7D, "
-                "plus G21 and G23 when option 3 is chosen. In the Annual view "
-                "the Edit buttons are off, because the four quarters are shown "
+                "amounts are W4, 1C, 1E, 6A, 7, 7C, 1D, 1F, 5B, 6B and 7D, "
+                "plus G21 and G23 when GST option 3 is chosen. In the Annual "
+                "view the Edit buttons are off, because the four quarters are "
                 "added together.\n"
                 "- **5A PAYG income tax instalment:** Edit opens the instalment "
                 "settings for the quarter: **T7** the instalment the ATO "
                 "supplied, or **T8** estimated tax for the year and **T9** the "
                 "varied amount, plus the **T4** reason code. 5A uses T9 if set, "
                 "then T8, then T7.\n"
-                "- **8A amounts you owe the ATO** adds 1A, 1C, 1E, W5 (shown "
-                "as 4), 5A, 6A, 7 and 7C. **8B amounts the ATO owes you** adds "
-                "1B, 1D, 1F, 5B, 6B and 7D. **9** is 8A minus 8B: positive is "
-                "payable, negative is a refund.\n"
-                "- **GST option 2** is saved for your records and does not "
-                "change the figures. **Option 3** replaces 1A with the GST "
+                "- **Payment or refund strip:** the bottom card asks **Is 8A "
+                "more than 8B?** and shows **9**. Positive means payable to the "
+                "ATO; negative means a refund to you.\n"
+                "- **GST option:** option 2 is saved for your records and does "
+                "not change the figures. **Option 3** replaces 1A with the GST "
                 "instalment and leaves 1B blank.\n"
-                "- **Rate table:** Check now or the launch checkbox fetch the "
-                "project's rules.json from GitHub (not a live ATO API); an "
-                "amber banner warns when the table's checked_on date is over a "
-                "year old.\n"
+                "- **Rate table:** Check now, or the launch checkbox, fetches "
+                "the project's rules.json from GitHub (not a live ATO API). An "
+                "amber banner warns when its checked_on date is over a year "
+                "old.\n"
                 "- **Important:** OpenAusBAS calculates and exports figures "
                 "only. It **does not lodge with the ATO**. Verify every number "
                 "against the ATO or your accountant before submitting."
@@ -571,12 +621,13 @@ def build_steps(win):
             "title": "Monthly summary, copy and export",
             "body": (
                 "## Check, copy or save the BAS\n"
-                "- **Monthly:** shows each month of the year with G1, G2, G3, "
-                "G10, G11, 1A, 1B and W1 to W5, plus a year row. It is "
+                "- **Monthly:** opens a summary of each month with G1, G2, G3, "
+                "G10, G11, 1A, 1B and W1 to W5, plus a Year row. It is "
                 "read-only, is for information only and is not a monthly BAS. "
                 "**Export PDF** saves the table; **Done** closes it.\n"
                 "- **Copy summary:** copies every BAS field for the period on "
-                "screen to the clipboard as plain text.\n"
+                "screen to the clipboard as plain text, ending with the amount "
+                "owing or refund at 9.\n"
                 "- **Export BAS PDF, Export BAS HTML and Export CSV:** save the "
                 "figures for the period on screen. The CSV lists the code, "
                 "label and amount for each field.\n"
@@ -587,7 +638,7 @@ def build_steps(win):
             "target": lambda w: [
                 getattr(getattr(w, "bas_sheet", None), btn, None)
                 for btn in ("monthly_btn", "copy_btn", "export_pdf_btn",
-                            "export_csv_btn")
+                            "export_html_btn", "export_csv_btn")
             ],
         },
         {
@@ -604,7 +655,7 @@ def build_steps(win):
                 "always GST-exclusive and has its own period picker (Full "
                 "year, Jul-Sep, Oct-Dec, Jan-Mar, Apr-Jun).\n"
                 "- **Modes:** Inc. GST / Ex. GST / GST for income and "
-                "expenses; Inc. Tax / Ex. Tax / Tax Withheld Only for wages; "
+                "expenses; Inc. Tax / Ex. Tax / Tax (amount withheld) for wages; "
                 "disabled for super, which sums the recorded superannuation "
                 "amounts. Bold rows show totals; P&L shows income, expenses "
                 "and net profit or loss."
@@ -623,9 +674,9 @@ def build_steps(win):
         {
             "key": "report_transactions",
             "chapter": "Chapter 6 \u00b7 Reports and exports",
-            "title": "Detailed transaction reports and Full export",
+            "title": "Detailed transaction reports and the Export menu",
             "body": (
-                "## Every transaction, with totals and a combined export\n"
+                "## Every transaction, with totals\n"
                 "- **Detail kinds:** choose **Income Transactions**, "
                 "**Expenses Transactions** or **Wages Transactions** for a "
                 "row-by-row table with its own Full year / quarter picker "
@@ -636,21 +687,17 @@ def build_steps(win):
                 "% Use, Business Cost, Net GST and GST Paid; wages show Wage, "
                 "Withheld Type, Withheld and Superannuation. A bold **Totals** "
                 "row is appended at the bottom.\n"
-                "- **Full export:** the **Full export** button exports all "
-                "three transaction types combined into one PDF or CSV for the "
-                "selected quarter or full year, with section headings and "
-                "totals for each section.\n"
-                "- **Export:** the report **Export** button offers PDF, CSV "
+                "- **Export menu:** the **Export** button offers PDF, CSV, TSV "
                 "or HTML for the report on screen. Detailed reports use styled "
                 "tables with business name and ABN headers, aligned totals and "
-                "page footers."
+                "page footers that read Page N of M."
             ),
             "tab": "Reports",
             "target": lambda w: [
                 (getattr(w, "report_kind_buttons", {}) or {}).get("income_transactions"),
                 (getattr(w, "report_kind_buttons", {}) or {}).get("expenses_transactions"),
                 (getattr(w, "report_kind_buttons", {}) or {}).get("wages_transactions"),
-                getattr(w, "full_export_btn", None),
+                getattr(w, "export_btn", None),
                 getattr(w, "report_table", None),
             ],
         },
@@ -660,30 +707,32 @@ def build_steps(win):
             "title": "Exports and where they go",
             "body": (
                 "## Paper, spreadsheet or web page\n"
-                "- **Reports:** **Export** offers PDF, CSV or HTML for the "
-                "report on screen — summary tables, or detailed styled "
-                "tables with headers, totals and page footers. **Full export** "
-                "writes all three detailed transaction sections together as "
-                "PDF or CSV.\n"
-                "- **BAS tab:** **Export BAS PDF** gives a formatted "
-                "statement with figures, ABN, rules date and reconciliation; "
-                "**Export BAS HTML** gives a self-contained page.\n"
-                "- **Transaction tabs:** the Income, Expenses and Wages tabs "
-                "each have **Export PDF** and **Export CSV**. They export the "
-                "exact rows currently visible: the selected **Period** "
-                "filter, the **search** text and the displayed row order are "
-                "all respected. Files use a detailed transaction layout with "
-                "the business name and ABN header, full columns, a totals row "
-                "and page footer with page numbers.\n"
-                "- **Monthly summary:** the Monthly dialog exports a PDF of each month's GST and PAYG figures.\n"
+                "- **Reports:** **Export** offers PDF, CSV, TSV or HTML for "
+                "the report on screen: summary tables, or detailed transaction "
+                "tables with headers, totals and page footers.\n"
+                "- **BAS tab:** **Export BAS PDF** gives a formatted statement "
+                "with the figures, ABN, rules date and reconciliation; "
+                "**Export BAS HTML** gives a self-contained page; **Export "
+                "CSV** lists each field. The Monthly dialog has its own PDF.\n"
+                "- **Income, Expenses and Wages tabs:** **Export PDF**, "
+                "**Export CSV** and **Export TSV** export the rows currently "
+                "visible. The selected period, the category or employee "
+                "dropdown, the search text and the displayed order all apply, "
+                "so the file matches the table. PDFs use the detailed layout "
+                "with the business name and ABN header, full columns, a totals "
+                "row and a page footer reading Page N of M.\n"
                 "- **Save location:** every save dialog starts in the "
                 "worksheet's exports/ folder and lets you choose another "
                 "destination. Nothing is uploaded anywhere unless you enable "
                 "Google Drive sync."
             ),
             "tab": "Reports",
-            "target": lambda w: [getattr(w, "export_btn", None),
-                                 getattr(w, "full_export_btn", None)],
+            "target": lambda w: [
+                getattr(w, "export_btn", None),
+                getattr(getattr(w, "bas_sheet", None), "export_pdf_btn", None),
+                getattr(getattr(w, "bas_sheet", None), "export_csv_btn", None),
+                *_records_export_buttons(w, "income"),
+            ],
         },
         {
             "key": "files",
@@ -701,7 +750,7 @@ def build_steps(win):
                 "first change and before destructive edits such as deleting a "
                 "worksheet, plus Google Drive conflict copies named "
                 "openausbas-conflict-*.qbs or openausbas-remote-conflict-*.qbs.\n"
-                "- **exports/:** default folder for PDF, CSV and HTML output.\n"
+                "- **exports/:** default folder for PDF, CSV, TSV and HTML output.\n"
                 "- **Config folder:** ~/.config/OpenAusBAS (Linux), "
                 "%APPDATA%\\OpenAusBAS (Windows) or "
                 "~/Library/Application Support/OpenAusBAS (macOS) holds "
@@ -817,18 +866,19 @@ def build_steps(win):
                 "- Create, duplicate or import a worksheet on the "
                 "**Worksheets** page (the far-left tab in the single "
                 "navigation row), add your categories, then enter income, "
-                "expenses and wages. Double-click a row to edit it; "
-                "**Delete** removes the highlighted row.\n"
+                "expenses and wages on their tabs. Select a row to edit it in "
+                "the panel; **Delete This Entry** removes the selected row "
+                "after confirmation.\n"
                 "- Use repeating entries for regular bills and check the "
                 "duplicate prompt before saving.\n"
-                "- Review the BAS sheet (Annual, a quarter or Monthly), resolve anything on Data "
-                "Health, and copy the summary when you need it.\n"
-                "- Use Reports for summary tables, detailed transaction "
-                "views and **Full export**, or export PDF/CSV from a "
-                "transaction tab for the rows currently visible. Make a "
-                "backup or connect Google Drive if you want sync with mobile.\n"
-                "- Remember: OpenAusBAS does not lodge with the ATO and is "
-                "not tax advice. Verify every figure before submitting.\n"
+                "- Review the BAS sheet (Annual, a quarter or Monthly), resolve "
+                "anything on Data Health, and copy the summary when you need it.\n"
+                "- Use Reports for summary and transaction views and the Export "
+                "menu, or export PDF, CSV or TSV from a records tab for the rows "
+                "currently visible. Make a backup or connect Google Drive if you "
+                "want sync with mobile.\n"
+                "- Remember: OpenAusBAS does not lodge with the ATO and is not "
+                "tax advice. Verify every figure before submitting.\n"
                 "You can replay this tour any time from **Settings \u2192 "
                 "Tutorial**, or press Esc to close it."
             ),

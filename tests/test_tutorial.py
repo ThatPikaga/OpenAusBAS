@@ -132,7 +132,7 @@ class TestTutorial(unittest.TestCase):
         for key in ("welcome", "worksheet_bar", "worksheet_dialog",
                     "worksheet_manager", "categories_overview",
                     "category_fields", "income", "expenses", "wages",
-                    "repeats", "bas_overview", "bas_extras", "data_health",
+                    "records_tools", "repeats", "bas_overview", "bas_extras", "data_health",
                     "bas_actions", "reports", "report_transactions", "exports",
                     "files", "cloud_sync", "settings", "updates", "finish"):
             self.assertIn(key, keys)
@@ -161,14 +161,16 @@ class TestTutorial(unittest.TestCase):
                 "Mark Completed", "Reopen", "blue folder icon",
                 "green check icon", "orange pencil icon", "red bin icon",
                 "switches to the **BAS**", "Created", "Business Name",
-                "Tax Year", "ABN", "GST", "double-click", "no Edit button",
-                "highlighted row", "Full export", "Income Transactions",
+                "Tax Year", "ABN", "GST", "double-click", "Update",
+                "Delete This Entry", "Income Transactions",
                 "Expenses Transactions", "Wages Transactions", "Totals",
-                "unused", "search", "Use this device", "Use Google Drive",
-                "Not now"):
+                "unused", "search", "Filter", "TOTAL", "FILTERED",
+                "Export TSV", "Page N of M", "Shift", "Use this device",
+                "Use Google Drive", "Not now"):
             self.assertIn(term, combined, f"tutorial missing {term!r}")
         for stale in ("Manage worksheets", "Worksheet** selector",
-                      "New worksheet** card", "stacked", "Calculator"):
+                      "New worksheet** card", "stacked", "Calculator",
+                      "Full export", "scratchpad", "no Edit button"):
             self.assertNotIn(stale, combined, f"tutorial still mentions {stale!r}")
         chapters = {step.get("chapter") for step in overlay.steps}
         self.assertGreaterEqual(len(chapters), 8)

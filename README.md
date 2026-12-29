@@ -112,13 +112,13 @@ Building from a checkout with `./packaging/build-macos.sh` produces both the `.z
 - [Using the desktop app](#using-the-desktop-app)
   - [Worksheets and the single navigation row](#worksheets-and-the-single-navigation-row)
   - [Categories](#categories)
+  - [Records tabs: layout, filters and totals](#records-tabs-layout-filters-and-totals)
   - [Income entries](#income-entries)
   - [Expenses](#expenses)
   - [Wages](#wages)
   - [Repeating entries and duplicate checks](#repeating-entries-and-duplicate-checks)
   - [BAS tab](#bas-tab)
   - [Data Health tab](#data-health-tab)
-  - [Calculator tab](#calculator-tab)
   - [Reports and exports](#reports-and-exports)
   - [Files, backups and data locations](#files-backups-and-data-locations)
   - [Google Drive sync](#google-drive-sync)
@@ -143,23 +143,23 @@ flowchart LR
     qbs[".qbs file<br/>(SQLite 3)"] --> app["OpenAusBAS desktop"]
     rules["rules.json<br/>(bundled ATO rate table)"] --> app
     app --> bas["BAS figures<br/>G1 · 1A · 1B · W1–W5 · 8A · 9"]
-    app --> out["PDF · CSV · HTML"]
+    app --> out["PDF · CSV · TSV · HTML"]
     bas --> lodge["you lodge at myGov<br/>or with your accountant"]
 ```
 
 ## Features at a glance
 
-- **Complete desktop workflow** — a single top navigation row (**Worksheets** first, then Categories, Income, Expenses, Wages, BAS, Calculator, Data Health and Reports), a full-page Worksheet Manager, categories, income, expenses, wages, repeating entries, duplicate confirmation, Data Health checks, reports, detailed exports and a scratch BAS calculator, all on one `.qbs` file.
-- **First-run guided walkthrough and built-in help** — a 22-step, chapter-based tutorial with rich scrollable text, keyboard controls and real-widget spotlights on the navigation row, Worksheet Manager and every data page. It shows once on first launch, remembers `tutorial_seen`, and can be replayed from **Settings → Tutorial**.
+- **Complete desktop workflow** — a single top navigation row (**Worksheets** first, then Categories, Income, Expenses, Wages, BAS, Data Health and Reports), a full-page Worksheet Manager, categories, income, expenses, wages, repeating entries, duplicate confirmation, Data Health checks, a paper-style BAS sheet, reports and exports, all on one `.qbs` file.
+- **First-run guided walkthrough and built-in help** — a 23-step, chapter-based tutorial with rich scrollable text, keyboard controls and real-widget spotlights on the navigation row, Worksheet Manager and every data page. It shows once on first launch, remembers `tutorial_seen`, and can be replayed from **Settings → Tutorial**.
 - **Light and dark themes, seven layouts, UI styles and Qt styles** — Classic (default), Emerald, Compact, Ocean, Sunset, Violet and High Contrast, plus independent Rounded, Flat, Sharp and Outlined UI styles and a selectable Qt widget style (System default, Fusion, Windows, etc.). Switched from the half-moon/sun button or Settings, and remembered per user.
 - **Duplicate confirmation** — adding or editing an income, expense, wage or category that matches an existing entry shows the existing date, name and amount and asks whether to keep the duplicate anyway, including inline and repeating entries.
 - **Subtle sound effects** — optional click, success and delete sounds, toggled in Settings and silent on headless/audio-less machines.
-- **Classic BAS/GST/PAYG Calculator panel** — a scratch GST, PAYG and owe/owed calculator with WET, LCT, FBT, fuel tax credit and PAYG instalment fields, live workings, copy summary and PDF export.
+- **BAS sheet** — a paper-style layout with a period bar (Annual, Q1–Q4, Monthly), GST and PAYG cards, owe and owed summaries, **Edit** buttons for the extras (including PAYG instalment settings), a payment-or-refund strip, copy summary, PDF/HTML/CSV export and a monthly summary.
 - **Full-page Worksheet Manager** — one worksheet per business per financial year, managed only from the opening **Worksheets** page at the far top-left of the single navigation row. The header shows **WORKSHEET MANAGER** with a **Show All** / **Hide Completed** segmented toggle and **Import .qbs**; the sidebar switches between **New**, **Duplicate** and **Edit** modes (New business, Tax year, A.B.N. with live checksum, GST %, Cancel/Save; duplicate source, New Tax Year and **Copy Income and Expense Categories**; edit business details). The right table lists **Created**, **Business Name**, **Tax Year**, **ABN** and **GST** with icon actions: **Open** (blue folder, activates the worksheet and switches to the BAS tab), **Done** (green check to mark completed or reopen), **Edit** (orange pencil) and **Delete** (red bin, with row counts, confirmation, a timestamped backup and clearing the active view when needed). Double-clicking a row opens it, **Hide Completed** filters the list, and the status bar always names the active worksheet. New worksheets clone table columns so the file stays compatible with other BAS software.
 - **Categories** — income, expense and employee lists with GST, business-use %, capital and super defaults. Renaming a category updates every matching transaction in that worksheet; deleting a category leaves transactions intact.
-- **Entry** — income and expense panels with live GST arithmetic, split columns for GST, GST-free and export income, business-use percentages, repeating dates, notes, period filter and search; wages have their own Add dialog with PAYG withholding and superannuation. There is no **Edit** button: double-click a row to edit it, and **Delete** removes the highlighted row on all three tabs.
-- **Reports** — summary reports for income, expenses, wages, superannuation or profit & loss (monthly, quarterly or annual; GST inclusive, GST exclusive or GST only; unused categories and employees hidden), plus detailed **Income Transactions**, **Expenses Transactions** and **Wages Transactions** views with totals. Every report exports to PDF, CSV or HTML, and **Full export** writes all three detailed transaction types combined as PDF or CSV.
-- **Exports that match what you see** — the Income, Expenses and Wages tabs export the exact visible rows (respecting the Period filter, search text and displayed order) as detailed transaction PDF/CSV files with business name/ABN headers, full columns, a totals row and page footers with page numbers.
+- **Records tabs** — Income, Expenses and Wages share one layout: All/Q1–Q4, a category or employee dropdown, search with highlighting and a Filter toggle, a TOTAL/FILTERED footer, sortable headers, a New/Edit entry panel with **Clear**/**Add** or **Cancel**/**Update**, **Delete This Entry**, batch edit (blank fields stay unchanged) and Shift/Ctrl multi-select.
+- **Reports** — summary reports for income, expenses, wages, superannuation or profit & loss (monthly, quarterly or annual; GST inclusive, GST exclusive or GST only; unused categories and employees hidden), plus detailed **Income Transactions**, **Expenses Transactions** and **Wages Transactions** views with totals. Every report exports from one **Export** menu as PDF, CSV, TSV or HTML.
+- **Exports that match what you see** — the Income, Expenses and Wages tabs export the exact visible rows (respecting the period, category or employee filter, search text and displayed order) as detailed transaction PDF, CSV or TSV files with business name/ABN headers, full columns, a totals row and page footers reading `Page N of M`.
 - **BAS** — quarterly or annual: G1, G2, G3, G10, G11, 1A, 1B, W1–W5, 5A and 5B, 6A and 6B, 7, 1C–1F, 7C and 7D, 8A, 8B, 9, plus a super estimate at the financial year's rate in `rules.json`.
 - **Data Health** — lists unplaceable/out-of-year rows, negative amounts, 0% business use, missing categories/employees and annual-vs-quarters differences.
 - **Data safety** — the Python API is read-only by default; the GUI opens a file for editing and writes a timestamped SQLite snapshot to `backups/` before the first change and before destructive edits.
@@ -176,24 +176,20 @@ All screenshots use invented demo data for **Kangaroo Coast Coffee Roasters** an
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/bas.png" alt="BAS tab with quarterly figures"><br><sub><b>BAS</b> — quarterly or annual, with the payment or refund</sub></td>
-    <td width="50%"><img src="docs/screenshots/reports.png" alt="Detailed Income Transactions report with totals and Full export button"><br><sub><b>Reports</b> — detailed transaction views and Full export</sub></td>
+    <td width="50%"><img src="docs/screenshots/bas-sheet.png" alt="BAS sheet with period bar, GST and PAYG cards, owe and owed summaries and payment or refund strip"><br><sub><b>BAS sheet</b> — period bar, GST and PAYG cards, owe/owed summaries and payment or refund</sub></td>
+    <td width="50%"><img src="docs/screenshots/reports.png" alt="Detailed Income Transactions report with totals and the Export menu"><br><sub><b>Reports</b> — summary and detailed transaction views with the Export menu</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/worksheets.png" alt="Redesigned full-page Worksheet Manager with Show All/Hide Completed toggle, Import .qbs, New/Duplicate/Edit sidebar and worksheet table with action icons"><br><sub><b>Worksheet Manager</b> — full-page New/Duplicate/Edit sidebar, row actions, Hide Completed and Import .qbs</sub></td>
     <td width="50%"><img src="docs/screenshots/categories.png" alt="Categories tab with income, expense and employee lists"><br><sub><b>Categories</b> — GST flag, business use %, super %</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/income.png" alt="Income tab with split GST columns"><br><sub><b>Income</b> — split columns, live GST, double-click edit</sub></td>
-    <td width="50%"><img src="docs/screenshots/expenses.png" alt="Expenses tab with business use percentage"><br><sub><b>Expenses</b> — business use %, capital vs non-capital</sub></td>
+    <td width="50%"><img src="docs/screenshots/records-income.png" alt="Income tab with period filter, category dropdown, search, export buttons, records table, New entry panel and TOTAL footer"><br><sub><b>Income</b> — period and category filters, search, New/Edit panel and TOTAL footer</sub></td>
+    <td width="50%"><img src="docs/screenshots/records-expenses.png" alt="Expenses tab with business use percentage"><br><sub><b>Expenses</b> — business use %, capital vs non-capital</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/wages.png" alt="Wages tab with PAYG withheld and superannuation"><br><sub><b>Wages</b> — pay, PAYG withheld, super</sub></td>
-    <td width="50%"><img src="docs/screenshots/calculator.png" alt="Calculator tab with GST, PAYG, amounts owed and payment or refund"><br><sub><b>Calculator</b> — scratch BAS/GST/PAYG panel with live workings</sub></td>
-  </tr>
-  <tr>
+    <td width="50%"><img src="docs/screenshots/records-wages.png" alt="Wages tab with PAYG withheld and superannuation"><br><sub><b>Wages</b> — employee filter, PAYG withheld, super and TOTAL footer</sub></td>
     <td width="50%"><img src="docs/screenshots/tutorial.png" alt="In-app tutorial step highlighting the new single navigation row with chapter label, progress and rich help text"><br><sub><b>Tutorial</b> — the in-app guided walkthrough over the new navigation and Worksheets page</sub></td>
-    <td width="50%"></td>
   </tr>
 </table>
 
@@ -205,11 +201,7 @@ All screenshots use invented demo data for **Kangaroo Coast Coffee Roasters** an
     <td width="50%"><img src="docs/screenshots/dialog-new-worksheet.png" alt="New worksheet details with business name, ABN, tax year and GST rate"><br><sub><b>New worksheet</b> — business name, ABN, tax year and GST rate</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/dialog-income.png" alt="Edit income transaction dialog"><br><sub><b>Income entry</b> — GST worked out as you type</sub></td>
-    <td width="50%"><img src="docs/screenshots/dialog-expense.png" alt="Edit expense transaction dialog with business use"><br><sub><b>Expense entry</b> — business use and GST split</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/dialog-wage.png" alt="Edit wage transaction dialog with PAYG and superannuation"><br><sub><b>Wage entry</b> — PAYG withheld and super</sub></td>
+    <td width="50%"><img src="docs/screenshots/bas-monthly.png" alt="Monthly summary dialog with GST and PAYG withholding for each month and a Year row"><br><sub><b>Monthly summary</b> — GST and PAYG for each month, with Export PDF</sub></td>
     <td width="50%"><img src="docs/screenshots/dialog-category.png" alt="Add category dialog"><br><sub><b>Add category</b> — defaults for GST and business use</sub></td>
   </tr>
   <tr>
@@ -231,7 +223,7 @@ All screenshots use invented demo data for **Kangaroo Coast Coffee Roasters** an
 
 The desktop app includes a built-in guided walkthrough that is designed to double as a compact user guide. It is not a slideshow of marketing copy: each step targets the real control on the main window, switches to the relevant tab, and explains what the fields mean and how they flow into the BAS.
 
-- **22 steps across 8 chapters** plus a wrap-up checklist: getting started and data folders, the single top navigation row with **Worksheets** at the far top-left and the active worksheet in the status bar, the full-page **Worksheet Manager** (header with **Show All**/**Hide Completed** and **Import .qbs**, sidebar **New**/**Duplicate**/**Edit** modes, table columns and **Open**/**Done**/**Edit**/**Delete** actions, double-click open and backup-on-delete), categories, income/expenses/wages with double-click editing and row Delete, repeating entries and duplicate checks, BAS fields and extras, Data Health, Calculator, summary reports, detailed transaction reports and **Full export**, visible-filter PDF/CSV exports, files and backups, Google Drive sync with its conflict chooser, Settings, and updates.
+- **23 steps across 8 chapters**, the last being a wrap-up checklist: getting started and data folders, the single top navigation row with **Worksheets** at the far top-left and the active worksheet in the status bar, the full-page **Worksheet Manager** (header with **Show All**/**Hide Completed** and **Import .qbs**, sidebar **New**/**Duplicate**/**Edit** modes, table columns and **Open**/**Done**/**Edit**/**Delete** actions, double-click open and backup-on-delete), categories, income, expenses and wages with the New/Edit panel, records filters, sort, footer totals and batch edit, repeating entries and duplicate checks, the BAS sheet, extras and monthly summary, Data Health, summary reports, detailed transaction reports with the Export menu, visible-rows PDF/CSV/TSV exports, files and backups, Google Drive sync with its conflict chooser, Settings, and updates.
 - **Rich, scrollable help card** — each step uses headings, bullet lists, bold terms and paragraphs inside a height-limited scroll area, so longer explanations fit on small windows without pushing the buttons off-screen.
 - **Clear navigation** — **Back**, **Next**, **Skip** and a final **Done** button, plus Left/Right/Enter and Esc keyboard controls. A chapter label, "Step X of Y" counter and progress bar show where you are.
 - **Accessible and offscreen-safe** — buttons have tooltips and accessible names, the card and body expose accessibility labels for screen readers, and the overlay works under `QT_QPA_PLATFORM=offscreen` for tests and CI.
@@ -254,7 +246,7 @@ If no data file exists yet, OpenAusBAS creates `data/OpenAusBAS.qbs` and asks fo
 
 ### Worksheets and the single navigation row
 
-The desktop window has one top navigation row: **Worksheets** (the opening page and far-left button), then **Categories**, **Income**, **Expenses**, **Wages**, **BAS**, **Calculator**, **Data Health** and **Reports**, with the OpenAusBAS watermark at the top-right. Clicking any button switches every page to that worksheet's business and financial year. The active worksheet's label, ABN and open/complete state are shown in the **status bar**.
+The desktop window has one top navigation row: **Worksheets** (the opening page and far-left button), then **Categories**, **Income**, **Expenses**, **Wages**, **BAS**, **Data Health** and **Reports**, with the OpenAusBAS watermark at the top-right. Clicking any button switches every page to that worksheet's business and financial year. The active worksheet's label, ABN and open/complete state are shown in the **status bar**.
 
 All worksheet management happens on the full-page **Worksheets** page (**WORKSHEET MANAGER**):
 
@@ -285,34 +277,45 @@ The **Categories** tab has a left-hand editor and three colour-coded tables: **I
 - Click a row to edit it; **Update** renames the category and updates every matching transaction row in that worksheet (income, expense or employee), reporting how many rows were renamed. **Delete Category** removes only the category after confirmation; existing transactions keep their old category text until edited.
 - Adding or saving a category with the same type and normalised name as an existing one triggers a **Possible duplicate** confirmation showing the type. Edit mode excludes the row being edited.
 
+### Records tabs: layout, filters and totals
+
+**Income**, **Expenses** and **Wages** share one layout: a top strip, a records table with a footer, and an entry panel on the left.
+
+- **Top strip:** **All**, **Q1**, **Q2**, **Q3** and **Q4** (All is the whole financial year; quarters run Jul-Sep, Oct-Dec, Jan-Mar and Apr-Jun). Next to them is a category dropdown (**All Categories**, or **All Employees** on Wages). On the right are **Search**, the **Filter** toggle and **Export PDF**, **Export CSV** and **Export TSV**.
+- **Search** highlights every matching cell. Turn on **Filter** to hide the rows that do not match instead. **Esc** clears the search box.
+- **Sort:** click a column header to sort ascending; click it again to sort descending.
+- **Footer:** a **TOTAL** row adds up the money columns for the rows shown, beside an item count. While Filter is on and the search box has text, the row reads **FILTERED**.
+- **Entry panel:** with nothing selected it is in **New** mode, with **Clear** and **Add** (the button reads **Add 3 Entries** when repeats will create several). Select one row and the panel switches to **Edit** mode, with **Cancel** and **Update**. **Delete This Entry** removes the highlighted row after confirmation.
+- **Several rows:** select them with Shift-click or Ctrl-click. On Income and Expenses the panel becomes a batch edit: fill in only the fields you want to change, because **blank fields stay unchanged**. The delete button then reads **Delete N Entries**. Wages can be deleted in bulk but not batch-edited.
+- **Double-click** a row to jump to its **Total** box in the panel.
+- **Exports** follow the visible rows: the period, the category or employee dropdown, the search text and the displayed order all apply (see [Reports and exports](#reports-and-exports)).
+
 ### Income entries
 
-The **Income** tab puts a **New** entry panel beside the transactions table.
+The **Income** tab uses the records layout above.
 
-- **Date**, **Category** (from income categories), **Type**, **Total** (GST-inclusive), read-only **GST** and **Net GST**, **Notes**, and repeating controls.
-- **Type** choices: **Income with GST** extracts GST from the total at the worksheet GST rate; **GST-Free Income** and **Export Income** record no GST. The table shows separate columns for income with GST, GST-free income, export income, income total, net GST, GST and notes.
-- There is **no Edit button**: double-click a row to open the edit dialog. The Period selector (All year, Q1 Jul-Sep, Q2 Oct-Dec, Q3 Jan-Mar, Q4 Apr-Jun) and search box filter the visible table. Select a row and click **Delete** to remove the highlighted row after confirmation.
-- **Export PDF** and **Export CSV** write the exact rows currently visible — respecting the Period filter, search text and displayed order — as a detailed transaction report with a business/ABN header, full columns, a totals row and page footer with page numbers.
+- **Date**, **Category** (from income categories), **Type**, **Total** (GST-inclusive), the read-only **GST** box, **Notes** and the repeating controls. A preview line shows the net GST as you type.
+- **Type** choices: **Income with GST** extracts GST from the total at the worksheet GST rate; **GST-Free Income** and **Export Income** record no GST.
+- The table shows separate columns for income with GST, GST-free income, export income, income total, net GST, GST and notes.
 
 ### Expenses
 
-The **Expenses** tab mirrors the Income tab with extra GST and business-use controls.
+The **Expenses** tab uses the same layout, with extra GST and business-use controls.
 
-- **Type** choices: **Non-Capital Expense** (G11 after business use), **Capital Expense** (G10) and **GST-Free Expense** (excluded from G11 and 1B). The edit dialog accepts custom expense type text as well.
-- **Includes GST** in the New panel: leave ticked when the total already contains GST; untick to add GST at the worksheet rate. The preview shows GST, net amount and business cost.
-- **Business Use %** sets the claimable share. Business cost is total × use%, and the GST credit used for 1B is also scaled by the same percentage. Selecting a category with a default business-use % updates this field.
+- **Type** choices: **Non-Capital Expense** (G11 after business use), **Capital Expense** (G10) and **GST-Free Expense** (excluded from G11 and 1B).
+- **Includes GST** in the panel: leave it ticked when the total already contains GST; untick it to add GST at the worksheet rate. The preview shows GST, net amount and business cost.
+- **Business Use %** sets the claimable share. Business cost is total × use%, and the GST credit used for 1B is scaled by the same percentage. Selecting a category with a default business-use % fills this field.
 - The table shows Non-Capital, Capital, % Use, Business Cost, Net GST, GST Paid and Notes.
-- Notes and repeating entries work the same way as income. Double-click a row to edit it (**no Edit button**); **Delete** asks before removing the highlighted row. **Export PDF** and **Export CSV** export the exact visible rows with the same period/search/order filters and detailed layout.
 
 ### Wages
 
-The **Wages** tab has **Add** and **Delete** buttons (there is **no Edit button**), a Period selector and search. **Add** opens a blank wage dialog, double-clicking a row opens the edit dialog, and **Delete** removes the highlighted row after confirmation:
+The **Wages** tab uses the same layout, with **Employee** in place of **Category** and no business-use control. Each wage has:
 
-- **Employee** — pick an existing employee from wage history or type a new name; **Date**.
-- **Wage** — gross pay for that entry.
-- **Withheld type** — **PAYG Tax Withheld** counts toward W2; **Other Amounts Withheld** counts toward W3; custom text is accepted.
-- **Tax withheld** — the dollar amount withheld for that pay (the app does not calculate PAYG withholding tables; you enter the withheld amount).
-- **Superannuation** — the actual amount recorded for that entry. The BAS tab also appends a super estimate at the financial year's statutory rate from `rules.json` (total gross wages × rate), and the Superannuation report sums the amounts recorded here.
+- **Employee** — pick an existing employee or type a new name; **Date**.
+- **Total Wages** — gross pay for that entry.
+- **Withheld Type** — **PAYG Tax Withheld** counts toward W2; **Other Amounts Withheld** counts toward W3; custom text is accepted.
+- **Amount Withheld** — the dollar amount withheld for that pay. The app does not calculate PAYG withholding tables; you enter the amount.
+- **Superannuation** — the actual amount recorded for that entry. The BAS tab also appends a super estimate at the statutory rate from `rules.json` (total gross wages × rate), and the Superannuation report sums the amounts recorded here.
 - **Notes** — optional text carried into exports.
 
 ### Repeating entries and duplicate checks
@@ -323,12 +326,20 @@ The **Wages** tab has **Add** and **Delete** buttons (there is **no Edit button*
 
 ### BAS tab
 
-The **BAS** tab calculates fields from the current worksheet's income, expenses, wages and stored extras rows.
+The **BAS** tab is a BAS sheet laid out like the paper form. Every figure is calculated from the current worksheet's income, expense and wage rows and its stored extras. Transaction figures (G, W, 1A and 1B) are never typed in.
 
-- **Period** selector: **Annual** or **Q1 Jul-Sep**, **Q2 Oct-Dec**, **Q3 Jan-Mar**, **Q4 Apr-Jun**. Annual is deliberately the sum of the four quarterly calculations, so annual always reconciles with the quarters.
-- Only non-zero fields are listed, except **8A**, **8B** and **9**, which always appear. A super estimate line is added when there are wages and a rate for that financial year.
-- Fields as displayed:
-  - **G1 Total sales** — all income totals (taxable, GST-free and export).
+- **Period bar:** **Annual**, **Q1 Jul-Sep**, **Q2 Oct-Dec**, **Q3 Jan-Mar**, **Q4 Apr-Jun** and **Monthly**. Annual is deliberately the sum of the four quarterly calculations, so it always reconciles with the quarters. The **Edit** buttons work only for a quarter, not for Annual.
+- **Sidebar:** the period, tax year, business name and ABN, the **My BAS Form** picker and quick tips.
+- **GST card:** the GST reporting option (1, 2 or 3) for the selected quarter, then G1, G2, G3, G10 and G11. Option 3 also shows the G21 and G23 instalment rows.
+- **PAYG Tax Withheld card:** W1, W2, W4, W3 and W5 (W5 = W2 + W3 + W4).
+- **Owe and owed summaries:** the amounts you owe the ATO (8A) and the amounts the ATO owes you (8B), each with its own **Edit** buttons for the extras.
+- **Payment or refund strip:** asks *Is 8A more than 8B?* and shows **9**: positive is payable to the ATO, negative is a refund to you.
+- **Actions:** **Export BAS PDF**, **Export BAS HTML**, **Copy summary** (every field as plain text on the clipboard) and **Export CSV**, all for the period on screen.
+- **Monthly:** a read-only table of G1, G2, G3, G10, G11, 1A, 1B and W1 to W5 for each month, plus a Year row. It is for information only and is not a monthly BAS. Its own **Export PDF** saves the table.
+
+The fields, as calculated:
+
+- **G1 Total sales** — all income totals (taxable, GST-free and export).
   - **G2 Export sales** — income typed as Export Income.
   - **G3 Other GST-free sales** — income typed as GST-Free Income (not export).
   - **G10 Capital purchases** — business-use share of Capital Expense rows.
@@ -349,9 +360,10 @@ The **BAS** tab calculates fields from the current worksheet's income, expenses,
   - **8A Amounts you owe the ATO** — 1A + W5 + 5A + 6A + 7 + 1C + 1E + 7C.
   - **8B Amounts the ATO owes you** — 1B + 5B + 6B + 1D + 1F + 7D.
   - **9 Payment or refund** — 8A − 8B; positive means payable, negative means refundable.
-- **Extras** are rows already stored in the worksheet's `extras` table in the `.qbs` file (including GST option 3 and PAYG/FBT/WET/LCT/fuel values). The desktop app reads and preserves them and includes them in the BAS calculation, but does not provide a separate extras editor. The Calculator tab is the place to try extra fields ad hoc.
+- **Extras and Edit buttons:** amounts that are not calculated from rows are saved per quarter in the worksheet's `extras` table in the `.qbs` file. Press **Edit** to save W4, 1C, 1E, 6A, 7, 7C, 1D, 1F, 5B, 6B or 7D for the selected quarter (plus G21 and G23 when GST option 3 is chosen). Setting 0 clears an amount. **Edit** on **5A** opens the PAYG instalment settings: **T7** (the instalment the ATO supplied), or **T8** (estimated tax for the year) and **T9** (the varied amount), plus the **T4** reason code. 5A uses T9 if set, then T8, then T7.
+- **GST option:** option 2 is saved for your records and does not change the figures. Option 3 replaces 1A with the GST instalment and leaves 1B blank.
 - **ATO rate banner:** a `Check for ATO rate updates on launch` checkbox and **Check now** button fetch the project's `rules.json`; an amber banner warns when the bundled table's `checked_on` date is older than 365 days. This is not a live ATO API.
-- **Exports:** **Export BAS PDF** writes a formatted BAS statement with ABN, rules date and reconciliation; **Export BAS HTML** writes a self-contained printable page.
+- **Exports:** **Export BAS PDF** writes a formatted BAS statement with ABN, rules date and reconciliation; **Export BAS HTML** writes a self-contained printable page; **Export CSV** lists each field's code, label and amount.
 - **Disclaimer:** OpenAusBAS calculates and exports figures only. It **does not lodge with the ATO**. Verify every figure against the ATO or your accountant before submitting.
 
 ### Data Health tab
@@ -362,28 +374,18 @@ The **BAS** tab calculates fields from the current worksheet's income, expenses,
 - Missing, unparseable or out-of-financial-year dates; negative amounts; expenses with 0% business use; income/expense rows with no category; wage rows with no employee.
 - **Refresh** re-runs the checks after you edit data elsewhere. If nothing is wrong the table says so.
 
-### Calculator tab
-
-The **Calculator** tab is a scratch panel using the same BAS/GST/PAYG arithmetic as the BAS calculation, without changing your `.qbs` file.
-
-- **GST card:** Option 1 (calculate GST and report quarterly) or Option 3 (instalment amount). Enter G1, G2, G3, G10, G11, answer **Does G1 include GST?** Yes/No, and under Option 3 enter G21/G23 instalment amounts. GST on purchases is treated as GST-inclusive, matching how expenses are stored.
-- **PAYG card:** W1, W2, W4 and W3; W5 is calculated live.
-- **Summary cards:** amounts you owe (1A, 1C, 1E, W5, 5A, 6A, 7, 7C → **8A**) and amounts the ATO owes you (1B, 1D, 1F, 5B, 6B, 7D → **8B**), then **9 Payment or refund** with a plain-language payable/refund note, live workings and an error if G1 is less than G2 + G3.
-- **Load from worksheet** fills the fields from the current worksheet and the BAS tab's selected period (quarter or annual); **Clear** resets; **Copy summary** copies the plain-text working to the clipboard; **Export PDF** saves a scratch calculation PDF.
-
 ### Reports and exports
 
 The **Reports** tab builds tables from the current worksheet, with summary reports and row-by-row transaction views:
 
-- **Summary kinds:** Income, Expenses, Wages, Superannuation and Profit and Loss. Categories or employees with no activity in the selected period are hidden from the table so only used rows appear. Profit & Loss is always GST-exclusive and has a separate period picker: Full year, Jul-Sep, Oct-Dec, Jan-Mar, Apr-Jun.
+- **Choose a report:** **Income**, **Expenses**, **Wages**, **Superannuation** and **Profit and Loss** are summaries. **Income Transactions**, **Expenses Transactions** and **Wages Transactions** list every row. Categories or employees with no activity in the selected period are hidden, so only used rows appear. Profit & Loss is always GST-exclusive and has its own period picker: Full year, Jul-Sep, Oct-Dec, Jan-Mar, Apr-Jun.
 - **Summary periods:** Monthly (Jul–Jun with an Annual column), Quarterly or Annual.
-- **Summary modes:** Inc. GST / Ex. GST / GST for income and expenses; Inc. Tax / Ex. Tax / Tax Withheld Only for wages; mode buttons are disabled for Superannuation, which sums recorded super amounts. Bold rows mark totals; P&L shows Income, Total Income, Expenses, Total Expenses and Net Profit / Loss.
-- **Detailed transaction views:** **Income Transactions**, **Expenses Transactions** and **Wages Transactions** show every matching row with a Full year or quarter picker (Jul-Sep, Oct-Dec, Jan-Mar, Apr-Jun). Income shows Income with GST, GST Free Income, Export Income, Income Total, Income Net, GST Received and Notes; expenses show Non-Capital, Capital, % Use, Business Cost, Net GST and GST Paid; wages show Wage, Withheld Type, Withheld and Superannuation. A bold **Totals** row is appended.
-- **Report Export:** the **Export** button offers PDF, CSV or HTML for the report on screen. Detailed reports use styled tables with business name and ABN headers, full columns, aligned totals, footers and page numbers in PDF.
-- **Full export:** the **Full export** button exports all three detailed transaction types (income, expenses and wages) combined into one PDF or CSV for the selected quarter or full year, with a heading and totals for each section.
-- **Data-tab exports:** the Income, Expenses and Wages tabs also have **Export PDF** and **Export CSV** buttons. These export the exact rows currently visible on that tab — respecting the Period filter, search text and displayed row order — in the same detailed transaction layout with business name/ABN header, full columns, totals row and page footer with page numbers.
-- **Other exports:** the Calculator exports a scratch PDF, and the BAS tab exports PDF/HTML statements.
-- Save dialogs start in `exports/`; you can pick any destination. Exported CSV is ordinary comma-separated text, HTML is self-contained/printable, and the PDF writer is dependency-free.
+- **Summary modes:** Inc. GST / Ex. GST / GST for income and expenses. For wages the modes are Inc. Tax / Ex. Tax / Tax, where Tax is the amount withheld. The mode buttons are disabled for Superannuation, which sums recorded super amounts. Bold rows mark totals; P&L shows Income, Total Income, Expenses, Total Expenses and Net Profit / Loss.
+- **Transaction views:** each one has a Full year or quarter picker (Jul-Sep, Oct-Dec, Jan-Mar, Apr-Jun). Income shows Income with GST, GST Free Income, Export Income, Income Total, Income Net, GST Received and Notes; expenses show Non-Capital, Capital, % Use, Business Cost, Net GST and GST Paid; wages show Wage, Withheld Type, Withheld and Superannuation. A bold **Totals** row is appended.
+- **Export menu:** the **Export** button offers **PDF**, **CSV**, **TSV** or **HTML** for the report on screen. Detailed reports use styled tables with business name and ABN headers, aligned totals, and page footers that read `Page N of M` in PDF.
+- **Records-tab exports:** **Export PDF**, **Export CSV** and **Export TSV** on the Income, Expenses and Wages tabs save exactly the rows on screen. The period filter, the category or employee dropdown, the search text and the displayed order all apply, so the file matches the table. PDFs use the detailed transaction layout with business name and ABN header, full columns, a totals row and a page footer. TSV is tab-separated text for spreadsheets.
+- **BAS exports** are on the [BAS tab](#bas-tab): PDF, HTML, CSV and the monthly PDF.
+- Save dialogs start in `exports/`; you can pick any destination. CSV and TSV are plain text, HTML is self-contained and printable, and the PDF writer is dependency-free.
 
 ### Files, backups and data locations
 
@@ -391,7 +393,7 @@ The **Reports** tab builds tables from the current worksheet, with summary repor
 ~/Documents/OpenAusBAS/        (or checkout folder when running from source)
   data/                        working copy of the .qbs OpenAusBAS opens
   backups/                     timestamped snapshots and Drive conflict copies
-  exports/                     PDF / CSV / HTML output (default save folder)
+  exports/                     PDF / CSV / TSV / HTML output (default save folder)
 ```
 
 The OS config folder is:
@@ -481,7 +483,7 @@ python3 -m open_ausbas.cli delete data/OpenAusBAS.qbs --year 2025 --yes
 
 - `list` shows each worksheet with financial year, business, ABN checksum status, GST rate and open/complete state.
 - `bas` prints the quarterly or annual fields; add `--html FILE` and/or `--pdf FILE` to write exports, `--business` if several share a year, and leave out `--quarter` for annual.
-- `export` writes income/expense/wage CSV, BAS HTML/PDF and table PDFs into `--out` (default `exports/`).
+- `export` writes income, expense and wage CSV and TSV files, BAS HTML and PDF, and a detailed PDF per transaction type into `--out` (default `exports/`).
 - `new` creates a worksheet (and clones schema/categories unless `--no-categories`); `delete` refuses without `--yes`.
 
 ```text
@@ -553,11 +555,12 @@ open_ausbas/
   db.py             .qbs (SQLite) reader/writer, schema-compatible worksheets
   reports.py        summary/detail report tables, CSV and HTML
   pdf.py            dependency-free PDF 1.4 writer (tables, details, sections)
-  calculator.py     pure BAS calculator (no Qt)
+  calculator.py     pure BAS arithmetic helper kept with its tests (no Qt)
   gui_qt.py         main window, tabs, dialogs, first launch and startup hooks
-  ui_tutorial.py    in-app guided walkthrough/help overlay (22 rich steps targeting the nav row and Worksheet Manager)
+  ui_bas_sheet.py   BAS tab: period bar, GST/PAYG/owe/owed cards, payment strip, Edit extras, monthly summary, exports
+  ui_records.py     Income, Expenses and Wages tabs: top strip, records table, footer totals, New/Edit panel
+  ui_tutorial.py    in-app guided walkthrough/help overlay (23 rich steps targeting the nav row, Worksheet Manager and every data page)
   ui_worksheets.py  full-page Worksheet Manager (single nav page: New/Duplicate/Edit sidebar, Show All/Hide Completed, Import .qbs, Open/Done/Edit/Delete row actions)
-  ui_calculator.py  Calculator tab
   ui_health.py      Data Health tab
   ui_settings.py    Settings dialog (themes, UI style, Qt style, sound, cloud, tutorial)
   ui_update.py      non-blocking update prompt, download/install threads
@@ -625,11 +628,11 @@ The demo workbook uses ABN 51 824 753 556, the ATO's checksum-valid sample, beca
 
 **Can I use it without Google Drive?** Yes. Local data, backups and exports work with no Google account; Cloud Backup stays off until you click Sign in with Google.
 
-**What do the PDF/CSV exports include?** Detailed transaction exports from the data tabs and Reports include the business name and ABN header, full columns, a Totals row and (for PDF) a footer with page numbers. Reports **Full export** combines income, expenses and wages into one PDF or CSV. Exports from the Income, Expenses and Wages tabs respect the visible Period filter, search text and row order.
+**What do the PDF/CSV/TSV exports include?** Detailed transaction exports from the records tabs and Reports include the business name and ABN header, full columns, a Totals row and (for PDF) a footer reading `Page N of M`. Exports from the Income, Expenses and Wages tabs respect the visible period, category or employee filter, search text and row order.
 
-**Does it calculate PAYG withholding or super?** PAYG withholding is entered manually per wage (no withholding tax tables). Superannuation is entered manually per wage; the BAS tab also shows an estimate using the statutory rate in `rules.json`, and the Superannuation report sums recorded super amounts. The Calculator has PAYG instalment and credit fields for what-if work.
+**Does it calculate PAYG withholding or super?** PAYG withholding is entered manually per wage (no withholding tax tables). Superannuation is entered manually per wage; the BAS tab also shows an estimate using the statutory rate in `rules.json`, and the Superannuation report sums recorded super amounts. The BAS sheet's Edit buttons also cover PAYG instalment settings (T4, T7, T8, T9) and the 5B, 6B and 7D credits, saved per quarter.
 
-**Does it support monthly BAS or GST option 2?** The desktop app handles quarterly and annual views, plus stored GST option 3 instalment amounts. Full monthly BAS and annual GST option 2 returns are out of scope. See [`ATO-VERIFICATION.md`](ATO-VERIFICATION.md).
+**Does it support monthly BAS or GST option 2?** The desktop app handles quarterly and annual views, plus stored GST option 3 instalment amounts. The BAS sheet's **Monthly** summary is an information table, not a monthly BAS. Full monthly BAS and annual GST option 2 returns are out of scope. See [`ATO-VERIFICATION.md`](ATO-VERIFICATION.md).
 
 **Where do the ATO rates come from?** The bundled `rules.json` records the ATO source URLs in its `sources` field for GST, superannuation guarantee and BAS rules, plus a `checked_on` date. Optional updates pull the same file from the project's GitHub `master` branch — not from a live ATO API. Re-verify each July.
 

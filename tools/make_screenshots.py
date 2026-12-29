@@ -3,11 +3,12 @@
 
     ~/.local/share/openausbas-build/venv/bin/python tools/make_screenshots.py
 
-Writes PNGs into docs/screenshots/ (tabs including Worksheets, dialogs,
-exports, the Calculator tab and the in-app tutorial overlay). Run it with the
-build virtualenv: the UI grabs
-need PySide6, and rendering the exported files needs poppler (pdftoppm) plus
-Chromium.
+Writes PNGs into docs/screenshots/ (the Worksheets page, the BAS sheet, the
+Income, Expenses and Wages records tabs, Reports, dialogs, exports and the
+in-app tutorial overlay). Any PNG left in that folder by an earlier run that
+this script no longer writes is removed. Run it with the build virtualenv: the
+UI grabs need PySide6, and rendering the exported files needs poppler
+(pdftoppm) plus Chromium.
 
 Every image is the same size (1400x820): tabs are captured at that size, and
 dialogs and exported documents are centred on the same canvas with a soft
@@ -39,11 +40,13 @@ from PySide6.QtCore import QDate, QRect, Qt  # noqa: E402
 from PySide6.QtGui import QColor, QImage, QPainter, QPen  # noqa: E402
 from PySide6.QtWidgets import QApplication, QDateEdit  # noqa: E402
 
-from open_ausbas import __app_name__, gui_qt, ui_tutorial  # noqa: E402
+from open_ausbas import __app_name__, gui_qt, ui_bas_sheet, ui_tutorial  # noqa: E402
+from open_ausbas import bas as bas_mod  # noqa: E402
 
 CANVAS_W, CANVAS_H = 1400, 820          # every image in the README
 FIT_W, FIT_H = 1280, 780                # largest a document may be on the canvas
 BG = QColor("#efeae0")
+WRITTEN = set()                        # every PNG name this run has written
 SAFETY_TEXT = (f"All {__app_name__} files stay in ~/Documents/OpenAusBAS  |  "
                "backups go to backups/ before the first change.")
 
@@ -74,6 +77,7 @@ def save_flat(pixmap, name):
     path = os.path.join(OUT, name)
     if not pixmap.save(path):
         raise SystemExit(f"could not write {path}")
+    WRITTEN.add(name)
     print("wrote", os.path.relpath(path, ROOT))
 
 
@@ -98,6 +102,7 @@ def save_overlay(backdrop, widget, name, dim=110):
 
     path = os.path.join(OUT, name)
     canvas.save(path)
+    WRITTEN.add(name)
     print("wrote", os.path.relpath(path, ROOT))
 
 
@@ -121,6 +126,7 @@ def save_fitted(source, name):
 
     path = os.path.join(OUT, name)
     canvas.save(path)
+    WRITTEN.add(name)
     print("wrote", os.path.relpath(path, ROOT))
     return True
 
@@ -167,7 +173,7 @@ def gui_shots(app):
     # the watermark at the far right and no legacy tab bar.
     assert win.nav_order == [
         "Worksheets", "Categories", "Income", "Expenses", "Wages",
-        "BAS", "Calculator", "Data Health", "Reports"]
+        "BAS", "Data Health", "Reports"]
     assert win.tabs.tabText(0) == "Worksheets"
     assert win.tabs.tabBar().isHidden()
     shots = {}
@@ -188,13 +194,14 @@ def gui_shots(app):
     app.processEvents()
 
     show("BAS")
-    win.period.setCurrentIndex(2)                # Q2: export sale + capital buy
+    win.bas_sheet.period_buttons[2].click()      # Q2: export sale + capital buy
     app.processEvents()
 
-    plan = [("BAS", "bas.png"), ("Categories", "categories.png"),
+    plan = [("BAS", "bas-sheet.png"), ("Categories", "categories.png"),
             ("Worksheets", "worksheets.png"),
-            ("Income", "income.png"), ("Expenses", "expenses.png"),
-            ("Wages", "wages.png")]
+            ("Income", "records-income.png"),
+            ("Expenses", "records-expenses.png"),
+            ("Wages", "records-wages.png")]
 
     for title, name in plan:
         show(title)
@@ -211,34 +218,16 @@ def gui_shots(app):
     save_flat(win.grab(), "reports.png")
     shots["reports.png"] = os.path.join(OUT, "reports.png")
 
-    show("Calculator")
-    win.calc_tab._load_from_worksheet()         # current quarter from demo data
-    app.processEvents()
-    save_flat(win.grab(), "calculator.png")
-    shots["calculator.png"] = os.path.join(OUT, "calculator.png")
-
     # ---- dialogs, each centred on the screen it belongs to --------------
-    def income_dialog():
-        return gui_qt.TransactionDialog(
-            "income", [{"category": "Wholesale Beans", "category_type": "INCOME"}],
-            row={"entry_date": "2025-03-19", "income_category": "Wholesale Beans",
-                 "income_type": "Income with GST", "amount": 5840.0,
-                 "notes": "Wholesale order - The Anchor Cafe"}, parent=win)
-
-    def expense_dialog():
-        return gui_qt.TransactionDialog(
-            "expenses", [{"category": "Green Beans", "category_type": "EXPENSE"}],
-            row={"entry_date": "2025-03-21", "expense_category": "Green Beans",
-                 "expense_type": "Non-Capital Expense", "amount": 2760.0,
-                 "business_use": 100, "notes": "Green bean purchase"}, parent=win)
-
-    def wage_dialog():
-        return gui_qt.TransactionDialog(
-            "wages", [{"category": "Ana Nguyen", "category_type": "EMPLOYEE"}],
-            row={"entry_date": "2025-03-26", "employee": "Ana Nguyen",
-                 "withheld_type": "PAYG Tax Withheld", "wage": 2653.30,
-                 "withheld": 512.0, "superannuation": 305.13,
-                 "notes": "Fortnightly pay"}, parent=win)
+    def monthly_dialog():
+        db, ws = win.db, win.ws
+        income = db.transactions(ws, "income")
+        expenses = db.transactions(ws, "expenses")
+        wages = db.transactions(ws, "wages")
+        months = bas_mod.monthly(income, expenses, wages, ws.tax_year)
+        annual = bas_mod.compute(income, expenses, wages,
+                                 db.transactions(ws, "extras"), ws.tax_year, None)
+        return ui_bas_sheet.MonthlyDialog(ws, months, annual, parent=win)
 
     def worksheet_dialog():
         dlg = gui_qt.NewWorksheetDialog(win)
@@ -267,15 +256,15 @@ def gui_shots(app):
         return box
 
     for backdrop, factory, name in [
-        ("income.png", income_dialog, "dialog-income.png"),
-        ("expenses.png", expense_dialog, "dialog-expense.png"),
-        ("wages.png", wage_dialog, "dialog-wage.png"),
+        ("bas-sheet.png", monthly_dialog, "bas-monthly.png"),
         ("categories.png", category_dialog, "dialog-category.png"),
-        ("bas.png", worksheet_dialog, "dialog-new-worksheet.png"),
+        ("bas-sheet.png", worksheet_dialog, "dialog-new-worksheet.png"),
         (None, first_run_dialog, "dialog-first-run.png"),
     ]:
         dlg = factory()
-        dlg.adjustSize()
+        # The monthly table needs its designed size; adjustSize would shrink it.
+        if not isinstance(dlg, ui_bas_sheet.MonthlyDialog):
+            dlg.adjustSize()
         dlg.show()
         app.processEvents()
         save_overlay(shots[backdrop] if backdrop else None, dlg, name)
@@ -287,14 +276,14 @@ def gui_shots(app):
     settings.adjustSize()
     settings.show()
     app.processEvents()
-    save_overlay(shots["bas.png"], settings, "dialog-settings.png")
+    save_overlay(shots["bas-sheet.png"], settings, "dialog-settings.png")
     settings_tabs = settings.findChild(gui_qt.QTabWidget)
     if settings_tabs is not None and settings_tabs.count() > 2:
         settings_tabs.setCurrentIndex(settings_tabs.count() - 1)   # Cloud Backup
         app.processEvents()
         settings.adjustSize()
         app.processEvents()
-        save_overlay(shots["bas.png"], settings, "dialog-cloud.png")
+        save_overlay(shots["bas-sheet.png"], settings, "dialog-cloud.png")
     settings.reject()
     app.processEvents()
 
@@ -375,6 +364,14 @@ def optimize():
             subprocess.run(["magick", path, "-strip", path], check=False)
 
 
+def prune_stale():
+    """Delete PNGs in docs/screenshots/ that this run did not write."""
+    for name in sorted(os.listdir(OUT)):
+        if name.endswith(".png") and name not in WRITTEN:
+            os.remove(os.path.join(OUT, name))
+            print("removed stale", name)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     # Start from a clean isolated preferences folder (no stale tutorial or
@@ -384,6 +381,7 @@ def main():
     gui_shots(app)
     render_exports(exports())
     optimize()
+    prune_stale()
     print("\nAll screenshots are 1400x820 in docs/screenshots/ — demo data only.")
 
 
