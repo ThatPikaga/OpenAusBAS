@@ -1,10 +1,12 @@
-"""First-run coach-mark tour for the OpenAusBAS desktop window.
+"""First-run guided tour and in-app help for the OpenAusBAS desktop window.
 
 The tour is a non-modal child overlay so it never blocks startup or requires a
 compositor, and it works under ``QT_QPA_PLATFORM=offscreen``.  The spotlight
-targets real widgets from the main window and the tooltip card follows the
-active light/dark theme.
+targets real widgets from the main window and the scrollable help card follows
+the active light/dark theme.
 """
+import html
+import re
 import weakref
 
 from PySide6.QtCore import QEvent, QPoint, QRect, QRectF, Qt, Signal
@@ -14,7 +16,10 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QProgressBar,
     QPushButton,
+    QScrollArea,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -22,6 +27,9 @@ from PySide6.QtWidgets import (
 from . import theme
 
 TUTORIAL_SEEN_KEY = "tutorial_seen"
+
+_BOLD_RE = re.compile(r"\*\*(.+?)\*\*")
+_CODE_RE = re.compile(r"`([^`]+)`")
 
 
 def _as_bool(value, default=False):
@@ -63,6 +71,69 @@ def should_show_tutorial(settings):
     return not tutorial_seen(settings)
 
 
+def _inline_html(text):
+    escaped = html.escape(str(text or ""))
+    escaped = _BOLD_RE.sub(r"<b>\1</b>", escaped)
+    escaped = _CODE_RE.sub(r"<code>\1</code>", escaped)
+    return escaped
+
+
+def format_tutorial_body(text):
+    """Turn lightweight headings/bullets/newlines into safe rich-text HTML.
+
+    Recognises ``## Heading`` lines, ``- bullet`` (or ``•``) lines, blank lines
+    as paragraph breaks, and inline ``**bold**`` / ```code``` markers.
+    """
+    blocks = []
+    paragraph = []
+    bullets = []
+
+    def flush_paragraph():
+        if paragraph:
+            blocks.append(
+                '<p style="margin:0 0 5px 0;">'
+                + "<br>".join(paragraph)
+                + "</p>"
+            )
+            paragraph.clear()
+
+    def flush_bullets():
+        if bullets:
+            items = "".join(
+                f'<li style="margin:0 0 3px 0;">{item}</li>' for item in bullets
+            )
+            blocks.append(
+                '<ul style="margin:2px 0 6px 0; padding-left:18px;">'
+                + items
+                + "</ul>"
+            )
+            bullets.clear()
+
+    for raw_line in str(text or "").splitlines():
+        stripped = raw_line.strip()
+        if not stripped:
+            flush_paragraph()
+            flush_bullets()
+            continue
+        if stripped.startswith("## "):
+            flush_paragraph()
+            flush_bullets()
+            blocks.append(
+                '<p style="margin:8px 0 3px 0; font-weight:700;">'
+                + _inline_html(stripped[3:])
+                + "</p>"
+            )
+        elif stripped.startswith(("- ", "\u2022 ")):
+            flush_paragraph()
+            bullets.append(_inline_html(stripped[2:]))
+        else:
+            flush_bullets()
+            paragraph.append(_inline_html(stripped))
+    flush_paragraph()
+    flush_bullets()
+    return "".join(blocks)
+
+
 def _tab_index(win, label):
     tabs = getattr(win, "tabs", None)
     if tabs is None:
@@ -81,16 +152,54 @@ def _tab_page(win, label):
     return tabs.widget(idx)
 
 
+def _table(win, kind):
+    return ((getattr(win, "tables", {}) or {}).get(kind) or (None,))[0]
+
+
 def build_steps(win):
-    """Coach-mark steps targeting the real widgets on the main window."""
+    """Rich coach-mark steps targeting the real widgets on the main window."""
     return [
         {
-            "key": "worksheet",
-            "title": "Worksheet and navigation",
+            "key": "welcome",
+            "chapter": "Chapter 1 \u00b7 Getting started",
+            "title": "Welcome to OpenAusBAS",
             "body": (
-                "Choose the worksheet you are working on at the top, or use "
-                "New worksheet, Delete worksheet and Import .qbs to manage "
-                "your data files."
+                "## Your records stay on this computer\n"
+                "OpenAusBAS reads and edits a **.qbs** workbook (an ordinary "
+                "SQLite database) and calculates BAS figures from your entries "
+                "and the bundled ATO rate table. It never lodges anything with "
+                "the ATO.\n"
+                "- **First launch:** choose a data folder, use the default, or "
+                "open an existing .qbs. The default is ~/Documents/OpenAusBAS "
+                "for packaged installs, or the checkout folder when running "
+                "from source.\n"
+                "- **Inside that folder:** data/ holds the working .qbs, "
+                "backups/ receives timestamped copies before changes, and "
+                "exports/ is where PDF, CSV and HTML files are saved by "
+                "default.\n"
+                "- **Moving folders:** point OPEN_AUS_BAS_HOME at another "
+                "folder, or use Import .qbs later. Nothing is written inside "
+                "the app bundle."
+            ),
+            "tab": None,
+            "target": lambda w: [getattr(w, "safety", None)],
+        },
+        {
+            "key": "worksheet_bar",
+            "chapter": "Chapter 2 \u00b7 Worksheets",
+            "title": "Choose and manage worksheets",
+            "body": (
+                "## One worksheet per business per financial year\n"
+                "The **Worksheet** selector at the top switches every tab to "
+                "that year and business.\n"
+                "- **New worksheet** opens the worksheet dialog.\n"
+                "- **Delete worksheet** shows the row counts, asks for "
+                "confirmation, and saves a timestamped backup in backups/ "
+                "before removing that worksheet's tables.\n"
+                "- **Import .qbs** copies a chosen file into data/ (or opens "
+                "it in place if it is already there) and switches to it.\n"
+                "The top bar is the worksheet manager: there is no separate "
+                "manager page."
             ),
             "tab": None,
             "target": lambda w: [
@@ -101,70 +210,454 @@ def build_steps(win):
             ],
         },
         {
-            "key": "entry",
-            "title": "Entry and editing",
+            "key": "worksheet_dialog",
+            "chapter": "Chapter 2 \u00b7 Worksheets",
+            "title": "Worksheet details",
             "body": (
-                "Use the New form to add income or expenses, and the tables to "
-                "search, review, edit or delete entries. Wages have their own "
-                "tab, and Categories holds your income, expense and employee "
-                "categories."
+                "## Business, ABN, tax year and GST rate\n"
+                "- **Business name** labels the worksheet and seeds its "
+                "internal table names.\n"
+                "- **ABN** shows a green tick or red cross using the "
+                "modulus-89 checksum. That checks the format only; it does "
+                "not confirm the business is registered.\n"
+                "- **Tax year** is the financial year ending 30 June (FY "
+                "ending 2025 means 2024-25). Quarters run Jul-Sep, Oct-Dec, "
+                "Jan-Mar and Apr-Jun.\n"
+                "- **GST rate** defaults to 10% and is used for GST on income "
+                "and expenses. Change it only if this worksheet genuinely uses "
+                "another rate.\n"
+                "- **Copy categories** copies category and employee lists "
+                "from the current worksheet. When a worksheet already exists, "
+                "its table columns are cloned so the file stays compatible "
+                "with other BAS software."
+            ),
+            "tab": None,
+            "target": lambda w: [getattr(w, "new_btn", None)],
+        },
+        {
+            "key": "categories_overview",
+            "chapter": "Chapter 3 \u00b7 Categories",
+            "title": "Categories: income, expense and employees",
+            "body": (
+                "## Three lists keep entry forms tidy\n"
+                "The Categories tab has three colour-coded lists: **INCOME**, "
+                "**EXPENSE** and **EMPLOYEES**.\n"
+                "- Click a row to load it into the **Edit** panel on the left; "
+                "use **Cancel** to return to New mode.\n"
+                "- **Delete Category** removes the selected row after "
+                "confirmation. It does not delete transactions; existing "
+                "entries keep their old text until you edit them.\n"
+                "- Income and expense categories fill the matching entry "
+                "form and repeat panel. Employee rows appear in the employee "
+                "helper list and superannuation reports.\n"
+                "- Renaming a category updates every matching transaction row "
+                "in that worksheet (income, expense or employee) and reports "
+                "how many rows were renamed."
+            ),
+            "tab": "Categories",
+            "target": lambda w: [
+                (getattr(w, "cat_tables", {}) or {}).get(k)
+                for k in ("INCOME", "EXPENSE", "EMPLOYEE")
+            ],
+        },
+        {
+            "key": "category_fields",
+            "chapter": "Chapter 3 \u00b7 Categories",
+            "title": "Category defaults and duplicate checks",
+            "body": (
+                "## Defaults that follow the category\n"
+                "- **Category Type:** Income, Expense or Employee changes "
+                "which fields apply.\n"
+                "- **Includes GST:** records whether this category normally "
+                "carries GST as a reference default for income/expense "
+                "categories.\n"
+                "- **Business Use % (expense):** prefills the Business Use "
+                "value in the expense entry panel, useful for mixed-use "
+                "phone, vehicle or home-office costs.\n"
+                "- **Capital Expense (expense):** marks a category that "
+                "normally buys a capital asset; the entry's expense type "
+                "still decides G10 versus G11.\n"
+                "- **Super % (employee):** stores a reference superannuation "
+                "percentage for that employee. Actual super amounts are "
+                "entered on each wage, and the BAS tab also shows a separate "
+                "estimate at the rate in rules.json.\n"
+                "- **Possible duplicates:** saving a category whose name "
+                "matches an existing category of the same type (ignoring case "
+                "and extra spaces) asks whether to add it anyway. Edit mode "
+                "excludes the row being edited."
+            ),
+            "tab": "Categories",
+            "target": lambda w: [
+                getattr(w, "cat_type", None),
+                getattr(w, "cat_name", None),
+                getattr(w, "cat_buse", None),
+                getattr(w, "cat_gst", None),
+                getattr(w, "cat_super", None),
+                getattr(w, "cat_save", None),
+                getattr(w, "cat_delete", None),
+            ],
+        },
+        {
+            "key": "income",
+            "chapter": "Chapter 4 \u00b7 Income, expenses and wages",
+            "title": "Income entries and GST treatments",
+            "body": (
+                "## Record sales in the Income tab\n"
+                "Use **New** on the left to add an income entry, or select a "
+                "row and choose **Edit** (or double-click) to change it. The "
+                "table splits income with GST, GST-free income and export "
+                "income, plus net GST, GST and notes.\n"
+                "- **Date** and **Category** place the sale in the right "
+                "quarter and report line.\n"
+                "- **Type** sets GST treatment: **Income with GST** extracts "
+                "GST from the GST-inclusive total at the worksheet GST rate; "
+                "**GST-Free Income** and **Export Income** record no GST.\n"
+                "- **Total** is the GST-inclusive amount. The read-only "
+                "**GST** and **Net GST** lines update as you type.\n"
+                "- **Notes** are optional and appear in exports. Use the "
+                "Period selector and search box above the table to narrow "
+                "the list."
             ),
             "tab": "Income",
             "target": lambda w: [
                 (getattr(w, "entry_panels", {}) or {}).get("income"),
-                ((getattr(w, "tables", {}) or {}).get("income") or (None,))[0],
+                _table(w, "income"),
             ],
         },
         {
-            "key": "bas",
-            "title": "Period and BAS",
+            "key": "expenses",
+            "chapter": "Chapter 4 \u00b7 Income, expenses and wages",
+            "title": "Expenses: capital, GST and business use",
             "body": (
-                "Pick the period at the top of the BAS tab to see calculated "
-                "GST, PAYG and totals from your data and rules.json. Export "
-                "the BAS to PDF or HTML from here."
+                "## Claim only the business share\n"
+                "The Expenses panel works like the Income panel, with extra "
+                "controls for the business portion and capital purchases.\n"
+                "- **Type:** **Non-Capital Expense** goes to G11 after "
+                "business use is applied; **Capital Expense** goes to G10; "
+                "**GST-Free Expense** is excluded from G11 and from GST "
+                "credits. The edit dialog also accepts custom expense text.\n"
+                "- **Includes GST:** in the New panel, leave it ticked when "
+                "the total already contains GST; untick to add GST at the "
+                "worksheet rate. The preview shows GST, net amount and "
+                "business cost.\n"
+                "- **Business Use %:** the claimable percentage. Business "
+                "cost is total \u00d7 use%, and the GST credit used for 1B is "
+                "also scaled by that percentage.\n"
+                "- **Notes** and repeating controls are shared with income "
+                "entries."
+            ),
+            "tab": "Expenses",
+            "target": lambda w: [
+                (getattr(w, "entry_panels", {}) or {}).get("expenses"),
+                _table(w, "expenses"),
+            ],
+        },
+        {
+            "key": "wages",
+            "chapter": "Chapter 4 \u00b7 Income, expenses and wages",
+            "title": "Wages, PAYG withholding and super",
+            "body": (
+                "## Track pay, tax withheld and super\n"
+                "The Wages tab lists wage entries per employee. Select a row "
+                "and use **Add**, **Edit** or **Delete**; the dialog records:\n"
+                "- **Employee** (pick an existing name or type a new one) "
+                "and **Date**.\n"
+                "- **Wage** \u2014 gross pay for the entry.\n"
+                "- **Withheld type** \u2014 **PAYG Tax Withheld** counts "
+                "toward W2, while **Other Amounts Withheld** counts toward "
+                "W3; custom text is also accepted.\n"
+                "- **Tax withheld** \u2014 the dollar amount withheld for "
+                "that pay.\n"
+                "- **Superannuation** \u2014 the actual super amount for that "
+                "entry. Separately, the BAS tab adds a super estimate at the "
+                "statutory rate for the financial year from rules.json "
+                "(total gross wages \u00d7 rate).\n"
+                "- **Notes** for your own reference. Wages and withholding "
+                "feed W1, W2, W3 and W5 on the BAS tab."
+            ),
+            "tab": "Wages",
+            "target": lambda w: [_table(w, "wages")],
+        },
+        {
+            "key": "repeats",
+            "chapter": "Chapter 4 \u00b7 Income, expenses and wages",
+            "title": "Repeating entries and duplicate checks",
+            "body": (
+                "## Faster entry, with a safety net\n"
+                "- **Repeats:** choose Never, Daily, Weekly or Monthly in an "
+                "income or expense panel, set **Repeats Every** (1 means "
+                "every period) and **Repeats Until**. Add creates each dated "
+                "entry up to 500 occurrences.\n"
+                "- **Possible duplicate:** whenever you add or edit an "
+                "income, expense, wage or category that matches an existing "
+                "row \u2014 same date, category/employee and amount within "
+                "one cent, or same category name and type \u2014 OpenAusBAS "
+                "shows the existing entry and asks whether to save the "
+                "duplicate anyway.\n"
+                "- Repeating batches check each generated date; skipped "
+                "duplicates are reported in the status bar."
+            ),
+            "tab": "Income",
+            "target": lambda w: [
+                (getattr(w, "entries", {}) or {}).get("income", {}).get(k)
+                for k in ("repeat", "every", "until", "date", "category")
+            ],
+        },
+        {
+            "key": "bas_overview",
+            "chapter": "Chapter 5 \u00b7 BAS and data health",
+            "title": "BAS tab: period and calculated fields",
+            "body": (
+                "## Quarterly or annual, straight from your entries\n"
+                "- **Period:** choose **Annual** or **Q1 Jul-Sep**, "
+                "**Q2 Oct-Dec**, **Q3 Jan-Mar**, **Q4 Apr-Jun**. The annual "
+                "total is the sum of the four calculated quarters, so it "
+                "always reconciles.\n"
+                "- **G1 Total sales:** all income totals; **G2 Export "
+                "sales:** export income; **G3 Other GST-free sales:** "
+                "GST-free income.\n"
+                "- **G10 Capital purchases** and **G11 Non-capital "
+                "purchases:** business-use share of capital and non-capital "
+                "expenses (GST-free expenses are left out of G11).\n"
+                "- **1A GST on sales** and **1B GST on purchases:** GST "
+                "collected on taxable sales, and the business-use share of "
+                "GST paid on purchases.\n"
+                "- **W1 Total salary and wages**, **W2 amounts withheld from "
+                "W1 (PAYG)**, **W3 other amounts withheld**, **W4 withheld "
+                "with no ABN quoted** and **W5 total withheld** "
+                "(W2 + W3 + W4).\n"
+                "Zero fields are hidden except 8A, 8B and 9, which always "
+                "show."
             ),
             "tab": "BAS",
-            "target": lambda w: [getattr(w, "bas_table", None)],
+            "target": lambda w: [
+                getattr(w, "period", None),
+                getattr(w, "bas_table", None),
+            ],
+        },
+        {
+            "key": "bas_extras",
+            "chapter": "Chapter 5 \u00b7 BAS and data health",
+            "title": "BAS extras, payment or refund and disclaimer",
+            "body": (
+                "## Extras and the final position\n"
+                "- **Extras stored in the worksheet** are included when "
+                "present: **5A** PAYG income tax instalment (direct or "
+                "derived from stored T1/T2/T3/T7/T8/T9/T11 values), **5B** "
+                "credit from PAYG variation, **6A/6B** FBT instalment and "
+                "variation credit, **7** deferred company instalment, "
+                "**1C/1D** wine equalisation tax and refund, **1E/1F** luxury "
+                "car tax and refund, **7C** fuel tax credit over-claim and "
+                "**7D** fuel tax credit. GST option 3 stored as an extra "
+                "replaces 1A with the instalment and leaves 1B blank. The "
+                "desktop app has no separate extras editor; existing extras "
+                "rows in the .qbs are read and preserved.\n"
+                "- **8A Amounts you owe the ATO** adds 1A, W5, 5A, 6A, 7, 1C, "
+                "1E and 7C. **8B Amounts the ATO owes you** adds 1B, 5B, 6B, "
+                "1D, 1F and 7D. **9 Payment or refund** is 8A \u2212 8B: "
+                "positive is payable, negative is a refund.\n"
+                "- **Rate table:** Check now or the launch checkbox fetch "
+                "the project's rules.json from GitHub (not a live ATO API); "
+                "an amber banner warns when the table's checked_on date is "
+                "over a year old.\n"
+                "- **Important:** OpenAusBAS calculates and exports figures "
+                "only. It **does not lodge with the ATO**. Verify every "
+                "number against the ATO or your accountant before submitting."
+            ),
+            "tab": "BAS",
+            "target": lambda w: [
+                getattr(w, "bas_table", None),
+                getattr(w, "auto_update_rules", None),
+                getattr(w, "rules_check_btn", None),
+            ],
+        },
+        {
+            "key": "data_health",
+            "chapter": "Chapter 5 \u00b7 BAS and data health",
+            "title": "Data Health checks",
+            "body": (
+                "## Catch problems before you lodge\n"
+                "The **Data Health** tab reconciles the annual BAS against "
+                "the sum of its four quarters and lists rows that need "
+                "attention:\n"
+                "- dates that are missing, unreadable or outside the "
+                "worksheet's financial year;\n"
+                "- negative amounts and expenses with 0% business use;\n"
+                "- income or expense rows with no category, and wage rows "
+                "with no employee;\n"
+                "- annual-versus-quarters differences found by the "
+                "reconciliation check.\n"
+                "The summary shows **annual = sum of quarters \u2713** or "
+                "the number of differences. Click **Refresh** after editing "
+                "entries elsewhere, then correct anything flagged on the "
+                "relevant tab."
+            ),
+            "tab": "Data Health",
+            "target": lambda w: [getattr(w, "health_tab", None)],
         },
         {
             "key": "calculator",
-            "title": "Calculator",
+            "chapter": "Chapter 6 \u00b7 Calculator and reports",
+            "title": "Calculator for what-if figures",
             "body": (
-                "Use the BAS Calculator for what-if figures: enter amounts by "
-                "hand or load them from the current worksheet, then review "
-                "the payment or refund."
+                "## Test a BAS without touching your records\n"
+                "The Calculator is a scratch panel with the same "
+                "BAS/GST/PAYG arithmetic as the BAS tab; it never changes "
+                "your .qbs file.\n"
+                "- **GST card:** choose Option 1 (calculate GST and report "
+                "quarterly) or Option 3 (instalment amount) and enter G1, G2, "
+                "G3, G10 and G11. The Yes/No switch answers \"Does G1 include "
+                "GST?\"; for Option 3, G21/G23 instalment fields appear.\n"
+                "- **PAYG card:** enter W1\u2013W4 and see W5 calculated.\n"
+                "- **Summaries:** amounts you owe (1A, 1C, 1E, W5, 5A, 6A, 7, "
+                "7C \u2192 8A) and amounts the ATO owes you (1B, 1D, 1F, 5B, "
+                "6B, 7D \u2192 8B) combine into payment or refund **9**, with "
+                "working shown underneath and a warning if G1 is less than "
+                "G2 + G3.\n"
+                "- **Load from worksheet** fills the fields from the current "
+                "worksheet and BAS period; **Clear** resets to zero; **Copy "
+                "summary** copies the lines; **Export PDF** saves a scratch "
+                "PDF."
             ),
             "tab": "Calculator",
             "target": lambda w: [getattr(w, "calc_tab", None)],
         },
         {
             "key": "reports",
-            "title": "Reports",
+            "chapter": "Chapter 6 \u00b7 Calculator and reports",
+            "title": "Reports by category, employee and period",
             "body": (
-                "Build Income, Expenses, Wages, Superannuation and Profit & "
-                "Loss reports by period and GST mode."
+                "## Income, expenses, wages, super and profit & loss\n"
+                "Choose a report on the left, then a period and GST/tax mode:\n"
+                "- **Kinds:** Income, Expenses, Wages, Superannuation and "
+                "Profit and Loss. Profit & Loss is always GST-exclusive and "
+                "has its own period picker (Full year, Jul-Sep, Oct-Dec, "
+                "Jan-Mar, Apr-Jun).\n"
+                "- **Periods:** Monthly, Quarterly or Annual.\n"
+                "- **Modes:** Inc. GST / Ex. GST / GST for income and "
+                "expenses; Inc. Tax / Ex. Tax / Tax Withheld Only for wages; "
+                "disabled for super, which sums the recorded superannuation "
+                "amounts. Bold rows show totals; P&L shows income, expenses "
+                "and net profit or loss.\n"
+                "- **Export:** the Export button offers PDF, CSV or HTML for "
+                "the report on screen, saved to exports/ by default. The "
+                "Income, Expenses and Wages tabs also have their own Export "
+                "PDF and Export CSV buttons for the selected period filter."
             ),
             "tab": "Reports",
-            "target": lambda w: [getattr(w, "report_table", None)],
+            "target": lambda w: [
+                (getattr(w, "report_kind_buttons", {}) or {}).get("income"),
+                (getattr(w, "report_kind_buttons", {}) or {}).get("pl"),
+                (getattr(w, "report_period_buttons", {}) or {}).get("quarterly"),
+                (getattr(w, "report_mode_buttons", {}) or {}).get("ex"),
+                getattr(w, "report_table", None),
+            ],
         },
         {
             "key": "exports",
-            "title": "Exports",
+            "chapter": "Chapter 6 \u00b7 Calculator and reports",
+            "title": "Exports and where they go",
             "body": (
-                "Use Export on the Reports tab, or the export buttons on the "
-                "data and BAS tabs, to save PDF, CSV or HTML copies into your "
-                "exports folder."
+                "## Paper, spreadsheet or web page\n"
+                "- **Reports:** Export \u2192 PDF (clean printable table), CSV "
+                "(opens in a spreadsheet) or HTML (self-contained printable "
+                "page).\n"
+                "- **BAS tab:** **Export BAS PDF** gives a formatted "
+                "statement with figures, ABN, rules date and reconciliation; "
+                "**Export BAS HTML** gives a self-contained page.\n"
+                "- **Transaction tabs:** Export PDF/CSV writes the selected "
+                "period filter's rows, and the Calculator can export a "
+                "scratch PDF.\n"
+                "- **Save location:** every save dialog starts in the "
+                "worksheet's exports/ folder and lets you choose another "
+                "destination. Nothing is uploaded anywhere unless you enable "
+                "Google Drive sync."
             ),
             "tab": "Reports",
             "target": lambda w: [getattr(w, "export_btn", None)],
         },
         {
-            "key": "settings",
-            "title": "Settings and theme",
+            "key": "files",
+            "chapter": "Chapter 7 \u00b7 Files, backup and sync",
+            "title": "Data, backups and config locations",
             "body": (
-                "Open Settings for themes, sound, Google Drive backup and this "
-                "tutorial. The bottom-right toggle switches between light and "
-                "dark mode."
+                "## Know where your files live\n"
+                "- **Data root:** ~/Documents/OpenAusBAS for packaged "
+                "installs, or the checkout folder when running from source. "
+                "Override it with OPEN_AUS_BAS_HOME or the first-run folder "
+                "picker.\n"
+                "- **data/:** the working .qbs OpenAusBAS opens (default "
+                "data/OpenAusBAS.qbs). Imported files are copied here.\n"
+                "- **backups/:** timestamped SQLite snapshots made before the "
+                "first change and before destructive edits such as deleting a "
+                "worksheet, plus Google Drive conflict copies named "
+                "openausbas-conflict-*.qbs or openausbas-remote-conflict-*.qbs.\n"
+                "- **exports/:** default folder for PDF, CSV and HTML output.\n"
+                "- **Config folder:** ~/.config/OpenAusBAS (Linux), "
+                "%APPDATA%\\OpenAusBAS (Windows) or "
+                "~/Library/Application Support/OpenAusBAS (macOS) holds "
+                "config.json, google_token.json and sync_state.json. "
+                "Preferences such as theme, sound and tutorial_seen live in "
+                "the OS settings store. The .qbs is ordinary SQLite and is "
+                "never written inside the app bundle."
+            ),
+            "tab": None,
+            "target": lambda w: [getattr(w, "safety", None)],
+        },
+        {
+            "key": "cloud_sync",
+            "chapter": "Chapter 7 \u00b7 Files, backup and sync",
+            "title": "Optional Google Drive backup and sync",
+            "body": (
+                "## Sync with mobile without an OpenAusBAS server\n"
+                "Open **Settings \u2192 Cloud Backup** to connect Google "
+                "Drive. The app talks directly to Google using its own public "
+                "installed-app OAuth desktop client; there is no OpenAusBAS "
+                "server, and the desktop client secret is not confidential "
+                "and stays local.\n"
+                "- **Sign in with Google** opens Google sign-in and the "
+                "account chooser in your browser; approve Drive app-data "
+                "access. The token is stored in the local config folder with "
+                "user-only permissions.\n"
+                "- **Sync automatically** checks Drive at launch before "
+                "opening the .qbs and uploads a consistent SQLite snapshot "
+                "after changes. **Sync now** runs a full two-way check on "
+                "demand; **Disconnect** deletes the local token and leaves "
+                "your data on the computer.\n"
+                "- **Shared with mobile:** both apps use the same hidden "
+                "Drive appdata file named openausbas-sync.qbs, so desktop and "
+                "the mobile OpenAusBAS app can share one workbook.\n"
+                "- **Conflicts:** if both sides changed since the last sync, "
+                "the newer copy wins (by modified time) and timestamped "
+                "conflict copies are saved in backups/. Offline or missing "
+                "cloud dependencies never block the rest of the app."
+            ),
+            "tab": None,
+            "target": lambda w: [getattr(w, "settings_btn", None)],
+        },
+        {
+            "key": "settings",
+            "chapter": "Chapter 8 \u00b7 Settings and updates",
+            "title": "Settings, appearance and sound",
+            "body": (
+                "## Make the window yours\n"
+                "The **gear** button next to the light/dark switch opens "
+                "Settings:\n"
+                "- **Appearance:** choose one of seven themes/layouts \u2014 "
+                "Classic (default), Emerald, Compact, Ocean, Sunset, Violet "
+                "or High Contrast \u2014 plus an independent UI style "
+                "(Rounded, Flat, Sharp, Outlined) and an optional Qt widget "
+                "style such as System default or Fusion. Theme and UI style "
+                "preview immediately; the Qt widget style applies on OK; "
+                "Cancel restores the previous look.\n"
+                "- **Sound:** toggle subtle click, success and delete sounds. "
+                "Sound is silent when no audio device is available.\n"
+                "- **Cloud Backup:** Google Drive status, automatic sync, "
+                "Sign in with Google, Sync now and Disconnect.\n"
+                "- **Tutorial:** the footer button replays this guided tour "
+                "at any time, even after tutorial_seen is stored. The "
+                "bottom-right half-moon/sun button toggles light and dark "
+                "mode and remembers it between launches."
             ),
             "tab": None,
             "target": lambda w: [
@@ -173,11 +666,50 @@ def build_steps(win):
             ],
         },
         {
-            "key": "finish",
-            "title": "You're all set",
+            "key": "updates",
+            "chapter": "Chapter 8 \u00b7 Settings and updates",
+            "title": "Keeping the app and rate table current",
             "body": (
-                "That's the tour. You can replay it any time from Settings -> "
-                "Tutorial."
+                "## Two different checks\n"
+                "- **App updates:** a few seconds after launch (once the tour "
+                "is closed) OpenAusBAS quietly asks GitHub Releases for the "
+                "latest version. Offline and rate-limit errors are ignored. "
+                "When a newer release exists, a prompt shows release notes "
+                "and **Update now** / **Later**. Update now downloads the "
+                "right asset (Linux .tar.gz, Windows .exe helper swap, macOS "
+                ".zip app bundle), installs in place and relaunches when it "
+                "can. Running from source, a read-only install folder, no "
+                "matching asset or a failed download falls back to **Open "
+                "release page**. There is no telemetry.\n"
+                "- **Manual installs:** Linux tar.gz (or the Omarchy "
+                "one-liner), Windows x86_64/arm64 .exe, and macOS "
+                "arm64/x86_64 .dmg or .zip.\n"
+                "- **ATO rates:** the BAS tab's launch checkbox and **Check "
+                "now** fetch the project's rules.json from GitHub master when "
+                "its checked_on date is newer. That is not a live ATO API; "
+                "verify rates against the ATO each July."
+            ),
+            "tab": None,
+            "target": lambda w: [w.statusBar()],
+        },
+        {
+            "key": "finish",
+            "chapter": "Wrap-up",
+            "title": "You're ready to go",
+            "body": (
+                "## Quick checklist\n"
+                "- Create or import a worksheet, add your categories, then "
+                "enter income, expenses and wages.\n"
+                "- Use repeating entries for regular bills and check the "
+                "duplicate prompt before saving.\n"
+                "- Review BAS (quarterly or Annual), resolve anything on Data "
+                "Health, and use the Calculator for what-if numbers.\n"
+                "- Export PDF/CSV/HTML for your records or accountant; make a "
+                "backup or connect Google Drive if you want sync with mobile.\n"
+                "- Remember: OpenAusBAS does not lodge with the ATO and is "
+                "not tax advice. Verify every figure before submitting.\n"
+                "You can replay this tour any time from **Settings \u2192 "
+                "Tutorial**, or press Esc to close it."
             ),
             "tab": None,
             "target": None,
@@ -206,6 +738,10 @@ class TutorialOverlay(QWidget):
         self.setObjectName("tutorialOverlay")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setAccessibleName("OpenAusBAS guided tour")
+        self.setAccessibleDescription(
+            "Step-by-step help for OpenAusBAS. Use Next and Back, or press "
+            "Escape to close.")
         self.setGeometry(main_window.rect())
         self._build_card()
         self._show_step(0)
@@ -216,35 +752,84 @@ class TutorialOverlay(QWidget):
     def _build_card(self):
         self.card = QFrame(self)
         self.card.setObjectName("tutorialCard")
+        self.card.setAccessibleName("Tutorial step")
         layout = QVBoxLayout(self.card)
         layout.setContentsMargins(18, 14, 18, 14)
         layout.setSpacing(8)
 
+        meta = QHBoxLayout()
+        meta.setSpacing(8)
+        self.chapter_label = QLabel("")
+        self.chapter_label.setObjectName("tutorialChapter")
+        self.chapter_label.setWordWrap(True)
+        self.chapter_label.setAccessibleName("Tutorial chapter")
+        meta.addWidget(self.chapter_label, 1)
         self.step_label = QLabel("")
         self.step_label.setObjectName("tutorialStep")
-        layout.addWidget(self.step_label)
+        self.step_label.setAlignment(
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.step_label.setAccessibleName("Tutorial progress")
+        meta.addWidget(self.step_label, 0)
+        layout.addLayout(meta)
+
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setObjectName("tutorialProgress")
+        self.progress_bar.setTextVisible(False)
+        self.progress_bar.setFixedHeight(6)
+        self.progress_bar.setAccessibleName("Tutorial progress")
+        layout.addWidget(self.progress_bar)
 
         self.title_label = QLabel("")
         self.title_label.setObjectName("tutorialTitle")
         self.title_label.setWordWrap(True)
+        self.title_label.setAccessibleName("Tutorial title")
         layout.addWidget(self.title_label)
 
+        self.body_scroll = QScrollArea()
+        self.body_scroll.setObjectName("tutorialBodyScroll")
+        self.body_scroll.setWidgetResizable(True)
+        self.body_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.body_scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.body_scroll.setMinimumHeight(90)
+        self.body_scroll.setMaximumHeight(300)
+        self.body_scroll.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.body_scroll.setAccessibleName("Tutorial help text")
+        body_content = QWidget()
+        body_content.setObjectName("tutorialBodyContent")
+        body_layout = QVBoxLayout(body_content)
+        body_layout.setContentsMargins(0, 0, 0, 0)
+        body_layout.setSpacing(0)
+        body_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.body_label = QLabel("")
         self.body_label.setObjectName("tutorialBody")
         self.body_label.setWordWrap(True)
-        layout.addWidget(self.body_label)
+        self.body_label.setTextFormat(Qt.TextFormat.RichText)
+        self.body_label.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.body_label.setAlignment(
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        self.body_label.setAccessibleName("Tutorial help text")
+        body_layout.addWidget(self.body_label)
+        self.body_scroll.setWidget(body_content)
+        layout.addWidget(self.body_scroll, 1)
 
         buttons = QHBoxLayout()
         buttons.setSpacing(6)
         self.back_btn = QPushButton("Back")
+        self.back_btn.setToolTip("Go to the previous step (Left arrow)")
         self.back_btn.clicked.connect(self.back)
         buttons.addWidget(self.back_btn)
         self.skip_btn = QPushButton("Skip")
+        self.skip_btn.setToolTip("Close the tour (Esc)")
         self.skip_btn.clicked.connect(self.skip)
         buttons.addWidget(self.skip_btn)
         buttons.addStretch(1)
         self.next_btn = QPushButton("Next")
         self.next_btn.setObjectName("tutorialPrimary")
+        self.next_btn.setToolTip("Go to the next step (Right arrow or Enter)")
+        self.next_btn.setDefault(True)
         self.next_btn.clicked.connect(self.next)
         buttons.addWidget(self.next_btn)
         layout.addLayout(buttons)
@@ -262,11 +847,22 @@ class TutorialOverlay(QWidget):
             f" border: {border + 1}px solid {c['accent']};"
             f" border-radius: {radius}px; }}"
             f"QLabel {{ background: transparent; color: {c['text']}; }}"
+            f"QLabel#tutorialChapter {{ color: {c['accent_dark']};"
+            f" font-weight: 700; }}"
             f"QLabel#tutorialStep {{ color: {c['muted']}; font-weight: 600; }}"
             f"QLabel#tutorialTitle {{ color: {c['text']}; font-weight: 700;"
             f" font-size: {title_px}px; }}"
             f"QLabel#tutorialBody {{ color: {c['text']};"
             f" font-size: {body_px}px; }}"
+            f"QScrollArea#tutorialBodyScroll {{ background: transparent;"
+            f" border: none; }}"
+            f"QScrollArea#tutorialBodyScroll > QWidget > QWidget {{"
+            f" background: transparent; }}"
+            f"QWidget#tutorialBodyContent {{ background: transparent; }}"
+            f"QProgressBar#tutorialProgress {{ background-color:"
+            f" {c['border_soft']}; border: none; border-radius: 3px; }}"
+            f"QProgressBar#tutorialProgress::chunk {{ background-color:"
+            f" {c['accent']}; border-radius: 3px; }}"
             f"QPushButton {{ color: {c['text']}; padding: {m['button_padding']};"
             f" border-radius: {m['radius']}px; border: {border}px solid {c['border']};"
             f" background-color: {c['button_bg']}; }}"
@@ -318,13 +914,25 @@ class TutorialOverlay(QWidget):
             tab_idx = _tab_index(self.main_window, tab)
             if tab_idx >= 0:
                 tabs.setCurrentIndex(tab_idx)
+        chapter = str(step.get("chapter") or "Guided tour")
+        title = str(step.get("title") or "")
+        body = str(step.get("body") or "")
+        self.chapter_label.setText(chapter)
         self.step_label.setText(
             f"Step {self.index + 1} of {len(self.steps)}")
-        self.title_label.setText(step.get("title", ""))
-        self.body_label.setText(step.get("body", ""))
+        self.progress_bar.setRange(0, max(1, len(self.steps)))
+        self.progress_bar.setValue(self.index + 1)
+        self.title_label.setText(title)
+        self.body_label.setText(format_tutorial_body(body))
+        self.body_label.setAccessibleDescription(body)
+        self.body_scroll.verticalScrollBar().setValue(0)
+        self.setAccessibleDescription(f"{chapter}. {title}. {body}")
         self.back_btn.setEnabled(self.index > 0)
         last = self.index >= len(self.steps) - 1
-        self.next_btn.setText("Finish" if last else "Next")
+        self.next_btn.setText("Done" if last else "Next")
+        self.next_btn.setToolTip(
+            "Close the tour" if last
+            else "Go to the next step (Right arrow or Enter)")
         self._update_geometry()
         self.card.raise_()
 
@@ -411,12 +1019,15 @@ class TutorialOverlay(QWidget):
     def _position_card(self):
         width = max(1, self.width())
         height = max(1, self.height())
-        card_w = min(440, max(260, width - 32))
+        card_w = min(500, max(280, width - 32))
         self.card.setFixedWidth(card_w)
+        max_card_h = max(180, min(560, height - 24))
+        self.card.setMaximumHeight(max_card_h)
+        self.body_scroll.setMaximumHeight(max(100, min(300, max_card_h - 150)))
         self.card.layout().activate()
         self.card.adjustSize()
-        card_h = max(110, self.card.sizeHint().height())
-        card_h = min(card_h, max(110, height - 24))
+        card_h = max(140, self.card.sizeHint().height())
+        card_h = min(card_h, max_card_h)
         margin = 16
         gap = 16
         spot = self.spot_rect

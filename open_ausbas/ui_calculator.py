@@ -1,9 +1,9 @@
 """BAS Calculator tab (PySide6 UI over calculator.calculate).
 
-The screen follows the familiar QuickBAS layout: a GST column, a PAYG column,
-the "amounts you owe" and "amounts the ATO owes" summaries, then the payment or
-refund at the bottom. Styling comes from the application theme so the same
-screen works in light and dark mode.
+The screen uses a classic BAS/GST/PAYG calculator panel: a GST column, a PAYG
+column, the "amounts you owe" and "amounts the ATO owes" summaries, then the
+payment or refund at the bottom. Styling comes from the application theme so
+the same screen works in light and dark mode.
 """
 import os
 

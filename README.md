@@ -5,260 +5,173 @@
 <h1 align="center">OpenAusBAS</h1>
 
 <p align="center">
-  <em>The desktop companion to the <a href="https://github.com/ThatPikaga/OpenAusBAS.mobile">mobile OpenAusBAS app</a>: read, edit and calculate an Australian Business Activity Statement from your own <code>.qbs</code> file.<br>
-  Offline-first, no telemetry, optional Google Drive backup. Linux, macOS and Windows.</em>
+  <em>An independent desktop companion for Australian BAS, GST and PAYG records. Read, edit and calculate an Australian Business Activity Statement from your own <code>.qbs</code> file — offline-first, no telemetry, optional Google Drive backup, Linux, macOS and Windows.</em>
 </p>
 
 <p align="center">
-  <a href="https://github.com/ThatPikaga/OpenAusBAS.mobile"><img alt="Mobile companion app" src="https://img.shields.io/badge/mobile-OpenAusBAS-0A5A46?style=flat-square&logo=flutter&logoColor=white"></a>
-  <img alt="Linux, macOS and Windows" src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-2f7d64?style=flat-square">
-  <img alt="Python 3.9 or newer" src="https://img.shields.io/badge/python-3.9%2B-3776AB?style=flat-square&logo=python&logoColor=white">
-  <img alt="Qt 6 with PySide6" src="https://img.shields.io/badge/Qt%206-PySide6-41CD52?style=flat-square&logo=qt&logoColor=white">
+  <a href="https://github.com/ThatPikaga/OpenAusBAS/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ThatPikaga/OpenAusBAS?style=flat-square&label=latest%20release"></a>
   <a href="https://github.com/ThatPikaga/OpenAusBAS/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ThatPikaga/OpenAusBAS/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue?style=flat-square">
+  <img alt="Python 3.9 or newer" src="https://img.shields.io/badge/python-3.9%2B-3776AB?style=flat-square&logo=python&logoColor=white">
+  <img alt="Qt 6 with PySide6" src="https://img.shields.io/badge/Qt%206-PySide6-41CD52?style=flat-square&logo=qt&logoColor=white">
   <img alt="Your data stays on your disk" src="https://img.shields.io/badge/data-stays%20on%20your%20disk-4a4a4a?style=flat-square">
 </p>
 
-<p align="center">
-  <img src="docs/screenshots/bas.png" width="100%" alt="The BAS tab: a Q2 statement with G1 total sales, G2 export sales, G10 capital purchases, G11 non-capital purchases, 1A and 1B GST, W1 to W5 PAYG withholding, 5A instalment, 8A and 8B, and the payment or refund">
-</p>
+## Downloads
 
-<p align="center"><sub>Quarterly BAS, calculated from the transactions in the file. Demo data — Kangaroo Coast Coffee Roasters is invented.</sub></p>
+**Get the latest build from [GitHub Releases](https://github.com/ThatPikaga/OpenAusBAS/releases/latest). No Python is needed for the desktop builds.** Every download link below always points at the newest published release.
 
-## Contents
+### Desktop builds
 
-- [Why this exists](#why-this-exists)
-- [Quick start](#quick-start)
-- [What it does](#what-it-does)
-- [Settings, layouts and sound](#settings-layouts-and-sound)
-- [Google Drive sync](#google-drive-sync)
-- [Screenshots](#screenshots)
-- [What comes out of it](#what-comes-out-of-it)
-- [Using it for yourself](#using-it-for-yourself)
-- [Command line](#command-line)
-- [Where your files live](#where-your-files-live)
-- [Is it correct?](#is-it-correct)
-- [Build it yourself](#build-it-yourself)
-- [Repo layout](#repo-layout)
-- [Troubleshooting](#troubleshooting)
-- [Not included](#not-included)
-- [Legal](#legal)
+| Platform | Architecture | Download |
+|---|---|---|
+| **Windows** | x86_64 | [`OpenAusBAS-Windows-x86_64.exe`](https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-Windows-x86_64.exe) |
+| **Windows** | arm64 (Windows on Arm) | [`OpenAusBAS-Windows-arm64.exe`](https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-Windows-arm64.exe) |
+| **Linux** | x86_64 | [`OpenAusBAS-Linux-x86_64.tar.gz`](https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-Linux-x86_64.tar.gz) |
+| **Linux** | arm64 | [`OpenAusBAS-Linux-arm64.tar.gz`](https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-Linux-arm64.tar.gz) |
+| **macOS** | arm64 (Apple Silicon) | [`OpenAusBAS-macOS-arm64.dmg`](https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-macOS-arm64.dmg) · [`OpenAusBAS-macOS-arm64.zip`](https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-macOS-arm64.zip) |
+| **macOS** | x86_64 (Intel) | [`OpenAusBAS-macOS-x86_64.dmg`](https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-macOS-x86_64.dmg) · [`OpenAusBAS-macOS-x86_64.zip`](https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-macOS-x86_64.zip) |
 
-## Why this exists
+The macOS `.dmg` is the easiest manual install (drag `OpenAusBAS.app` to Applications). The `.zip` contains the same app bundle and is also what the in-app updater uses on macOS. Release pages also attach `OpenAusBAS-demo.qbs` — an invented demo workbook for trying the app.
 
-Your BAS software writes a `.qbs` file. It is a **plain SQLite 3 database** — your
-records are already open, portable and yours, but the tool that made it is the
-only thing that can read it back. OpenAusBAS reads and edits that file
-directly and applies the ATO's published BAS rules to it. No subscription or
-vendor account, and the optional Google Drive backup uses the app's own Google
-OAuth client via Sign in with Google and stays off until you connect it.
+### Mobile companion
 
-> [!WARNING]
-> **This is not tax advice and it does not lodge anything.** The figures come
-> from your data and from the rate table in [`rules.json`](rules.json). Check
-> every number against the ATO or your accountant before you submit — a stale
-> rate table or a wrong GST treatment means an amended BAS and penalties.
+- **Hosted mobile web app (PWA):** <https://thatpikaga.github.io/OpenAusBAS.mobile/>
+- **Mobile releases:** [OpenAusBAS.mobile releases](https://github.com/ThatPikaga/OpenAusBAS.mobile/releases/latest)
+- **Mobile source and docs:** [ThatPikaga/OpenAusBAS.mobile](https://github.com/ThatPikaga/OpenAusBAS.mobile)
 
-```mermaid
-flowchart LR
-    qbs[".qbs file<br/>(SQLite 3)"] --> app["OpenAusBAS"]
-    rules["rules.json<br/>(ATO rates)"] --> app
-    app --> bas["BAS figures<br/>G1 · 1A · 1B · W1–W5 · 8A · 9"]
-    app --> out["PDF · CSV · HTML"]
-    bas --> lodge["you lodge at myGov<br/>or with your accountant"]
+The mobile app opens the same `.qbs` files and can sync with the desktop app through optional Google Drive backup using the same hidden Drive file. It is a separate project with its own release schedule.
+
+### From source
+
+Requires Python 3.9 or newer. Install PySide6, the Google auth libraries and certifi (see [`requirements.txt`](requirements.txt)):
+
+```bash
+git clone https://github.com/ThatPikaga/OpenAusBAS.git
+cd OpenAusBAS
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+./OpenAusBAS                       # macOS / Linux launcher
+# or: .venv/bin/python -m open_ausbas.gui_qt
 ```
 
-## Quick start
+On Windows use `py -3 -m venv .venv`, `.venv\Scripts\python -m pip install -r requirements.txt`, then `.venv\Scripts\python -m open_ausbas.gui_qt`. Running from source keeps its data root inside the checkout unless you choose another folder or set `OPEN_AUS_BAS_HOME`.
 
-**Install the latest GitHub release. No Python needed.** These commands always
-fetch the newest published build, and every asset is also listed on
-[Releases](../../releases).
+### Install instructions by platform
 
-**On your phone instead?** Get the
-[OpenAusBAS mobile app / PWA](https://github.com/ThatPikaga/OpenAusBAS.mobile) — it opens
-the same `.qbs` files and can sync with this desktop app through optional
-Google Drive backup.
-
-### Omarchy / Arch
+#### Omarchy / Arch one-liner
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/packaging/install-omarchy.sh | sh -s -- --release
 ```
 
-This puts the app in `~/.local/opt/openausbas`, links
-`~/.local/bin/OpenAusBAS` and adds an app-launcher entry. Existing
-`~/.local/opt/openausbas-desktop` installs are migrated to the new launcher.
+This downloads the Linux tar.gz for your architecture, installs it to `~/.local/opt/openausbas`, links `~/.local/bin/OpenAusBAS`, and writes an app-launcher entry. Re-running it is safe; older `~/.local/opt/openausbas-desktop` installs are migrated to the new launcher.
 
-### Other Linux (x86_64 or arm64)
+#### Other Linux (x86_64 or arm64)
+
+Replace `x86_64` with `arm64` in both the URL and comment if you are on arm64:
 
 ```bash
-# Use OpenAusBAS-Linux-arm64.tar.gz on arm64.
 mkdir -p ~/.local/opt/openausbas
 curl -fL https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-Linux-x86_64.tar.gz | tar -xz -C ~/.local/opt/openausbas
 chmod +x ~/.local/opt/openausbas/OpenAusBAS
 ~/.local/opt/openausbas/OpenAusBAS
 ```
 
-Add a launcher entry with
-`~/.local/opt/openausbas/install-desktop.sh` if you want one.
+The tarball also includes `install-desktop.sh`, which adds a desktop-menu entry. No system Python is required for the packaged build.
 
-### macOS
+#### Windows (PowerShell)
 
-Download the disk image (recommended) or the zip from the
-[Releases](../../releases) page:
-
-- `OpenAusBAS-macOS-arm64.dmg` (Apple Silicon) or `OpenAusBAS-macOS-x86_64.dmg` (Intel):
-  open it and drag `OpenAusBAS.app` into Applications.
-- `OpenAusBAS-macOS-arm64.zip` / `OpenAusBAS-macOS-x86_64.zip`: unzip and drag
-  `OpenAusBAS.app` into Applications.
-
-The app is ad-hoc signed, not notarized: right-click `OpenAusBAS.app` and choose
-**Open** the first time. You can also build it from a checkout with
-`./packaging/build-macos.sh`; it produces both the `.zip` and `.dmg` for your Mac's
-architecture.
-
-### Windows
-
-In PowerShell:
+Download and run the x86_64 build (use `OpenAusBAS-Windows-arm64.exe` on Windows on Arm):
 
 ```powershell
-# Use OpenAusBAS-Windows-arm64.exe on Windows on Arm.
 $out = "$env:USERPROFILE\Downloads\OpenAusBAS.exe"
 Invoke-WebRequest "https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-Windows-x86_64.exe" -OutFile $out
 Start-Process $out
 ```
 
-SmartScreen may warn because the executable is unsigned: choose **More info**,
-then **Run anyway**.
+The executable is unsigned, so SmartScreen may warn: choose **More info**, then **Run anyway**.
 
-**From a checkout, one script per OS** — it builds and drops the artifact in
-`~/Downloads`:
+#### macOS (Apple Silicon arm64 or Intel x86_64)
 
-```text
-./packaging/build-linux.sh       # Linux tarball
-./packaging/build-macos.sh       # macOS .dmg + .zip, arm64 on Apple Silicon, x86_64 on Intel
-./packaging/install-omarchy.sh   # Omarchy: build, install to ~/.local/opt/openausbas, add launcher
-packaging\build-windows.bat      # Windows: double-click for the .exe
+Download the `.dmg` (recommended) or `.zip` for your Mac from [Downloads](#downloads), open the disk image, and drag `OpenAusBAS.app` into Applications. The app is ad-hoc signed, **not notarized**: right-click `OpenAusBAS.app` and choose **Open** the first time, or clear the quarantine flag:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/OpenAusBAS.app
 ```
 
-On first launch it asks where to keep your data (default `~/Documents/OpenAusBAS`,
-kept compatible with earlier OpenAusBAS installs), creates a fresh `.qbs` if
-there isn't one, and asks for your first worksheet. The **Import .qbs** button
-copies an existing file into `data/`. The gear button in the bottom bar opens
-layout, sound and Google Drive settings.
+Building from a checkout with `./packaging/build-macos.sh` produces both the `.zip` and `.dmg` for that Mac's architecture.
 
-## What it does
+## Contents
 
-- **Light and dark themes, seven layouts, UI styles and Qt widget styles** —
-  the half-moon / half-sun button in the bottom-right corner switches
-  light/dark. Settings offers Classic (default), Emerald (green & gold),
-  Compact, Ocean (blue & teal), Sunset (amber & terracotta), Violet (purple &
-  slate with gold) and High Contrast, plus independent Rounded, Flat, Sharp and
-  Outlined UI styles and a selectable Qt widget style (System default, Fusion,
-  Windows, etc.), all remembered per user.
-- **Duplicate confirmation** — adding or editing an income, expense, wage or
-  category that matches an existing entry shows the existing date, name and
-  amount and asks whether to add the duplicate anyway (including inline and
-  repeating entries).
-- **Subtle sound effects** — optional click, success and delete sounds, toggled
-  in Settings.
-- **Optional Google Drive sync** — back up and sync your `.qbs` between the
-  desktop and mobile OpenAusBAS apps with a single-click **Sign in with
-  Google**; no Client ID or Client secret fields.
-- **BAS Calculator** — the QuickBAS-style GST, PAYG and owe/owed panels, including
-  WET, LCT, FBT, fuel tax credits and PAYG instalments.
-- **Worksheets** — one per business per financial year. New worksheets clone the
-  table columns and categories from an existing one, so the file stays
-  compatible with other BAS software.
-- **Categories** — income, expense and employee lists you can edit. Renaming a
-  category renames it on every transaction in that worksheet.
-- **Entry** — income, expenses and wages panels with live GST arithmetic, split
-  columns for GST, GST-free and export income, business-use percentages, repeats
-  and search.
-- **Reports** — income, expenses, wages, superannuation or profit & loss; monthly,
-  quarterly or annual; inc. GST, ex. GST or GST only. Every report exports.
-- **BAS** — quarterly or annual: G1, G2, G3, G10, G11, 1A, 1B, W1–W5, 5A and 5B,
-  6A and 6B, 7, 1C–1F, 7C and 7D, 8A, 8B, 9, plus a super estimate at the rate in
-  `rules.json`.
-- **Data safety** — the API is read-only by default; the GUI opens a file for
-  editing and writes a timestamped copy to `backups/` before the first change.
-- **Built-in updater** — checks the project's GitHub releases on launch (and
-  silently ignores offline/rate-limit errors). When a newer build exists it
-  offers the release notes and can download and install the right asset for
-  Linux, Windows or macOS, with a release-page fallback if the install folder
-  is read-only or the app is running from source. No telemetry.
-- **Local by default** — no analytics, no telemetry and no ATO API (there isn't
-  a public one for lodging). The only network calls are the ATO rate-table check,
-  the GitHub release update check and Google Drive sync, and Drive stays off
-  until you connect it.
+- [Downloads](#downloads)
+- [What OpenAusBAS is](#what-openausbas-is)
+- [Features at a glance](#features-at-a-glance)
+- [Screenshots](#screenshots)
+- [In-depth tutorial and help](#in-depth-tutorial-and-help)
+- [Using the desktop app](#using-the-desktop-app)
+  - [Worksheets](#worksheets)
+  - [Categories](#categories)
+  - [Income entries](#income-entries)
+  - [Expenses](#expenses)
+  - [Wages](#wages)
+  - [Repeating entries and duplicate checks](#repeating-entries-and-duplicate-checks)
+  - [BAS tab](#bas-tab)
+  - [Data Health tab](#data-health-tab)
+  - [Calculator tab](#calculator-tab)
+  - [Reports and exports](#reports-and-exports)
+  - [Files, backups and data locations](#files-backups-and-data-locations)
+  - [Google Drive sync](#google-drive-sync)
+  - [Settings and appearance](#settings-and-appearance)
+  - [Updates and the ATO rate table](#updates-and-the-ato-rate-table)
+- [Command line](#command-line)
+- [Build, test and release](#build-test-and-release)
+- [Repo layout](#repo-layout)
+- [Troubleshooting](#troubleshooting)
+- [FAQ](#faq)
+- [Legal and copyright](#legal-and-copyright)
 
-## Settings, layouts and sound
+## What OpenAusBAS is
 
-The gear button next to the light/dark switch opens **Settings**:
+OpenAusBAS is a desktop reader, editor and BAS calculator for `.qbs` data files. A `.qbs` file is a **plain SQLite 3 database** — your records are already open, portable and yours, but often the software that created the file is the only thing that can read it back. OpenAusBAS reads and edits that file directly and applies the ATO's published BAS arithmetic to your rows. It does not need a subscription, vendor account or internet connection for day-to-day work. The optional Google Drive backup uses the app's own Google OAuth client and stays completely off until you connect it.
 
-- **Appearance** — choose a theme/layout: **Classic** (the original look,
-  default), **Emerald** (modern green & gold, softer surfaces, larger radii and
-  padding), **Compact** (denser paddings, smaller text, tighter radii),
-  **Ocean** (cool blue/teal), **Sunset** (warm amber/terracotta), **Violet**
-  (purple/slate with a gold accent) or **High Contrast** (accessible
-  black/white/yellow, sharp corners and stronger borders). Then pick an
-  independent **UI style** — **Rounded** (default), **Flat**, **Sharp** or
-  **Outlined** — and optionally a **Qt widget style** (System default or any
-  style Qt provides, such as Fusion or Windows). Themes and UI styles preview
-  immediately and stay independent of light/dark; the Qt widget style applies
-  when you click OK.
-- **Sound** — turn the subtle tap/success/delete effects on or off. Sound is
-  silent and safe when no audio device is available.
+> [!WARNING]
+> **Not tax advice, and it does not lodge anything.** The figures come from your entries and the rate table in [`rules.json`](rules.json). Check every number against the ATO or your accountant before you submit — a stale rate table, a wrong GST treatment or an out-of-year date means an amended BAS and possibly penalties. There is no public ATO API for BAS lodgement, so OpenAusBAS never submits a BAS on your behalf.
 
-Settings are remembered between launches. Existing theme choices from earlier
-OpenAusBAS versions are copied from the old settings automatically.
+```mermaid
+flowchart LR
+    qbs[".qbs file<br/>(SQLite 3)"] --> app["OpenAusBAS desktop"]
+    rules["rules.json<br/>(bundled ATO rate table)"] --> app
+    app --> bas["BAS figures<br/>G1 · 1A · 1B · W1–W5 · 8A · 9"]
+    app --> out["PDF · CSV · HTML"]
+    bas --> lodge["you lodge at myGov<br/>or with your accountant"]
+```
 
-## Google Drive sync
+## Features at a glance
 
-Google Drive backup is optional and uses the same hidden
-`openausbas-sync.qbs` file in Drive's private `appDataFolder` as the mobile
-OpenAusBAS app, so the two can share one workbook. The desktop app talks
-directly from your device to Google Drive using its own Google OAuth client;
-there is no OpenAusBAS server. Desktop OAuth is a public installed-app client,
-so its client secret is not confidential and stays local; the sign-in token is
-stored locally with user-only (0600) permissions.
-
-1. Open **Settings → Cloud Backup** and click **Sign in with Google**.
-2. Your browser opens Google sign-in and the account chooser. Pick an account
-   and approve Drive app data access; the app finishes signing in.
-3. Use **Sync now** for a full check, **Disconnect** to remove the local token,
-   and keep **Sync automatically** enabled if you want the app to check Drive
-   at launch (before opening the `.qbs`) and upload a consistent SQLite
-   snapshot after you add, edit, delete or import data.
-
-Each side keeps its data if both changed: the app saves timestamped conflict
-copies such as `openausbas-conflict-*.qbs` in `backups/` before replacing a
-file. The client secret is never logged. If the cloud dependencies or network
-are unavailable the rest of the app keeps working offline.
-
-### Publisher setup (one-time, for release builders)
-
-Release builds ship the app's OAuth client credentials; end users only click
-**Sign in with Google**. To configure a build:
-
-1. Create a Google Cloud project, enable the **Google Drive API**, and set up
-   an OAuth consent screen requesting the `drive.appdata`, `userinfo.email`
-   and `openid` scopes.
-2. Create a **Desktop app** OAuth client.
-3. Either edit `open_ausbas/assets/google_oauth.json` with the client ID and
-   secret, or add GitHub repository secrets `GOOGLE_OAUTH_CLIENT_ID` and
-   `GOOGLE_OAUTH_CLIENT_SECRET` so the release workflow injects them before
-   packaging. Local runs and local builds can also set
-   `OPENAUSBAS_GOOGLE_CLIENT_ID` and `OPENAUSBAS_GOOGLE_CLIENT_SECRET`
-   (`packaging/build.py` injects them into the bundled assets).
-
-If no credentials are present the app shows a clear "not configured in this
-build" message instead of asking users for a Client ID. Existing
-`~/Documents/OpenAusBAS` data, choices and Google tokens are preserved.
+- **Complete desktop workflow** — worksheets, categories, income, expenses, wages, repeating entries, duplicate confirmation, Data Health checks, reports, exports and a scratch BAS calculator, all on one `.qbs` file.
+- **First-run guided walkthrough and built-in help** — a 20-step, chapter-based tutorial with rich scrollable text, keyboard controls and real-widget spotlights. It shows once on first launch, remembers `tutorial_seen`, and can be replayed from **Settings → Tutorial**.
+- **Light and dark themes, seven layouts, UI styles and Qt styles** — Classic (default), Emerald, Compact, Ocean, Sunset, Violet and High Contrast, plus independent Rounded, Flat, Sharp and Outlined UI styles and a selectable Qt widget style (System default, Fusion, Windows, etc.). Switched from the half-moon/sun button or Settings, and remembered per user.
+- **Duplicate confirmation** — adding or editing an income, expense, wage or category that matches an existing entry shows the existing date, name and amount and asks whether to keep the duplicate anyway, including inline and repeating entries.
+- **Subtle sound effects** — optional click, success and delete sounds, toggled in Settings and silent on headless/audio-less machines.
+- **Classic BAS/GST/PAYG Calculator panel** — a scratch GST, PAYG and owe/owed calculator with WET, LCT, FBT, fuel tax credit and PAYG instalment fields, live workings, copy summary and PDF export.
+- **Worksheets** — one per business per financial year. New worksheets clone the table columns and optionally copy categories from an existing worksheet, so the file stays compatible with other BAS software.
+- **Categories** — income, expense and employee lists with GST, business-use %, capital and super defaults. Renaming a category updates every matching transaction in that worksheet; deleting a category leaves transactions intact.
+- **Entry** — income and expense panels with live GST arithmetic, split columns for GST, GST-free and export income, business-use percentages, repeating dates, notes, period filter and search; wages have their own Add/Edit dialog with PAYG withholding and superannuation.
+- **Reports** — income, expenses, wages, superannuation or profit & loss; monthly, quarterly or annual; GST inclusive, GST exclusive or GST only; every report exports to PDF, CSV or HTML.
+- **BAS** — quarterly or annual: G1, G2, G3, G10, G11, 1A, 1B, W1–W5, 5A and 5B, 6A and 6B, 7, 1C–1F, 7C and 7D, 8A, 8B, 9, plus a super estimate at the financial year's rate in `rules.json`.
+- **Data Health** — lists unplaceable/out-of-year rows, negative amounts, 0% business use, missing categories/employees and annual-vs-quarters differences.
+- **Data safety** — the Python API is read-only by default; the GUI opens a file for editing and writes a timestamped SQLite snapshot to `backups/` before the first change and before destructive edits.
+- **Optional Google Drive sync** — back up and sync your `.qbs` between desktop and mobile with a single-click **Sign in with Google**; no OpenAusBAS server and no Client ID/secret fields for end users.
+- **Built-in updater** — checks GitHub releases quietly on launch, shows release notes, and installs the right asset for Linux, Windows or macOS with a release-page fallback. No telemetry.
+- **Portable HTTPS trust** — packaged builds use the bundled certifi CA store, so Google sign-in/sync, update checks and rate-table updates verify TLS on Linux, Windows and macOS.
+- **Local by default** — no analytics, no telemetry and no ATO API. The only network calls are the optional Google Drive sync, the GitHub release update check and the `rules.json` update check.
 
 ## Screenshots
 
-### The six screens
+All screenshots use invented demo data for **Kangaroo Coast Coffee Roasters** and a checksum-valid sample ABN. They are generated at 1400×820 by `tools/make_screenshots.py` and are listed in `docs/screenshots/`.
+
+### Main screens
 
 <table>
   <tr>
@@ -273,9 +186,13 @@ build" message instead of asking users for a Client ID. Existing
     <td width="50%"><img src="docs/screenshots/wages.png" alt="Wages tab with PAYG withheld and superannuation"><br><sub><b>Wages</b> — pay, PAYG withheld, super</sub></td>
     <td width="50%"><img src="docs/screenshots/categories.png" alt="Categories tab with income, expense and employee lists"><br><sub><b>Categories</b> — GST flag, business use %, super %</sub></td>
   </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/calculator.png" alt="Calculator tab with GST, PAYG, amounts owed and payment or refund"><br><sub><b>Calculator</b> — scratch BAS/GST/PAYG panel with live workings</sub></td>
+    <td width="50%"><img src="docs/screenshots/tutorial.png" alt="In-app tutorial card with chapter label, progress and rich help text"><br><sub><b>Tutorial</b> — the in-app guided walkthrough and help tour</sub></td>
+  </tr>
 </table>
 
-### The dialogs
+### Dialogs
 
 <table>
   <tr>
@@ -291,12 +208,12 @@ build" message instead of asking users for a Client ID. Existing
     <td width="50%"><img src="docs/screenshots/dialog-category.png" alt="Add category dialog"><br><sub><b>Add category</b> — defaults for GST and business use</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/dialog-settings.png" alt="Settings dialog with theme, UI style and Qt widget style choices"><br><sub><b>Settings</b> — 7 themes, UI styles and Qt widget style</sub></td>
+    <td width="50%"><img src="docs/screenshots/dialog-settings.png" alt="Settings dialog with theme, UI style and Qt widget style choices"><br><sub><b>Settings</b> — themes, UI styles and Qt widget style</sub></td>
     <td width="50%"><img src="docs/screenshots/dialog-cloud.png" alt="Settings Cloud Backup tab with optional Google Drive controls"><br><sub><b>Cloud backup</b> — optional Google Drive sync with Sign in with Google</sub></td>
   </tr>
 </table>
 
-## What comes out of it
+### Exports
 
 <table>
   <tr>
@@ -305,59 +222,248 @@ build" message instead of asking users for a Client ID. Existing
   </tr>
 </table>
 
-**CSV** opens in any spreadsheet. Exported income rows look like this:
+## In-depth tutorial and help
 
-```csv
-Date,Category,Income With GST,GST-Free Income,Export Income,Income Total,Income Net GST,GST Received,Notes
-2024-07-05,Wholesale Beans,6755.87,0.0,0.0,6755.87,6141.7,614.17,Wholesale order
-2024-07-08,Cafe Bar Sales,1905.06,0.0,0.0,1905.06,1731.87,173.19,Counter takings
-2024-07-12,Online Orders,1584.55,0.0,0.0,1584.55,1440.5,144.05,Web store payout
-2024-11-14,Export Beans,0.0,0.0,22400.0,22400.0,22400.0,0.0,Pallet to Auckland roastery
+The desktop app includes a built-in guided walkthrough that is designed to double as a compact user guide. It is not a slideshow of marketing copy: each step targets the real control on the main window, switches to the relevant tab, and explains what the fields mean and how they flow into the BAS.
+
+- **20 steps across 8 chapters** plus a wrap-up checklist: getting started and data folders, worksheets, categories, income/expenses/wages, repeating entries and duplicate checks, BAS fields and extras, Data Health, Calculator, Reports and exports, files and backups, Google Drive sync, Settings, and updates.
+- **Rich, scrollable help card** — each step uses headings, bullet lists, bold terms and paragraphs inside a height-limited scroll area, so longer explanations fit on small windows without pushing the buttons off-screen.
+- **Clear navigation** — **Back**, **Next**, **Skip** and a final **Done** button, plus Left/Right/Enter and Esc keyboard controls. A chapter label, "Step X of Y" counter and progress bar show where you are.
+- **Accessible and offscreen-safe** — buttons have tooltips and accessible names, the card and body expose accessibility labels for screen readers, and the overlay works under `QT_QPA_PLATFORM=offscreen` for tests and CI.
+- **Shown once, replayable any time** — the tour auto-shows after the first worksheet is created and stores `tutorial_seen` once dismissed. Replay it from **Settings → Tutorial** whenever you want a refresher.
+
+The tutorial has a screenshot in [Screenshots](#screenshots): [`docs/screenshots/tutorial.png`](docs/screenshots/tutorial.png). The rest of this README mirrors the same topics in text so you can read it offline or search it.
+
+## Using the desktop app
+
+### First launch and data folders
+
+On first launch OpenAusBAS checks for an existing `.qbs` file. If there is none, a welcome dialog lets you:
+
+- **Choose data folder...** — pick where the app keeps `data/`, `backups/` and `exports/`; the choice is saved in the OS config folder's `config.json`.
+- **Use default folder** — use `~/Documents/OpenAusBAS` for packaged installs (or the checkout folder when running from source).
+- **Open existing .qbs** — copy an existing `.qbs` into `data/` and open it.
+- **Quit** — exit without creating anything.
+
+If no data file exists yet, OpenAusBAS creates `data/OpenAusBAS.qbs` and asks for your first worksheet. The root can always be overridden with the `OPEN_AUS_BAS_HOME` environment variable. Nothing is ever written inside the app bundle.
+
+### Worksheets
+
+The **Worksheet** selector in the top bar switches every tab to a different business/financial year in the current file. It is also the worksheet manager — there is no separate manager page.
+
+- **New worksheet** opens a dialog with **Business name**, **ABN**, **Tax year** (financial year ending 30 June, e.g. FY ending 2025 = 2024-25), **GST rate** (default 10%) and **Copy categories from the current worksheet**. The ABN field displays a live checksum tick/cross using the modulus-89 check; it validates format only, not business registration. New worksheets clone table columns from an existing worksheet so other BAS software can still open the file.
+- **Delete worksheet** shows how many income, expense, wage and category rows will be removed, asks for confirmation, and saves a timestamped backup in `backups/` before dropping the worksheet's tables.
+- **Import .qbs** lets you choose another file, copies it into `data/`, opens it and switches the window title to the new file. Your original file is untouched unless you import from the same path.
+
+A worksheet's label is shown as `YYYY-YY  Business Name`; the status bar shows business, financial year, ABN and open/complete state.
+
+### Categories
+
+The **Categories** tab has a left-hand editor and three colour-coded tables: **INCOME**, **EXPENSE** and **EMPLOYEES**.
+
+- Choose **Category Type** — Income, Expense or Employee — to show the fields that apply.
+- **Category Name** / **Employee Name** is the display and matching name.
+- **Includes GST** records whether an income or expense category normally carries GST. It is a reference default on the category.
+- **Business Use %** (expense categories) prefills the Business Use value in the expense entry panel when that category is selected — handy for mixed-use phones, vehicles and home offices.
+- **Capital Expense** (expense categories) marks a category that normally buys a capital asset; the actual expense entry type still decides whether it lands in G10 or G11.
+- **Super %** (employee categories) stores a reference superannuation percentage for the employee. Actual super is entered on each wage, and the BAS tab shows its own estimate at the statutory rate in `rules.json`.
+- Click a row to edit it; **Update** renames the category and updates every matching transaction row in that worksheet (income, expense or employee), reporting how many rows were renamed. **Delete Category** removes only the category after confirmation; existing transactions keep their old category text until edited.
+- Adding or saving a category with the same type and normalised name as an existing one triggers a **Possible duplicate** confirmation showing the type. Edit mode excludes the row being edited.
+
+### Income entries
+
+The **Income** tab puts a **New** entry panel beside the transactions table.
+
+- **Date**, **Category** (from income categories), **Type**, **Total** (GST-inclusive), read-only **GST** and **Net GST**, **Notes**, and repeating controls.
+- **Type** choices: **Income with GST** extracts GST from the total at the worksheet GST rate; **GST-Free Income** and **Export Income** record no GST. The table shows separate columns for income with GST, GST-free income, export income, income total, net GST, GST and notes.
+- Use **Edit** or double-click a row to open the edit dialog. The Period selector (All year, Q1 Jul-Sep, Q2 Oct-Dec, Q3 Jan-Mar, Q4 Apr-Jun) and search box filter the visible table. **Delete** asks before removing the selected row.
+- Exports use the current period filter for PDF/CSV; the Reports tab uses its own period controls.
+
+### Expenses
+
+The **Expenses** tab mirrors the Income tab with extra GST and business-use controls.
+
+- **Type** choices: **Non-Capital Expense** (G11 after business use), **Capital Expense** (G10) and **GST-Free Expense** (excluded from G11 and 1B). The edit dialog accepts custom expense type text as well.
+- **Includes GST** in the New panel: leave ticked when the total already contains GST; untick to add GST at the worksheet rate. The preview shows GST, net amount and business cost.
+- **Business Use %** sets the claimable share. Business cost is total × use%, and the GST credit used for 1B is also scaled by the same percentage. Selecting a category with a default business-use % updates this field.
+- The table shows Non-Capital, Capital, % Use, Business Cost, Net GST, GST Paid and Notes.
+- Notes and repeating entries work the same way as income. The edit dialog opens from **Edit** or double-click and asks before **Delete**.
+
+### Wages
+
+The **Wages** tab has **Add**, **Edit** and **Delete** buttons, a Period selector and search. Selecting **Add** or **Edit** opens the wage dialog:
+
+- **Employee** — pick an existing employee from wage history or type a new name; **Date**.
+- **Wage** — gross pay for that entry.
+- **Withheld type** — **PAYG Tax Withheld** counts toward W2; **Other Amounts Withheld** counts toward W3; custom text is accepted.
+- **Tax withheld** — the dollar amount withheld for that pay (the app does not calculate PAYG withholding tables; you enter the withheld amount).
+- **Superannuation** — the actual amount recorded for that entry. The BAS tab also appends a super estimate at the financial year's statutory rate from `rules.json` (total gross wages × rate), and the Superannuation report sums the amounts recorded here.
+- **Notes** — optional text carried into exports.
+
+### Repeating entries and duplicate checks
+
+- Income and expense New panels have **Repeats** (Never, Daily, Weekly, Monthly), **Repeats Every** (1 = every period) and **Repeats Until**. Adding creates each dated row up to a maximum of 500 occurrences.
+- A **Possible duplicate** prompt appears when you add or edit an income, expense or wage matching an existing row with the same date, same category/employee (case-insensitive, trimmed) and amount within one cent, or a category with the same normalised name and type. The prompt shows the existing date, name and amount and defaults to No.
+- Repeating batches check every generated date; skipped duplicates are counted in the status bar. Receipt duplicate detection is unchanged.
+
+### BAS tab
+
+The **BAS** tab calculates fields from the current worksheet's income, expenses, wages and stored extras rows.
+
+- **Period** selector: **Annual** or **Q1 Jul-Sep**, **Q2 Oct-Dec**, **Q3 Jan-Mar**, **Q4 Apr-Jun**. Annual is deliberately the sum of the four quarterly calculations, so annual always reconciles with the quarters.
+- Only non-zero fields are listed, except **8A**, **8B** and **9**, which always appear. A super estimate line is added when there are wages and a rate for that financial year.
+- Fields as displayed:
+  - **G1 Total sales** — all income totals (taxable, GST-free and export).
+  - **G2 Export sales** — income typed as Export Income.
+  - **G3 Other GST-free sales** — income typed as GST-Free Income (not export).
+  - **G10 Capital purchases** — business-use share of Capital Expense rows.
+  - **G11 Non-capital purchases** — business-use share of non-capital expenses; GST-free expenses are excluded.
+  - **1A GST on sales** — GST collected on taxable sales (GST-free and export sales carry none). With stored GST option 3, 1A is the G23/G21 instalment amount instead.
+  - **1B GST on purchases** — GST on purchases scaled by business-use percentage; zero for GST-free expenses and under option 3.
+  - **W1 Total salary and wages** — sum of wage amounts.
+  - **W2 Amounts withheld from W1** — sum of withheld amounts whose type contains `PAYG`.
+  - **W3 Other amounts withheld** — withheld amounts from all other withheld types.
+  - **W4 Withheld, no ABN quoted** — included when a W4 extras row exists in the file.
+  - **W5 Total withheld** — W2 + W3 + W4.
+  - **5A PAYG income tax instalment** — taken from a stored 5A extras value, or derived from stored T1/T2/T3, T7, T8, T9 or T11 extras values.
+  - **5B Credit from PAYG variation**.
+  - **6A FBT instalment** and **6B Credit from FBT variation**.
+  - **7 Deferred company instalment**.
+  - **1C Wine equalisation tax**, **1D WET refundable**, **1E Luxury car tax**, **1F LCT refundable**.
+  - **7C Fuel tax credit over-claim** (you owe), **7D Fuel tax credit** (the ATO owes you).
+  - **8A Amounts you owe the ATO** — 1A + W5 + 5A + 6A + 7 + 1C + 1E + 7C.
+  - **8B Amounts the ATO owes you** — 1B + 5B + 6B + 1D + 1F + 7D.
+  - **9 Payment or refund** — 8A − 8B; positive means payable, negative means refundable.
+- **Extras** are rows already stored in the worksheet's `extras` table in the `.qbs` file (including GST option 3 and PAYG/FBT/WET/LCT/fuel values). The desktop app reads and preserves them and includes them in the BAS calculation, but does not provide a separate extras editor. The Calculator tab is the place to try extra fields ad hoc.
+- **ATO rate banner:** a `Check for ATO rate updates on launch` checkbox and **Check now** button fetch the project's `rules.json`; an amber banner warns when the bundled table's `checked_on` date is older than 365 days. This is not a live ATO API.
+- **Exports:** **Export BAS PDF** writes a formatted BAS statement with ABN, rules date and reconciliation; **Export BAS HTML** writes a self-contained printable page.
+- **Disclaimer:** OpenAusBAS calculates and exports figures only. It **does not lodge with the ATO**. Verify every figure against the ATO or your accountant before submitting.
+
+### Data Health tab
+
+**Data Health** shows a reconciliation banner and a table of issues for the current worksheet:
+
+- **annual = sum of quarters ✓** or the number of differences, with each difference listed by field.
+- Missing, unparseable or out-of-financial-year dates; negative amounts; expenses with 0% business use; income/expense rows with no category; wage rows with no employee.
+- **Refresh** re-runs the checks after you edit data elsewhere. If nothing is wrong the table says so.
+
+### Calculator tab
+
+The **Calculator** tab is a scratch panel using the same BAS/GST/PAYG arithmetic as the BAS calculation, without changing your `.qbs` file.
+
+- **GST card:** Option 1 (calculate GST and report quarterly) or Option 3 (instalment amount). Enter G1, G2, G3, G10, G11, answer **Does G1 include GST?** Yes/No, and under Option 3 enter G21/G23 instalment amounts. GST on purchases is treated as GST-inclusive, matching how expenses are stored.
+- **PAYG card:** W1, W2, W4 and W3; W5 is calculated live.
+- **Summary cards:** amounts you owe (1A, 1C, 1E, W5, 5A, 6A, 7, 7C → **8A**) and amounts the ATO owes you (1B, 1D, 1F, 5B, 6B, 7D → **8B**), then **9 Payment or refund** with a plain-language payable/refund note, live workings and an error if G1 is less than G2 + G3.
+- **Load from worksheet** fills the fields from the current worksheet and the BAS tab's selected period (quarter or annual); **Clear** resets; **Copy summary** copies the plain-text working to the clipboard; **Export PDF** saves a scratch calculation PDF.
+
+### Reports and exports
+
+The **Reports** tab builds a table from the current worksheet:
+
+- **Report kinds:** Income, Expenses, Wages, Superannuation and Profit and Loss. Profit & Loss is always GST-exclusive and has a separate period picker: Full year, Jul-Sep, Oct-Dec, Jan-Mar, Apr-Jun.
+- **Periods:** Monthly (Jul–Jun with an Annual column), Quarterly or Annual.
+- **Modes:** Inc. GST / Ex. GST / GST for income and expenses; Inc. Tax / Ex. Tax / Tax Withheld Only for wages; mode buttons are disabled for Superannuation, which sums recorded super amounts. Bold rows mark totals; P&L shows Income, Total Income, Expenses, Total Expenses and Net Profit / Loss.
+- **Export** opens a menu for PDF, CSV or HTML of the report on screen. The Income, Expenses and Wages tabs also have **Export PDF** and **Export CSV** buttons for their current period filter. The Calculator exports a scratch PDF, and the BAS tab exports PDF/HTML.
+- Save dialogs start in `exports/`; you can pick any destination. Exported CSV is ordinary comma-separated text, HTML is self-contained/printable, and the PDF writer is dependency-free.
+
+### Files, backups and data locations
+
+```text
+~/Documents/OpenAusBAS/        (or checkout folder when running from source)
+  data/                        working copy of the .qbs OpenAusBAS opens
+  backups/                     timestamped snapshots and Drive conflict copies
+  exports/                     PDF / CSV / HTML output (default save folder)
 ```
 
-## Using it for yourself
+The OS config folder is:
 
-You do not need a company, staff or an accounting package. If you are a sole
-trader, a side gig or a rental property that is registered for GST, one worksheet
-and a handful of categories is enough — the app adds up your BAS and hands you
-something an accountant will accept.
+- Linux: `~/.config/OpenAusBAS/`
+- Windows: `%APPDATA%\OpenAusBAS\`
+- macOS: `~/Library/Application Support/OpenAusBAS/`
 
-| You are | Worksheets | Typical categories | What you hand over |
-|---|---|---|---|
-| Sole trader consultant | one per financial year | Client invoices; Software; Phone 60%; Home office 20% | the quarterly BAS PDF |
-| Rideshare or delivery driver | one per financial year | Platform payouts; Fuel 85%; Servicing 85%; Phone 40% | the BAS PDF and the income CSV |
-| Airbnb or short-stay host | one per property per year | Nightly stays; Cleaning; Platform fees | the P&L report and the BAS PDF |
-| Freelancer paid in foreign currency | one per financial year | Export income; Software; Bank fees | the BAS PDF and the income CSV |
+It holds `config.json` (saved data-folder choice), `google_token.json` (user-only permissions when signed in) and `sync_state.json` (last synced remote timestamp/local hash). User preferences such as theme, layout, UI style, Qt style, sound, cloud auto-sync, cloud email and `tutorial_seen` live in the OS settings store (`QSettings`).
 
-A personal walkthrough:
+- The first write to an existing `.qbs` makes a timestamped SQLite snapshot in `backups/` using SQLite's online backup API; destructive edits such as deleting a worksheet also snapshot first.
+- Imported `.qbs` files are copied into `data/`; existing records never get moved into the app bundle.
+- `OPEN_AUS_BAS_HOME` overrides the data root. `data/`, `backups/`, `exports/` and `*.qbs` are gitignored — never commit real records.
+- The `.qbs` is ordinary SQLite, so you can inspect it yourself:
 
-1. **New worksheet** — your own name is fine as the business name, plus your ABN,
-   the financial year and your GST rate (10% unless you know otherwise).
-2. **Categories** — delete the demo ones and add what you actually use. Set
-   *Business Use %* on anything mixed, like a phone or a car.
-3. **Income and expenses** — enter them as they happen, or in a batch before
-   lodging. No wages unless you employ someone; those fields stay empty.
-4. **BAS** — pick the quarter, check the figures, then **Export BAS PDF** (or copy
-   the numbers into myGov yourself).
-5. **Hand it over** — send the PDF, or the three CSVs if your accountant wants
-   line items. Your `.qbs` stays yours, and `backups/` has a copy of it from
-   before the first edit.
+```text
+$ sqlite3 ~/Documents/OpenAusBAS/data/OpenAusBAS.qbs ".tables"
+bas
+kangaroocoastcoffeeroasters2025_categories
+kangaroocoastcoffeeroasters2025_expenses
+kangaroocoastcoffeeroasters2025_extras
+kangaroocoastcoffeeroasters2025_income
+kangaroocoastcoffeeroasters2025_wages
+preferences
+```
 
-If you are not registered for GST you do not lodge a BAS, and this app will not
-help you. PAYG instalments (5A) and withholding (W1–W5) only apply if the ATO has
-told you they do — the app records what you tell it, it does not decide for you.
+### Google Drive sync
+
+Google Drive backup is optional, off until you sign in, and uses the same hidden `openausbas-sync.qbs` file in Drive's private `appDataFolder` as the mobile OpenAusBAS app, so desktop and mobile can share one workbook. The desktop app talks directly to Google Drive from your device using its own Google OAuth desktop client; **there is no OpenAusBAS server**. Desktop OAuth is a public installed-app client, so its client secret is not confidential and stays local. The sign-in token is stored locally with user-only (`0600`) permissions.
+
+**End-user setup:**
+
+1. Open **Settings → Cloud Backup** and click **Sign in with Google**.
+2. Your browser opens Google sign-in and the account chooser. Pick an account and approve Drive app-data access; the app finishes the loopback PKCE sign-in and shows the connected email.
+3. Use **Sync now** for a full two-way check at any time, keep **Sync automatically** enabled to check Drive at launch before opening the `.qbs` and upload a consistent SQLite snapshot after data changes, and **Disconnect** to remove the local token (your local data stays on the computer).
+
+**Sharing with mobile:** install the mobile app or open the hosted PWA, sign in to the same Google account, and enable its Google Drive sync. Both apps read/write the same hidden `openausbas-sync.qbs` from the Drive app data folder. Changes from one side arrive on the next launch or manual sync on the other.
+
+**Conflicts and safety:** when both sides changed since the last sync, the newer copy wins by modified time; before replacing anything the app saves timestamped conflict copies such as `openausbas-conflict-*.qbs` (local kept) or `openausbas-remote-conflict-*.qbs` (Drive kept) in `backups/`. The client secret is never logged. If cloud dependencies or the network are unavailable, the rest of the app keeps working offline.
+
+**Publisher setup (one-time, for release builders):**
+
+1. Create a Google Cloud project, enable the **Google Drive API**, and configure an OAuth consent screen requesting `drive.appdata`, `userinfo.email` and `openid`.
+2. Create a **Desktop app** OAuth client.
+3. Either edit `open_ausbas/assets/google_oauth.json` with the client ID and secret, or add GitHub repository secrets `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET` so the release workflow injects them before packaging. Local builds and runs can also set `OPENAUSBAS_GOOGLE_CLIENT_ID` / `OPENAUSBAS_GOOGLE_CLIENT_SECRET` (or the `GOOGLE_OAUTH_*` pair).
+
+If no credentials are present the app shows a clear "Sign in with Google is not configured in this build" message instead of asking end users for a Client ID. Existing `~/Documents/OpenAusBAS` data, saved folder choices and tokens are preserved across upgrades.
+
+### Settings and appearance
+
+The gear button next to the light/dark switch opens **Settings**:
+
+- **Appearance** — **Theme / layout**: Classic (default), Emerald (modern green & gold), Compact (denser, smaller text), Ocean (cool blue/teal), Sunset (warm amber/terracotta), Violet (purple/slate with gold) or High Contrast (black/white/yellow with stronger borders). **UI style**: Rounded (default), Flat, Sharp or Outlined — independent of the layout and light/dark. **Qt widget style**: System default or any style Qt exposes via `QStyleFactory` (such as Fusion or Windows). Layout and UI style preview immediately; Qt widget style applies on OK; Cancel restores the previous look.
+- **Sound** — toggle subtle tap/success/delete sound effects. Sound is silent and safe when no audio device is available.
+- **Cloud Backup** — Google Drive status, **Sync automatically**, **Sign in with Google**, **Sync now** and **Disconnect**.
+- **Tutorial** — footer button that closes Settings and replays the full guided walkthrough/help tour, even after `tutorial_seen` is stored.
+
+The bottom-right half-moon/half-sun button toggles light and dark mode and remembers it between launches. Older OpenAusBAS-Desktop settings are migrated automatically on first run.
+
+### Updates and the ATO rate table
+
+**Application updates:**
+
+- A few seconds after launch (and only after the tutorial is closed) OpenAusBAS silently checks the project's GitHub Releases API, compares versions and ignores offline/rate-limit errors.
+- If a newer release exists, a prompt shows the new version, release notes and **Update now** / **Later**.
+- **Update now** downloads the matching asset for the current OS/architecture and installs it in place: Linux `.tar.gz` files replace the install folder files atomically and relaunch; Windows uses a PowerShell helper that waits for the running `.exe` to exit, swaps it and relaunches; macOS `.zip` replaces the `.app` bundle. Running from source, a read-only install folder, no matching asset or a failed download falls back to **Open release page**.
+- Manual installs use the per-OS downloads in [Downloads](#downloads). There is no telemetry.
+
+**ATO rate data (`rules.json`):**
+
+- The app ships a bundled [`rules.json`](rules.json) at the repo root, packaged as a read-only resource. It contains `checked_on`, `gst_rate`, per-financial-year `super_rate` values and a `sources` object recording the ATO web pages used (GST, superannuation guarantee, BAS). [`ATO-VERIFICATION.md`](ATO-VERIFICATION.md) records what was verified and what is out of scope.
+- The **BAS** tab's launch checkbox / **Check now** performs an optional update check that fetches the repository's `rules.json` from GitHub `master` (`raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/rules.json`), only accepting it when it is valid and has a newer `checked_on` date. The downloaded copy is saved as `<data root>/rules.json`; `rules.py` prefers the newest valid table between the user override and the bundled copy.
+- This is **not a live ATO API** and does not scrape ATO pages. The ATO publishes rates as web pages, PDFs and spreadsheets, so re-check the source URLs in `rules.json` and update it each July. An amber banner appears on the BAS tab when `checked_on` is older than 365 days.
+- Packaged HTTPS requests use the bundled certifi CA store so rate-table updates, GitHub update checks and Google Drive sync verify TLS consistently.
 
 ## Command line
 
-The BAS engine, CSV and PDF writer need only the Python standard library — no Qt.
-That makes it easy to script or check a file on a server:
+The BAS engine, CSV/HTML/PDF writers and data layer need only the Python standard library — no Qt. That makes it easy to script or check a file on a server. After installing the package (`pip install .`) you can use `openausbas`, or run `python3 -m open_ausbas.cli` directly from a checkout.
 
 ```bash
 python3 -m open_ausbas.cli list   data/OpenAusBAS.qbs
 python3 -m open_ausbas.cli bas    data/OpenAusBAS.qbs --year 2025 --quarter 2
 python3 -m open_ausbas.cli export data/OpenAusBAS.qbs --year 2025 --out ./exports
 python3 -m open_ausbas.cli new    data/OpenAusBAS.qbs --business "My Biz" --year 2026 --abn "51 824 753 556"
+python3 -m open_ausbas.cli delete data/OpenAusBAS.qbs --year 2025 --yes
 ```
+
+- `list` shows each worksheet with financial year, business, ABN checksum status, GST rate and open/complete state.
+- `bas` prints the quarterly or annual fields; add `--html FILE` and/or `--pdf FILE` to write exports, `--business` if several share a year, and leave out `--quarter` for annual.
+- `export` writes income/expense/wage CSV, BAS HTML/PDF and table PDFs into `--out` (default `exports/`).
+- `new` creates a worksheet (and clones schema/categories unless `--no-categories`); `delete` refuses without `--yes`.
 
 ```text
 $ python3 -m open_ausbas.cli bas data/OpenAusBAS.qbs --year 2025 --quarter 2
@@ -375,67 +481,35 @@ Amounts withheld from W1 (W2)                6,774.00
 ...
 ```
 
-## Where your files live
+## Build, test and release
 
-```
-~/Documents/OpenAusBAS/
-  data/       working copy of the .qbs OpenAusBAS opens
-  backups/    timestamped copies and Google Drive conflict copies
-  exports/    PDF / CSV / HTML output
-```
+### Local checks
 
-The data folder name `OpenAusBAS` is intentionally unchanged so existing
-desktop installs and their `config.json` folder choice keep working after the
-rename. The OS config folder also keeps the original name (`~/.config/OpenAusBAS/`
-on Linux, `%APPDATA%\OpenAusBAS\` on Windows, `~/Library/Application Support/OpenAusBAS/`
-on macOS) and holds `config.json`, `google_token.json` and `sync_state.json`.
-
-Override the root with `OPEN_AUS_BAS_HOME`. Nothing is written inside the app
-bundle. `data/`, `backups/`, `exports/` and `*.qbs` are gitignored — never
-commit real records.
-
-The file itself is ordinary SQLite, so you can always check it yourself:
-
-```text
-$ sqlite3 ~/Documents/OpenAusBAS/data/OpenAusBAS.qbs ".tables"
-bas
-kangaroocoastcoffeeroasters2025_categories
-kangaroocoastcoffeeroasters2025_expenses
-kangaroocoastcoffeeroasters2025_extras
-kangaroocoastcoffeeroasters2025_income
-kangaroocoastcoffeeroasters2025_wages
-preferences
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt ruff
+.venv/bin/python -m unittest discover -s tests -q
+.venv/bin/python -m ruff check .
+# Optional, if you want to regenerate demo data and verify the README links/images:
+.venv/bin/python tools/make_demo.py build/demo/OpenAusBAS.qbs
+.venv/bin/python tests/verify.py build/demo/OpenAusBAS.qbs
+.venv/bin/python tools/check_readme.py --offline
 ```
 
-## Is it correct?
+On Linux CI, tests run with `QT_QPA_PLATFORM=offscreen`. Run `python3 tools/check_readme.py` (without `--offline`) when online to also validate external badge/release links.
 
-- [`rules.json`](rules.json) is a small, readable table of ATO rates by financial
-  year — GST rate, PAYG instalment and super percentages, with the source links
-  next to them. Update it each July; it is deliberately data, not hidden in code.
-- [`ATO-VERIFICATION.md`](ATO-VERIFICATION.md) records each implemented rule
-  against the ATO publication it came from.
-- Two checks you can run yourself:
+### Building release artifacts
 
-  ```bash
-  python3 -m unittest discover -s tests -v         # unit tests for the rules and data layer
-  python3 tests/verify.py data/OpenAusBAS.qbs      # arithmetic vs the stored rows
-  ```
-
-## Build it yourself
-
-Each script creates a build virtualenv **outside** the checkout, installs the
-dependencies, builds, and copies the result to `~/Downloads`:
+Each script creates a build virtualenv **outside** the checkout, installs dependencies, runs PyInstaller via `packaging/build.py`, and copies the result to `~/Downloads`:
 
 | System | Run this | Lands in `~/Downloads` |
 |---|---|---|
 | Arch / Linux | `./packaging/build-linux.sh` | `OpenAusBAS-Linux-<arch>.tar.gz` |
-| Omarchy / Arch, as an app | `./packaging/install-omarchy.sh` | the tarball, and installs to `~/.local/opt/openausbas` with a launcher entry |
-| macOS | `./packaging/build-macos.sh` | `OpenAusBAS-macOS-<arch>.dmg` and `OpenAusBAS-macOS-<arch>.zip` |
+| Omarchy / Arch, as an app | `./packaging/install-omarchy.sh` | tarball installed to `~/.local/opt/openausbas` with launcher; `./packaging/install-omarchy.sh --release` uses the latest GitHub release |
+| macOS | `./packaging/build-macos.sh` | `OpenAusBAS-macOS-<arch>.dmg` and `.zip` |
 | Windows | `packaging\build-windows.bat` | `OpenAusBAS-Windows-<arch>.exe` |
 
-The first run downloads PySide6 and PyInstaller (about 200 MB) and needs network
-access; later runs reuse the virtualenv. Under the hood they all call the same
-builder:
+The first build downloads PySide6, google-auth-oauthlib, certifi and PyInstaller (about 200 MB) and needs network access; later runs reuse the virtualenv (`~/.local/share/openausbas-build/venv` on Linux/macOS, `%LOCALAPPDATA%\OpenAusBAS-build\venv` on Windows). Direct invocation:
 
 ```bash
 python3 -m venv ~/.local/share/openausbas-build/venv
@@ -443,90 +517,111 @@ python3 -m venv ~/.local/share/openausbas-build/venv
 ~/.local/share/openausbas-build/venv/bin/python packaging/build.py
 ```
 
-PyInstaller cannot cross-compile, so each artifact must be built on the OS it runs
-on. [`.github/workflows/build.yml`](.github/workflows/build.yml) builds Linux,
-Windows, macOS Intel and macOS Apple Silicon (x86_64 and arm64) on a `v*` tag or
-on demand, and attaches every artifact plus `OpenAusBAS-demo.qbs` to the release.
+PyInstaller cannot cross-compile, so build each target on its own OS/architecture. `packaging/build.py` collects certifi's CA data, the google auth submodules, `rules.json` and app assets, and injects OAuth credentials from environment variables when present.
+
+### CI, OAuth secrets and releases
+
+- **CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on pushes to `master`, pull requests and manual dispatch: ruff, unit tests on Python 3.9 (Ubuntu 22.04), 3.11 and 3.13 on latest Ubuntu, demo workbook verification and README link checking.
+- **Release build** ([`.github/workflows/build.yml`](.github/workflows/build.yml)) runs on `v*` tags or manual dispatch across Windows x86_64/arm64, Linux x86_64/arm64 and macOS x86_64/arm64 runners. Before packaging it writes `open_ausbas/assets/google_oauth.json` from repository secrets `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET` (if the client ID is present), builds each artifact, and uploads it.
+- **Publishing** runs on `v*` tags after all builds succeed: it builds `OpenAusBAS-demo.qbs`, downloads every artifact, and creates the GitHub Release with the per-OS files, the demo workbook and install notes. Local builds can inject the same credentials with `OPENAUSBAS_GOOGLE_CLIENT_ID`/`OPENAUSBAS_GOOGLE_CLIENT_SECRET` or `GOOGLE_OAUTH_CLIENT_ID`/`GOOGLE_OAUTH_CLIENT_SECRET`.
+- **Screenshots** are reproducible with `python3 tools/make_demo.py` and `python3 tools/make_screenshots.py` using the build virtualenv (needs Chromium and `pdftoppm` for the HTML/PDF export captures; it skips them if unavailable). All README screenshots are 1400×820.
 
 ## Repo layout
 
-```
+```text
 open_ausbas/
-  bas.py        BAS calculation and ATO fields
-  db.py         .qbs (SQLite) reader/writer, schema-compatible worksheets
-  reports.py    report tables, CSV and HTML
-  pdf.py        dependency-free PDF 1.4 writer
-  calculator.py pure BAS calculator (no Qt)
-  gui_qt.py     the window, tabs and dialogs (PySide6)
-  ui_calculator.py  the Calculator tab
-  ui_settings.py    Settings dialog (theme/layout, UI style, Qt style, sound, Google Drive)
-  sound.py      subtle QSoundEffect sounds with headless fallback
-  cloud_sync.py Google Drive appdata sync engine/client
-  updates.py    GitHub release check, asset selection and self-installer (no Qt)
-  ui_update.py  non-blocking update prompt, download/install QThreads and startup hook
-  abn.py        ABN modulus-89 checksum
-  rules.py      rules.json loading and update checks
-  paths.py      where data, backups, exports and config live
-  theme.py      light/dark themes, 7 layouts, UI styles and metrics
-  icons.py      runtime-drawn icons and the QSS chevrons
-  assets/       dark blue & gold app icon (PNG / ICO), UI sound WAVs, google_oauth.json
-packaging/      PyInstaller builder (OpenAusBAS exe/.app/.dmg/tarball), per-OS build scripts, Omarchy installer
-tools/          demo data, screenshot generator, README link checker, icon helpers
-tests/          unit tests and verification against stored data
-docs/           README screenshots, all 1400x820
-rules.json      ATO rates by financial year, with a checked_on date
+  bas.py            BAS calculation, ATO fields and data warnings
+  db.py             .qbs (SQLite) reader/writer, schema-compatible worksheets
+  reports.py        report tables, CSV and HTML
+  pdf.py            dependency-free PDF 1.4 writer
+  calculator.py     pure BAS calculator (no Qt)
+  gui_qt.py         main window, tabs, dialogs, first launch and startup hooks
+  ui_tutorial.py    in-app guided walkthrough/help overlay (20 rich steps)
+  ui_calculator.py  Calculator tab
+  ui_health.py      Data Health tab
+  ui_settings.py    Settings dialog (themes, UI style, Qt style, sound, cloud, tutorial)
+  ui_update.py      non-blocking update prompt, download/install threads
+  updates.py        GitHub release check, asset selection, self-installer (no Qt)
+  cloud_sync.py     Google Drive appdata OAuth client and sync engine
+  certs.py          certifi-backed TLS context for packaged HTTPS
+  sound.py          subtle QSoundEffect sounds with headless fallback
+  theme.py          light/dark themes, 7 layouts, UI styles and metrics
+  icons.py          runtime-drawn icons and QSS chevrons
+  abn.py            ABN modulus-89 checksum
+  rules.py          rules.json loading and optional update checks
+  paths.py          data/backups/exports/config locations
+  cli.py            command-line interface
+  file_dialog.py    light-styled file/folder pickers
+  assets/           app icon (PNG/ICO), UI sound WAVs, google_oauth.json
+OpenAusBAS.app/     macOS Info.plist/bundle metadata
+packaging/          PyInstaller builder, per-OS build scripts, Omarchy installer
+tools/              demo data, screenshot generator, README link checker, icon helpers
+tests/              unit tests, UI tests and demo verification
+docs/screenshots/   README screenshots (1400x820)
+rules.json          ATO rates by financial year with checked_on and source URLs
+ATO-VERIFICATION.md rule verification notes against ATO publications
+.github/workflows/  CI and release build/publish workflows
 ```
 
-The demo workbook uses ABN 51 824 753 556, the ATO's checksum-valid sample,
-because the old fictional number failed the modulus-89 check.
-
-The screenshots and their demo data are reproducible:
-
-```bash
-python3 tools/make_demo.py                       # invented demo workbook
-~/.local/share/openausbas-build/venv/bin/python tools/make_screenshots.py
-~/.local/share/openausbas-build/venv/bin/python tools/check_readme.py
-```
+The demo workbook uses ABN 51 824 753 556, the ATO's checksum-valid sample, because the old fictional number failed the modulus-89 check.
 
 ## Troubleshooting
 
-- **macOS says the app is damaged or the developer cannot be verified.** It is
-  ad-hoc signed, not notarized: right-click the app → **Open**, or clear the
-  quarantine flag with `xattr -dr com.apple.quarantine /Applications/OpenAusBAS.app`.
-- **Windows SmartScreen blocks the .exe.** The app is unsigned: **More info** →
-  **Run anyway**.
-- **Linux shows no window or a Qt platform plugin error.** Force the X11 backend:
-  `QT_QPA_PLATFORM=xcb ./OpenAusBAS`. Qt 6 needs `libxcb-cursor` on some
-  distributions.
-- **Where did it put my file?** `~/Documents/OpenAusBAS/data/`, never next to the
-  app. Point `OPEN_AUS_BAS_HOME` elsewhere if you keep records on another disk.
-- **Upgrading from OpenAusBAS-Desktop or OpenAusBAS 0.4.x?** Your
-  `~/Documents/OpenAusBAS` data, `config.json` home choice, theme setting and
-  Google token path are preserved; the app now displays and installs as OpenAusBAS.
-  Old `~/.local/opt/openausbas-desktop` installs and the `OpenAusBAS-Desktop`
-  command keep working.
-- **"Sign in with Google is not configured in this build."** This build has no
-  bundled OAuth client credentials. Release builders should follow
-  [Publisher setup](#publisher-setup-one-time-for-release-builders); end users
-  never need to enter a Client ID or secret.
+- **macOS says the app is damaged or the developer cannot be verified.** It is ad-hoc signed, not notarized: right-click `OpenAusBAS.app` → **Open**, or run `xattr -dr com.apple.quarantine /Applications/OpenAusBAS.app`.
+- **Windows SmartScreen blocks the `.exe`.** The executable is unsigned: choose **More info** → **Run anyway**.
+- **Linux shows no window or a Qt platform plugin error.** Try the X11 backend: `QT_QPA_PLATFORM=xcb ./OpenAusBAS`. Qt 6 may need `libxcb-cursor` on some distributions.
+- **Where did it put my file?** `~/Documents/OpenAusBAS/data/` for packaged installs, never next to the app bundle. Point `OPEN_AUS_BAS_HOME` elsewhere to keep records on another disk.
+- **"Sign in with Google is not configured in this build."** This build has no bundled OAuth credentials. Release builders should follow [Publisher setup](#google-drive-sync); end users never enter a Client ID or secret.
+- **Google Drive sync fails or TLS/certificate errors appear.** Use a current release (0.7.1+ bundles the certifi CA store), check your network/proxy and try **Sync now**. If both desktop and mobile changed, look in `backups/` for `openausbas-conflict-*.qbs` or `openausbas-remote-conflict-*.qbs`.
+- **An update could not install in place.** Running from source, a read-only folder, or a missing asset falls back to the release page; download the per-OS asset manually from [Downloads](#downloads).
+- **A non-SQLite file renamed to `.qbs` is rejected.** The app validates the file and shows a warning instead of a traceback; import a genuine `.qbs` SQLite database.
+- **ABN shows an invalid checksum.** The field uses the modulus-89 checksum, so a typo or wrong digit is flagged. A valid checksum still does not prove the ABN is registered — use ABN Lookup for that.
+- **BAS figures look out of date.** Check the `checked_on` date in `rules.json` and the amber BAS banner; use **Check now** or update the file and verify against the ATO links in its `sources`.
+- **Upgrading from OpenAusBAS-Desktop or older OpenAusBAS builds.** Your `~/Documents/OpenAusBAS` data, saved folder choice, theme/layout preferences and Google token path are preserved. Older `~/.local/opt/openausbas-desktop` installs and the `OpenAusBAS-Desktop` command continue to work.
+- **No sound?** Sound effects are optional and silently skip when no audio device or Qt multimedia backend is available; check Settings → Sound.
 
-## Not included
+## FAQ
 
-- **Lodging / ATO submission** — there is no public ATO API for BAS lodgement; you
-  copy the figures into myGov or send them to your accountant.
-- **Automatic rule updates** — the ATO publishes rates as web pages, PDFs and
-  spreadsheets, not an API. OpenAusBAS checks the project `rules.json` on launch,
-  but you should still verify rates against the ATO each July.
-- **ABN registration lookup** — the app checks the ABN checksum, not whether the
-  business is registered; use the ABN Lookup web service for that.
-- **Hosted sync service, passcode, attachments** — Google Drive sync is
-  optional and uses the app's own public installed-app OAuth client; there is
-  no vendor-run server.
+**Is it free and open source?** Yes, MIT licensed. The source, build scripts and tests are in this repository.
 
-## Legal
+**Does OpenAusBAS lodge my BAS with the ATO?** No. There is no public ATO API for BAS lodgement, and the app is not connected to myGov. It calculates and exports figures that you copy into myGov or send to your accountant.
 
-An independent project, not affiliated with or endorsed by any other software
-vendor. It reads and edits `.qbs` data files you own, and copies no third-party
-code, images or trademarks. Not legal or financial advice.
+**Is it tax advice?** No. It applies the arithmetic in `rules.json` to the rows you enter. You and your accountant remain responsible for classification, dates, GST treatment and the final lodged figures.
 
-Licensed under the [MIT License](LICENSE).
+**Where is the worksheet manager?** There is no separate manager page. The top bar **Worksheet** selector switches worksheets, and **New worksheet**, **Delete worksheet** and **Import .qbs** next to it are the full manager: create, remove with confirmation/backup, or copy an existing `.qbs` into `data/`.
+
+**Can I keep several businesses or financial years in one `.qbs`?** Yes. Each worksheet is one business for one financial year ending 30 June; the selector switches all tabs. Use New worksheet and tick **Copy categories** to reuse lists.
+
+**Can it open files from other BAS software?** Yes, if the `.qbs` is a SQLite database with that schema. Use **Import .qbs**; OpenAusBAS copies it into `data/`, backs it up before the first change and preserves its table/column structure when adding worksheets.
+
+**What is a `.qbs` file?** A plain SQLite 3 database with a `bas` worksheet table, per-worksheet income/expense/wage/extras/categories tables and a `preferences` table. You can inspect it with any SQLite tool.
+
+**Does it work offline?** Yes. The only network calls are the optional Google Drive sync you explicitly connect, the GitHub release check on launch and the optional `rules.json` update check. All can fail harmlessly and the app keeps working offline.
+
+**Is there a server that stores my data?** No. Google Drive sync talks directly from your device to Google Drive using its own OAuth desktop client, and stores one hidden `openausbas-sync.qbs` in Drive's private app data folder — the same file the mobile OpenAusBAS app uses. There is no OpenAusBAS sync service.
+
+**What happens if desktop and mobile both change the file before syncing?** The newer copy wins by modified time, and the app saves timestamped conflict copies in `backups/` before replacing anything. You never silently lose the other side's copy.
+
+**Can I use it without Google Drive?** Yes. Local data, backups and exports work with no Google account; Cloud Backup stays off until you click Sign in with Google.
+
+**Does it calculate PAYG withholding or super?** PAYG withholding is entered manually per wage (no withholding tax tables). Superannuation is entered manually per wage; the BAS tab also shows an estimate using the statutory rate in `rules.json`, and the Superannuation report sums recorded super amounts. The Calculator has PAYG instalment and credit fields for what-if work.
+
+**Does it support monthly BAS or GST option 2?** The desktop app handles quarterly and annual views, plus stored GST option 3 instalment amounts. Full monthly BAS and annual GST option 2 returns are out of scope. See [`ATO-VERIFICATION.md`](ATO-VERIFICATION.md).
+
+**Where do the ATO rates come from?** The bundled `rules.json` records the ATO source URLs in its `sources` field for GST, superannuation guarantee and BAS rules, plus a `checked_on` date. Optional updates pull the same file from the project's GitHub `master` branch — not from a live ATO API. Re-verify each July.
+
+**Are the downloads signed?** Windows executables are unsigned; macOS builds are ad-hoc signed, not notarized. Use the first-run bypass steps in the install sections and verify the download came from the official GitHub release page. The in-app updater verifies downloaded archive sizes while downloading.
+
+**How do I update?** Let the built-in updater prompt you on launch and choose **Update now**, or download the latest asset from [Downloads](#downloads) and install over the old copy. Your data lives outside the app and is preserved.
+
+**Does it collect telemetry?** No analytics, no tracking and no telemetry of any kind.
+
+**Can I script or run it headless?** Yes. The BAS engine, data layer, CSV/HTML/PDF writers and CLI need only the Python standard library; see [Command line](#command-line).
+
+## Legal and copyright
+
+An independent project, not affiliated with, sponsored by or endorsed by the ATO or any other software vendor. It reads and edits `.qbs` data files you own and copies no third-party code, images, logos or trademarks. Product names mentioned belong to their respective owners.
+
+OpenAusBAS is provided under the [MIT License](LICENSE). Copyright (c) 2026 ThatPikaga. Third-party dependencies (including PySide6/Qt, google-auth-oauthlib, certifi and PyInstaller for builds) are distributed under their own licenses.
+
+Nothing in this repository or the app is legal, financial or tax advice. **Always verify every figure against the ATO or your accountant before lodging a BAS.**

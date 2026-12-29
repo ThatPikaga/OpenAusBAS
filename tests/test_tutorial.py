@@ -5,8 +5,9 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QSettings
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QEvent, QSettings, Qt
+from PySide6.QtGui import QKeyEvent
+from PySide6.QtWidgets import QApplication, QProgressBar, QScrollArea
 
 from open_ausbas import gui_qt, theme, ui_tutorial
 from open_ausbas.db import DataFile
@@ -95,10 +96,20 @@ class TestTutorial(unittest.TestCase):
         self.assertFalse(overlay.isVisible())
         self.assertTrue(ui_tutorial.tutorial_seen(self.settings))
 
-    def test_next_back_and_finish_step(self):
+    def test_escape_key_closes_and_marks_seen(self):
+        overlay = ui_tutorial.show_tutorial(self.win, self.settings)
+        event = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Escape,
+                          Qt.KeyboardModifier.NoModifier)
+        overlay.keyPressEvent(event)
+        self.app.processEvents()
+        self.assertFalse(overlay.isVisible())
+        self.assertTrue(ui_tutorial.tutorial_seen(self.settings))
+
+    def test_next_back_and_done_step(self):
         overlay = ui_tutorial.show_tutorial(self.win, self.settings)
         total = len(overlay.steps)
-        self.assertGreaterEqual(total, 8)
+        self.assertGreaterEqual(total, 16)
+        self.assertLessEqual(total, 22)
         self.assertFalse(overlay.back_btn.isEnabled())
         overlay.next_btn.click()
         self.assertEqual(overlay.index, 1)
@@ -109,7 +120,7 @@ class TestTutorial(unittest.TestCase):
             overlay.next_btn.click()
         self.assertEqual(overlay.index, total - 1)
         self.assertEqual(overlay.step["key"], "finish")
-        self.assertEqual(overlay.next_btn.text(), "Finish")
+        self.assertEqual(overlay.next_btn.text(), "Done")
         overlay.next_btn.click()
         self.app.processEvents()
         self.assertFalse(overlay.isVisible())
@@ -118,9 +129,86 @@ class TestTutorial(unittest.TestCase):
     def test_tutorial_covers_expected_areas(self):
         overlay = ui_tutorial.show_tutorial(self.win, self.settings)
         keys = [step["key"] for step in overlay.steps]
-        for key in ("worksheet", "entry", "bas", "calculator",
-                    "reports", "exports", "settings", "finish"):
+        for key in ("welcome", "worksheet_bar", "worksheet_dialog",
+                    "categories_overview", "category_fields", "income",
+                    "expenses", "wages", "repeats", "bas_overview",
+                    "bas_extras", "data_health", "calculator", "reports",
+                    "exports", "files", "cloud_sync", "settings", "updates",
+                    "finish"):
             self.assertIn(key, keys)
+        combined = "\n".join(str(step.get("body", ""))
+                             for step in overlay.steps)
+        for term in (
+                "data folder", "New worksheet", "ABN", "tax year", "GST rate",
+                "Categories", "Income with GST", "GST-Free Income",
+                "Export Income", "Capital Expense", "Business Use",
+                "PAYG Tax Withheld", "Superannuation", "Repeats",
+                "duplicate", "G1", "G2", "G3", "G10", "G11", "1A", "1B",
+                "W1", "W2", "W3", "W4", "W5", "5A", "6A", "6B", "7C", "7D",
+                "1C", "1D", "1E", "1F", "8A", "8B", "does not lodge",
+                "Data Health", "Calculator", "Profit and Loss", "PDF", "CSV",
+                "HTML", "backups/", "exports/", "openausbas-sync.qbs",
+                "Sync now", "Disconnect", "conflict", "no OpenAusBAS server",
+                "Classic", "Qt widget style", "Sound", "Update now", "Later",
+                "GitHub", "Tutorial"):
+            self.assertIn(term, combined, f"tutorial missing {term!r}")
+        chapters = {step.get("chapter") for step in overlay.steps}
+        self.assertGreaterEqual(len(chapters), 8)
+        overlay.skip()
+
+    def test_rich_body_text_is_scrollable_and_bounded(self):
+        overlay = ui_tutorial.show_tutorial(self.win, self.settings)
+        self.app.processEvents()
+        self.assertIsInstance(overlay.body_scroll, QScrollArea)
+        self.assertTrue(overlay.body_scroll.widgetResizable())
+        self.assertLessEqual(overlay.body_scroll.maximumHeight(), 300)
+        self.assertGreater(overlay.body_scroll.maximumHeight(), 0)
+        self.assertGreater(overlay.card.maximumHeight(), 0)
+        self.assertEqual(overlay.body_label.textFormat(),
+                         Qt.TextFormat.RichText)
+        # Move to a long multi-section step and check rich markup.
+        overlay._show_step(10)
+        self.app.processEvents()
+        body = overlay.body_label.text()
+        self.assertIn("<p", body)
+        self.assertIn("<b>", body)
+        self.assertIn("<ul", body)
+        self.assertIn("<li", body)
+        self.assertIn("does not lodge", body)
+        self.assertGreaterEqual(overlay.body_scroll.verticalScrollBar().minimum(), 0)
+        overlay.skip()
+
+    def test_progress_chapter_and_accessibility(self):
+        overlay = ui_tutorial.show_tutorial(self.win, self.settings)
+        self.app.processEvents()
+        total = len(overlay.steps)
+        self.assertTrue(overlay.chapter_label.text())
+        self.assertEqual(overlay.step_label.text(), f"Step 1 of {total}")
+        self.assertIsInstance(overlay.progress_bar, QProgressBar)
+        self.assertEqual(overlay.progress_bar.maximum(), total)
+        self.assertEqual(overlay.progress_bar.value(), 1)
+        self.assertTrue(overlay.accessibleName())
+        self.assertTrue(overlay.body_label.accessibleDescription())
+        self.assertIn("previous", overlay.back_btn.toolTip().lower())
+        self.assertIn("esc", overlay.skip_btn.toolTip().lower())
+        overlay.next_btn.click()
+        self.app.processEvents()
+        self.assertEqual(overlay.step_label.text(), f"Step 2 of {total}")
+        self.assertEqual(overlay.progress_bar.value(), 2)
+        self.assertTrue(overlay.chapter_label.text())
+        overlay.skip()
+
+    def test_steps_target_real_widgets(self):
+        overlay = ui_tutorial.show_tutorial(self.win, self.settings)
+        for i, step in enumerate(overlay.steps):
+            overlay._show_step(i)
+            self.app.processEvents()
+            if step["key"] == "finish":
+                self.assertTrue(overlay.spot_rect.isNull())
+            else:
+                self.assertFalse(
+                    overlay.spot_rect.isNull(),
+                    f"step {step['key']} has no spotlight target")
         overlay.skip()
 
     def test_replay_from_settings_even_when_seen(self):
