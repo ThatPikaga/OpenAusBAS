@@ -3,9 +3,10 @@
 
     ~/.local/share/openausbas-build/venv/bin/python tools/make_screenshots.py
 
-Writes PNGs into docs/screenshots/. Run it with the build virtualenv: the UI
-grabs need PySide6, and rendering the exported files needs poppler (pdftoppm)
-plus Chromium.
+Writes PNGs into docs/screenshots/ (tabs, dialogs, exports, the Calculator tab
+and the in-app tutorial overlay). Run it with the build virtualenv: the UI grabs
+need PySide6, and rendering the exported files needs poppler (pdftoppm) plus
+Chromium.
 
 Every image is the same size (1400x820): tabs are captured at that size, and
 dialogs and exported documents are centred on the same canvas with a soft
@@ -37,12 +38,12 @@ from PySide6.QtCore import QDate, QRect, Qt  # noqa: E402
 from PySide6.QtGui import QColor, QImage, QPainter, QPen  # noqa: E402
 from PySide6.QtWidgets import QApplication, QDateEdit  # noqa: E402
 
-from open_ausbas import gui_qt  # noqa: E402
+from open_ausbas import __app_name__, gui_qt, ui_tutorial  # noqa: E402
 
 CANVAS_W, CANVAS_H = 1400, 820          # every image in the README
 FIT_W, FIT_H = 1280, 780                # largest a document may be on the canvas
 BG = QColor("#efeae0")
-SAFETY_TEXT = ("All OpenAusBAS-Desktop files stay in ~/Documents/OpenAusBAS  |  "
+SAFETY_TEXT = (f"All {__app_name__} files stay in ~/Documents/OpenAusBAS  |  "
                "backups go to backups/ before the first change.")
 
 
@@ -123,13 +124,25 @@ def save_fitted(source, name):
     return True
 
 
+def _disable_background_network():
+    """Screenshots must never trigger an update prompt or fetch ATO rates."""
+    from open_ausbas import rules as rules_mod
+    from open_ausbas import ui_update
+    ui_update.check_for_updates_on_startup = lambda *a, **k: None
+    rules_mod.check_for_update = lambda *a, **k: None
+
+
 def gui_shots(app):
+    _disable_background_network()
     win = gui_qt.App(ensure_demo())
     # README screenshots are always the light theme, whatever this machine uses.
     win.settings.setValue("theme", "light")
     win.settings.setValue("layout", "classic")
     win.settings.setValue("ui_style", "rounded")
     win.settings.setValue("qt_style", "")
+    # Normal screenshots represent a returning user who already saw the tour;
+    # tutorial.png shows the real overlay explicitly below.
+    win.settings.setValue(ui_tutorial.TUTORIAL_SEEN_KEY, True)
     win.settings.sync()
     gui_qt.theme.set_theme("light")
     gui_qt.theme.set_layout("classic")
@@ -173,6 +186,12 @@ def gui_shots(app):
     app.processEvents()
     save_flat(win.grab(), "reports.png")
     shots["reports.png"] = os.path.join(OUT, "reports.png")
+
+    show("Calculator")
+    win.calc_tab._load_from_worksheet()         # current quarter from demo data
+    app.processEvents()
+    save_flat(win.grab(), "calculator.png")
+    shots["calculator.png"] = os.path.join(OUT, "calculator.png")
 
     # ---- dialogs, each centred on the screen it belongs to --------------
     def income_dialog():
@@ -245,15 +264,26 @@ def gui_shots(app):
     settings.show()
     app.processEvents()
     save_overlay(shots["bas.png"], settings, "dialog-settings.png")
-    tabs = settings.findChild(gui_qt.QTabWidget)
-    if tabs is not None and tabs.count() > 2:
-        tabs.setCurrentIndex(tabs.count() - 1)   # Cloud Backup
+    settings_tabs = settings.findChild(gui_qt.QTabWidget)
+    if settings_tabs is not None and settings_tabs.count() > 2:
+        settings_tabs.setCurrentIndex(settings_tabs.count() - 1)   # Cloud Backup
         app.processEvents()
         settings.adjustSize()
         app.processEvents()
         save_overlay(shots["bas.png"], settings, "dialog-cloud.png")
     settings.reject()
     app.processEvents()
+
+    # ---- in-app tutorial overlay (real widget, step 2 over the window) ---
+    overlay = ui_tutorial.show_tutorial(win, settings=win.settings, mark_seen=False)
+    if overlay is not None:
+        overlay.next()                            # step 2: Income entry/edit
+        app.processEvents()
+        app.processEvents()
+        save_flat(win.grab(), "tutorial.png")
+        shots["tutorial.png"] = os.path.join(OUT, "tutorial.png")
+        overlay.skip()
+        app.processEvents()
 
 
 def exports():
@@ -319,6 +349,9 @@ def optimize():
 
 def main():
     os.makedirs(OUT, exist_ok=True)
+    # Start from a clean isolated preferences folder (no stale tutorial or
+    # cloud sign-in state from an earlier run).
+    shutil.rmtree(os.path.join(ROOT, "build", "demo", "config"), ignore_errors=True)
     app = QApplication(sys.argv)
     gui_shots(app)
     render_exports(exports())
