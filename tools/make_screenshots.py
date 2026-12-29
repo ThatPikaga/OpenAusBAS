@@ -163,12 +163,29 @@ def gui_shots(app):
             widget.setDate(demo_day)
 
     tabs = {win.tabs.tabText(i): i for i in range(win.tabs.count())}
+    # The single navigation row must open on Worksheets, far top-left, with
+    # the watermark at the far right and no legacy tab bar.
+    assert win.nav_order == [
+        "Worksheets", "Categories", "Income", "Expenses", "Wages",
+        "BAS", "Calculator", "Data Health", "Reports"]
+    assert win.tabs.tabText(0) == "Worksheets"
+    assert win.tabs.tabBar().isHidden()
     shots = {}
 
     def show(title):
         win.tabs.setCurrentIndex(tabs[title])
+        win._sync_nav_buttons()
         app.processEvents()
         app.processEvents()
+
+    # Capture the redesigned full-page Worksheet Manager in its opening New
+    # mode, with the filter set to Show All and the active row selected.
+    manager = win.worksheets_tab
+    manager.set_mode("new")
+    manager.reset_new_form()
+    manager.set_hide_completed(False)
+    manager.refresh()
+    app.processEvents()
 
     show("BAS")
     win.period.setCurrentIndex(2)                # Q2: export sale + capital buy
@@ -281,11 +298,14 @@ def gui_shots(app):
     settings.reject()
     app.processEvents()
 
-    # ---- in-app tutorial overlay (real widget, step 2 over the window) ---
-    show("Worksheets")                            # manager tab behind the tour
+    # ---- in-app tutorial overlay (real widget over the Worksheets page) ---
+    show("Worksheets")                            # manager page behind the tour
+    manager.set_mode("new")
+    manager.refresh()
     overlay = ui_tutorial.show_tutorial(win, settings=win.settings, mark_seen=False)
     if overlay is not None:
-        overlay.next()                            # step 2: worksheet bar/manager
+        keys = [step["key"] for step in overlay.steps]
+        overlay._show_step(keys.index("worksheet_bar"))
         app.processEvents()
         app.processEvents()
         save_flat(win.grab(), "tutorial.png")

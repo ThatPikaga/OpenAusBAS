@@ -4,16 +4,27 @@
 
 ### Added
 
-- **Dedicated Worksheet Manager tab:** a new **Worksheets** tab (also opened from
-  **Manage worksheets** in the top bar) lists every worksheet with business
-  name, financial year, ABN and Open/Completed status. It can create a
-  worksheet (including when the file has zero worksheets), duplicate a chosen
-  source into a new tax year with a **Copy Income and Expense Categories**
-  checkbox, edit the selected worksheet's business name/ABN/tax year/GST rate
-  in place, mark completed or reopen, filter completed worksheets with
-  **Hide Completed** / **Show All**, delete with row counts, confirmation and a
-  timestamped backup, and import `.qbs` files. Newly created or duplicated
-  worksheets open automatically.
+- **Redesigned single top navigation row:** one clean row replaces the old
+  worksheet toolbar and tab strip. **Worksheets** is the opening page and sits
+  at the far top-left, followed by **Categories**, **Income**, **Expenses**,
+  **Wages**, **BAS**, **Calculator**, **Data Health** and **Reports**, with the
+  OpenAusBAS watermark at the top-right. The active worksheet is shown in the
+  status bar, and all worksheet management now lives only on the Worksheets
+  page.
+- **Full-page Worksheet Manager:** the **Worksheets** page is a polished
+  manager with a **WORKSHEET MANAGER** header, a **Show All** / **Hide
+  Completed** segmented toggle and **Import .qbs**. Its left sidebar switches
+  between **New** (New Business, Tax Year, A.B.N. with live checksum, GST %,
+  Cancel/Save), **Duplicate** (source worksheet, New Tax Year, **Copy Income
+  and Expense Categories**, Cancel/Save) and **Edit** (business details). The
+  right table shows **Created**, **Business Name**, **Tax Year**, **ABN** and
+  **GST** with icon actions: **Open** (blue folder, activates the worksheet
+  and switches to the BAS tab), **Done** (green check to mark completed or
+  reopen), **Edit** (orange pencil) and **Delete** (red bin, with row counts,
+  confirmation, a timestamped backup and clearing the active view when
+  needed). Double-clicking a row opens it, **Hide Completed** filters the
+  list, and creating or duplicating a worksheet works even with zero
+  worksheets.
 - **Detailed transaction report views:** the Reports tab now includes
   **Income Transactions**, **Expenses Transactions** and **Wages Transactions**
   with a full-year or quarter picker, full transaction columns and a bold
@@ -41,13 +52,15 @@
 
 ### Changed
 
-- Updated the in-app guided tutorial to 22 steps covering the Worksheet
-  Manager, double-click editing and row Delete, detailed transaction reports
-  and Full export, visible-filter tab exports, the Google Drive conflict
-  chooser and updates.
-- Refreshed all README screenshots (including a new `worksheets.png`) and
-  rewrote the README for the Worksheet Manager, detailed exports and Reports
-  transaction views.
+- Updated the in-app guided tutorial to 22 steps covering the single top
+  navigation row (Worksheets top-left), the redesigned full-page Worksheet
+  Manager (New/Duplicate/Edit sidebar, Show All/Hide Completed, Import .qbs
+  and Open/Done/Edit/Delete row actions), double-click editing and row Delete,
+  detailed transaction reports and Full export, visible-filter tab exports,
+  the Google Drive conflict chooser and updates.
+- Refreshed all README screenshots (including a redesigned `worksheets.png`)
+  and rewrote the README for the single navigation row, full-page Worksheet
+  Manager, detailed exports and Reports transaction views.
 - Version bumped to 0.8.0.
 
 ## 0.7.2

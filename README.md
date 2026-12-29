@@ -110,7 +110,7 @@ Building from a checkout with `./packaging/build-macos.sh` produces both the `.z
 - [Screenshots](#screenshots)
 - [In-depth tutorial and help](#in-depth-tutorial-and-help)
 - [Using the desktop app](#using-the-desktop-app)
-  - [Worksheets](#worksheets)
+  - [Worksheets and the single navigation row](#worksheets-and-the-single-navigation-row)
   - [Categories](#categories)
   - [Income entries](#income-entries)
   - [Expenses](#expenses)
@@ -149,13 +149,13 @@ flowchart LR
 
 ## Features at a glance
 
-- **Complete desktop workflow** — worksheets (with a dedicated Worksheet Manager tab), categories, income, expenses, wages, repeating entries, duplicate confirmation, Data Health checks, reports, detailed exports and a scratch BAS calculator, all on one `.qbs` file.
-- **First-run guided walkthrough and built-in help** — a 22-step, chapter-based tutorial with rich scrollable text, keyboard controls and real-widget spotlights. It shows once on first launch, remembers `tutorial_seen`, and can be replayed from **Settings → Tutorial**.
+- **Complete desktop workflow** — a single top navigation row (**Worksheets** first, then Categories, Income, Expenses, Wages, BAS, Calculator, Data Health and Reports), a full-page Worksheet Manager, categories, income, expenses, wages, repeating entries, duplicate confirmation, Data Health checks, reports, detailed exports and a scratch BAS calculator, all on one `.qbs` file.
+- **First-run guided walkthrough and built-in help** — a 22-step, chapter-based tutorial with rich scrollable text, keyboard controls and real-widget spotlights on the navigation row, Worksheet Manager and every data page. It shows once on first launch, remembers `tutorial_seen`, and can be replayed from **Settings → Tutorial**.
 - **Light and dark themes, seven layouts, UI styles and Qt styles** — Classic (default), Emerald, Compact, Ocean, Sunset, Violet and High Contrast, plus independent Rounded, Flat, Sharp and Outlined UI styles and a selectable Qt widget style (System default, Fusion, Windows, etc.). Switched from the half-moon/sun button or Settings, and remembered per user.
 - **Duplicate confirmation** — adding or editing an income, expense, wage or category that matches an existing entry shows the existing date, name and amount and asks whether to keep the duplicate anyway, including inline and repeating entries.
 - **Subtle sound effects** — optional click, success and delete sounds, toggled in Settings and silent on headless/audio-less machines.
 - **Classic BAS/GST/PAYG Calculator panel** — a scratch GST, PAYG and owe/owed calculator with WET, LCT, FBT, fuel tax credit and PAYG instalment fields, live workings, copy summary and PDF export.
-- **Worksheet Manager** — one worksheet per business per financial year, managed from the dedicated **Worksheets** tab (or the top-bar **Manage worksheets** button): create a worksheet (even when none exist), duplicate a source into a new tax year with optional **Copy Income and Expense Categories**, edit business/ABN/tax year/GST details, mark completed or reopen, hide completed worksheets, delete with row counts, confirmation and a timestamped backup, and import `.qbs` files. New worksheets clone the table columns so the file stays compatible with other BAS software.
+- **Full-page Worksheet Manager** — one worksheet per business per financial year, managed only from the opening **Worksheets** page at the far top-left of the single navigation row. The header shows **WORKSHEET MANAGER** with a **Show All** / **Hide Completed** segmented toggle and **Import .qbs**; the sidebar switches between **New**, **Duplicate** and **Edit** modes (New business, Tax year, A.B.N. with live checksum, GST %, Cancel/Save; duplicate source, New Tax Year and **Copy Income and Expense Categories**; edit business details). The right table lists **Created**, **Business Name**, **Tax Year**, **ABN** and **GST** with icon actions: **Open** (blue folder, activates the worksheet and switches to the BAS tab), **Done** (green check to mark completed or reopen), **Edit** (orange pencil) and **Delete** (red bin, with row counts, confirmation, a timestamped backup and clearing the active view when needed). Double-clicking a row opens it, **Hide Completed** filters the list, and the status bar always names the active worksheet. New worksheets clone table columns so the file stays compatible with other BAS software.
 - **Categories** — income, expense and employee lists with GST, business-use %, capital and super defaults. Renaming a category updates every matching transaction in that worksheet; deleting a category leaves transactions intact.
 - **Entry** — income and expense panels with live GST arithmetic, split columns for GST, GST-free and export income, business-use percentages, repeating dates, notes, period filter and search; wages have their own Add dialog with PAYG withholding and superannuation. There is no **Edit** button: double-click a row to edit it, and **Delete** removes the highlighted row on all three tabs.
 - **Reports** — summary reports for income, expenses, wages, superannuation or profit & loss (monthly, quarterly or annual; GST inclusive, GST exclusive or GST only; unused categories and employees hidden), plus detailed **Income Transactions**, **Expenses Transactions** and **Wages Transactions** views with totals. Every report exports to PDF, CSV or HTML, and **Full export** writes all three detailed transaction types combined as PDF or CSV.
@@ -180,7 +180,7 @@ All screenshots use invented demo data for **Kangaroo Coast Coffee Roasters** an
     <td width="50%"><img src="docs/screenshots/reports.png" alt="Detailed Income Transactions report with totals and Full export button"><br><sub><b>Reports</b> — detailed transaction views and Full export</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/worksheets.png" alt="Worksheets tab with Worksheet Manager list, actions and create, duplicate and edit forms"><br><sub><b>Worksheet Manager</b> — new, duplicate, edit, complete, filter, delete and import</sub></td>
+    <td width="50%"><img src="docs/screenshots/worksheets.png" alt="Redesigned full-page Worksheet Manager with Show All/Hide Completed toggle, Import .qbs, New/Duplicate/Edit sidebar and worksheet table with action icons"><br><sub><b>Worksheet Manager</b> — full-page New/Duplicate/Edit sidebar, row actions, Hide Completed and Import .qbs</sub></td>
     <td width="50%"><img src="docs/screenshots/categories.png" alt="Categories tab with income, expense and employee lists"><br><sub><b>Categories</b> — GST flag, business use %, super %</sub></td>
   </tr>
   <tr>
@@ -192,7 +192,7 @@ All screenshots use invented demo data for **Kangaroo Coast Coffee Roasters** an
     <td width="50%"><img src="docs/screenshots/calculator.png" alt="Calculator tab with GST, PAYG, amounts owed and payment or refund"><br><sub><b>Calculator</b> — scratch BAS/GST/PAYG panel with live workings</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/tutorial.png" alt="In-app tutorial card with chapter label, progress and rich help text"><br><sub><b>Tutorial</b> — the in-app guided walkthrough and help tour</sub></td>
+    <td width="50%"><img src="docs/screenshots/tutorial.png" alt="In-app tutorial step highlighting the new single navigation row with chapter label, progress and rich help text"><br><sub><b>Tutorial</b> — the in-app guided walkthrough over the new navigation and Worksheets page</sub></td>
     <td width="50%"></td>
   </tr>
 </table>
@@ -202,7 +202,7 @@ All screenshots use invented demo data for **Kangaroo Coast Coffee Roasters** an
 <table>
   <tr>
     <td width="50%"><img src="docs/screenshots/dialog-first-run.png" alt="Welcome dialog asking where to keep BAS data"><br><sub><b>First run</b> — choose where your data lives</sub></td>
-    <td width="50%"><img src="docs/screenshots/dialog-new-worksheet.png" alt="New worksheet dialog with business name, ABN, tax year and GST rate"><br><sub><b>New worksheet</b> — one per business per year</sub></td>
+    <td width="50%"><img src="docs/screenshots/dialog-new-worksheet.png" alt="New worksheet details with business name, ABN, tax year and GST rate"><br><sub><b>New worksheet</b> — business name, ABN, tax year and GST rate</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/dialog-income.png" alt="Edit income transaction dialog"><br><sub><b>Income entry</b> — GST worked out as you type</sub></td>
@@ -231,7 +231,7 @@ All screenshots use invented demo data for **Kangaroo Coast Coffee Roasters** an
 
 The desktop app includes a built-in guided walkthrough that is designed to double as a compact user guide. It is not a slideshow of marketing copy: each step targets the real control on the main window, switches to the relevant tab, and explains what the fields mean and how they flow into the BAS.
 
-- **22 steps across 8 chapters** plus a wrap-up checklist: getting started and data folders, the worksheet selector and dedicated **Worksheet Manager** tab, categories, income/expenses/wages with double-click editing and row Delete, repeating entries and duplicate checks, BAS fields and extras, Data Health, Calculator, summary reports, detailed transaction reports and **Full export**, visible-filter PDF/CSV exports, files and backups, Google Drive sync with its conflict chooser, Settings, and updates.
+- **22 steps across 8 chapters** plus a wrap-up checklist: getting started and data folders, the single top navigation row with **Worksheets** at the far top-left and the active worksheet in the status bar, the full-page **Worksheet Manager** (header with **Show All**/**Hide Completed** and **Import .qbs**, sidebar **New**/**Duplicate**/**Edit** modes, table columns and **Open**/**Done**/**Edit**/**Delete** actions, double-click open and backup-on-delete), categories, income/expenses/wages with double-click editing and row Delete, repeating entries and duplicate checks, BAS fields and extras, Data Health, Calculator, summary reports, detailed transaction reports and **Full export**, visible-filter PDF/CSV exports, files and backups, Google Drive sync with its conflict chooser, Settings, and updates.
 - **Rich, scrollable help card** — each step uses headings, bullet lists, bold terms and paragraphs inside a height-limited scroll area, so longer explanations fit on small windows without pushing the buttons off-screen.
 - **Clear navigation** — **Back**, **Next**, **Skip** and a final **Done** button, plus Left/Right/Enter and Esc keyboard controls. A chapter label, "Step X of Y" counter and progress bar show where you are.
 - **Accessible and offscreen-safe** — buttons have tooltips and accessible names, the card and body expose accessibility labels for screen readers, and the overlay works under `QT_QPA_PLATFORM=offscreen` for tests and CI.
@@ -252,20 +252,23 @@ On first launch OpenAusBAS checks for an existing `.qbs` file. If there is none,
 
 If no data file exists yet, OpenAusBAS creates `data/OpenAusBAS.qbs` and asks for your first worksheet. The root can always be overridden with the `OPEN_AUS_BAS_HOME` environment variable. Nothing is ever written inside the app bundle.
 
-### Worksheets
+### Worksheets and the single navigation row
 
-The **Worksheet** selector in the top bar switches every tab to a different business/financial year in the current file. The **Manage worksheets** button beside it (and the dedicated **Worksheets** tab) opens the Worksheet Manager.
+The desktop window has one top navigation row: **Worksheets** (the opening page and far-left button), then **Categories**, **Income**, **Expenses**, **Wages**, **BAS**, **Calculator**, **Data Health** and **Reports**, with the OpenAusBAS watermark at the top-right. Clicking any button switches every page to that worksheet's business and financial year. The active worksheet's label, ABN and open/complete state are shown in the **status bar**.
 
-The **Worksheets** tab lists every worksheet with business name, financial year, ABN and **Open** or **Completed** status:
+All worksheet management happens on the full-page **Worksheets** page (**WORKSHEET MANAGER**):
 
-- **Open** activates the selected worksheet across every tab; double-clicking a row also opens it. A newly created or duplicated worksheet opens automatically.
-- **New worksheet** card creates a worksheet from scratch — this works even when the file has zero worksheets. Enter **Business name**, **ABN**, **Tax year** (financial year ending 30 June, e.g. FY ending 2025 = 2024-25) and **GST rate** (default 10%). The ABN field displays a live checksum tick/cross using the modulus-89 check; it validates format only, not business registration. New worksheets clone table columns from an existing worksheet so other BAS software can still open the file.
-- **Duplicate worksheet** card chooses a **Source worksheet**, a **New tax year**, and whether to tick **Copy Income and Expense Categories** (income, expense and employee lists are copied; transactions are not).
-- **Edit selected worksheet** changes the business name, ABN, tax year and GST rate in place without renaming tables or losing transactions.
-- **Mark Completed** / **Reopen** toggles a worksheet's completed state. **Hide Completed** filters completed worksheets out of the list and changes to **Show All** to bring them back.
-- **Delete worksheet** shows how many income, expense, wage and category rows will be removed, asks for confirmation, and saves a timestamped backup in `backups/` before dropping the worksheet's tables. Deleting the last worksheet clears every view, disables worksheet actions and shows the no-worksheet banner until you create or import another one.
+- **Header:** the **WORKSHEET MANAGER** title, a **Show All** / **Hide Completed** segmented toggle, and an **Import .qbs** action. **Hide Completed** filters completed worksheets out of the table; **Show All** brings them back.
+- **Left sidebar:** segmented **New**, **Duplicate** and **Edit** modes.
+  - **New:** **New Business**, **Tax Year** (financial year ending 30 June, e.g. FY ending 2025 = 2024-25), **A.B.N.** (with a live green tick/red cross from the modulus-89 checksum — format only, not registration), **GST %** (default 10%), **Cancel** and **Save**. This works even when the file has zero worksheets. New worksheets clone table columns from an existing worksheet so other BAS software can still open the file.
+  - **Duplicate:** choose a **Source worksheet**, **New Tax Year**, and whether to tick **Copy Income and Expense Categories** (income, expense and employee lists are copied; transactions are not), then **Cancel** or **Save**.
+  - **Edit:** change the business name, ABN, tax year and GST rate in place without renaming tables or losing transactions, then **Cancel** or **Save**.
+- **Right table:** columns **Created**, **Business Name**, **Tax Year**, **ABN** and **GST**, followed by four icon action columns per row:
+  - **Open** (blue folder) activates the worksheet and switches to the **BAS** tab. Double-clicking any row also opens it. A newly created or duplicated worksheet becomes the active worksheet automatically.
+  - **Done** (green check) toggles **Mark Completed** / **Reopen** for that worksheet.
+  - **Edit** (orange pencil) selects the row and opens it in the sidebar's **Edit** mode.
+  - **Delete** (red bin) shows how many income, expense, wage and category rows will be removed, asks for confirmation, and saves a timestamped backup in `backups/` before dropping the worksheet's tables. Deleting the active worksheet switches to a remaining one, or clears every view and shows the no-worksheet banner if none remain.
 - **Import .qbs** lets you choose another file, copies it into `data/`, opens it and switches the window title to the new file. Your original file is untouched unless you import from the same path.
-- The top bar also has **New worksheet**, **Delete worksheet** and **Import .qbs** shortcuts for the same actions on the active worksheet.
 
 A worksheet's label is shown as `YYYY-YY  Business Name`; the status bar shows business, financial year, ABN and open/complete state.
 
@@ -552,8 +555,8 @@ open_ausbas/
   pdf.py            dependency-free PDF 1.4 writer (tables, details, sections)
   calculator.py     pure BAS calculator (no Qt)
   gui_qt.py         main window, tabs, dialogs, first launch and startup hooks
-  ui_tutorial.py    in-app guided walkthrough/help overlay (22 rich steps)
-  ui_worksheets.py  Worksheet Manager tab (new, duplicate, edit, complete, delete, import)
+  ui_tutorial.py    in-app guided walkthrough/help overlay (22 rich steps targeting the nav row and Worksheet Manager)
+  ui_worksheets.py  full-page Worksheet Manager (single nav page: New/Duplicate/Edit sidebar, Show All/Hide Completed, Import .qbs, Open/Done/Edit/Delete row actions)
   ui_calculator.py  Calculator tab
   ui_health.py      Data Health tab
   ui_settings.py    Settings dialog (themes, UI style, Qt style, sound, cloud, tutorial)
@@ -588,7 +591,7 @@ The demo workbook uses ABN 51 824 753 556, the ATO's checksum-valid sample, beca
 - **Windows SmartScreen blocks the `.exe`.** The executable is unsigned: choose **More info** → **Run anyway**.
 - **Linux shows no window or a Qt platform plugin error.** Try the X11 backend: `QT_QPA_PLATFORM=xcb ./OpenAusBAS`. Qt 6 may need `libxcb-cursor` on some distributions.
 - **Where did it put my file?** `~/Documents/OpenAusBAS/data/` for packaged installs, never next to the app bundle. Point `OPEN_AUS_BAS_HOME` elsewhere to keep records on another disk.
-- **"No worksheet open" after deleting a worksheet.** That is expected when the last worksheet is removed: all views clear and worksheet actions become safe no-ops. Create a new worksheet from the **Worksheets** tab (or top-bar **New worksheet**) or **Import .qbs**.
+- **"No worksheet open" after deleting a worksheet.** That is expected when the last worksheet is removed: all views clear and worksheet actions become safe no-ops. Create a new worksheet in the **New** sidebar mode on the **Worksheets** page, or use **Import .qbs** in its header.
 - **"Sign in with Google is not configured in this build."** This build has no bundled OAuth credentials. Release builders should follow [Publisher setup](#google-drive-sync); end users never enter a Client ID or secret.
 - **Google Drive sync fails or TLS/certificate errors appear.** Use a current release (0.7.1+ bundles the certifi CA store), check your network/proxy and try **Sync now**. If both desktop and mobile changed, the app asks which copy to keep before replacing anything and saves the copy not kept in `backups/` as `openausbas-conflict-*.qbs` or `openausbas-remote-conflict-*.qbs`.
 - **An update could not install in place.** Running from source, a read-only folder, or a missing asset falls back to the release page; download the per-OS asset manually from [Downloads](#downloads).
@@ -606,11 +609,11 @@ The demo workbook uses ABN 51 824 753 556, the ATO's checksum-valid sample, beca
 
 **Is it tax advice?** No. It applies the arithmetic in `rules.json` to the rows you enter. You and your accountant remain responsible for classification, dates, GST treatment and the final lodged figures.
 
-**Where is the worksheet manager?** It is the dedicated **Worksheets** tab, opened from **Manage worksheets** in the top bar or the Worksheets tab itself. There you can open, create, duplicate (optionally copying Income and Expense Categories), edit business details, mark completed/reopen, hide completed worksheets, delete with confirmation/backup, and import `.qbs` files. The top bar **Worksheet** selector and its **New worksheet**, **Delete worksheet** and **Import .qbs** shortcuts remain available for quick access.
+**Where is the worksheet manager?** It is the opening **Worksheets** page, the far-left button in the single top navigation row. The full-page **WORKSHEET MANAGER** has **Show All** / **Hide Completed** and **Import .qbs** in its header, a **New** / **Duplicate** / **Edit** sidebar, and a table with **Open**, **Done**, **Edit** and **Delete** icon actions. Open a row (or double-click) to switch to it and the BAS tab; done toggles completed/reopen; edit changes business details; delete confirms, backs up and clears the active view when needed. All worksheet management happens on this page, and the active worksheet is shown in the status bar.
 
-**Can I keep several businesses or financial years in one `.qbs`?** Yes. Each worksheet is one business for one financial year ending 30 June; the selector switches all tabs. Use **New worksheet** to start fresh, or **Duplicate worksheet** in the Worksheets tab and tick **Copy Income and Expense Categories** to reuse lists for a new tax year.
+**Can I keep several businesses or financial years in one `.qbs`?** Yes. Each worksheet is one business for one financial year ending 30 June; the navigation row switches all tabs to the active worksheet. Use **New** on the Worksheets page to start fresh, or **Duplicate** and tick **Copy Income and Expense Categories** to reuse lists for a new tax year.
 
-**Can it open files from other BAS software?** Yes, if the `.qbs` is a SQLite database with that schema. Use **Import .qbs**; OpenAusBAS copies it into `data/`, backs it up before the first change and preserves its table/column structure when adding worksheets.
+**Can it open files from other BAS software?** Yes, if the `.qbs` is a SQLite database with that schema. Use **Import .qbs** in the Worksheets page header; OpenAusBAS copies it into `data/`, opens it, backs it up before the first change and preserves its table/column structure when adding worksheets.
 
 **What is a `.qbs` file?** A plain SQLite 3 database with a `bas` worksheet table, per-worksheet income/expense/wage/extras/categories tables and a `preferences` table. You can inspect it with any SQLite tool.
 

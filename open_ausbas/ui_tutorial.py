@@ -187,92 +187,110 @@ def build_steps(win):
         {
             "key": "worksheet_bar",
             "chapter": "Chapter 2 \u00b7 Worksheets",
-            "title": "Choose and manage worksheets",
+            "title": "One navigation row for every page",
             "body": (
-                "## One worksheet per business per financial year\n"
-                "The **Worksheet** selector at the top switches every tab to "
-                "that year and business.\n"
-                "- **Manage worksheets** opens the dedicated **Worksheets** "
-                "tab, the full worksheet manager described on the next step.\n"
-                "- **New worksheet** opens the worksheet dialog.\n"
-                "- **Delete worksheet** shows the row counts, asks for "
-                "confirmation, and saves a timestamped backup in backups/ "
-                "before removing the active worksheet's tables.\n"
-                "- **Import .qbs** copies a chosen file into data/ (or opens "
-                "it in place if it is already there) and switches to it."
+                "## Worksheets is the opening page\n"
+                "OpenAusBAS uses a single top navigation row. **Worksheets** "
+                "sits at the far top-left and opens first; to its right are "
+                "**Categories**, **Income**, **Expenses**, **Wages**, "
+                "**BAS**, **Calculator**, **Data Health** and **Reports**. "
+                "The OpenAusBAS watermark sits at the top-right.\n"
+                "- **Switch pages:** click any navigation button to change "
+                "tab. The active button is highlighted, and the current "
+                "worksheet is always named in the **status bar** along the "
+                "bottom of the window.\n"
+                "- **All worksheet management lives on the Worksheets page:** "
+                "creating, duplicating, editing, completing, deleting and "
+                "importing worksheets happen only in the full-page Worksheet "
+                "Manager covered in the next two steps.\n"
+                "- **Every tab follows the active worksheet:** open a "
+                "worksheet from Worksheet Manager and Categories, Income, "
+                "Expenses, Wages, BAS, Calculator, Data Health and Reports "
+                "all switch to that business and financial year."
             ),
             "tab": None,
             "target": lambda w: [
-                getattr(w, "pick", None),
-                getattr(w, "manage_btn", None),
-                getattr(w, "new_btn", None),
-                getattr(w, "del_btn", None),
-                getattr(w, "import_btn", None),
+                (getattr(w, "nav_buttons", {}) or {}).get(title)
+                for title in getattr(w, "nav_order", [])
             ],
         },
         {
             "key": "worksheet_dialog",
             "chapter": "Chapter 2 \u00b7 Worksheets",
-            "title": "Worksheet details",
+            "title": "New worksheet details in the sidebar",
             "body": (
                 "## Business, ABN, tax year and GST rate\n"
-                "- **Business name** labels the worksheet and seeds its "
+                "The **Worksheets** page opens in **New** mode, with the form "
+                "in the left sidebar. It works even when the file has zero "
+                "worksheets.\n"
+                "- **New Business** labels the worksheet and seeds its "
                 "internal table names.\n"
-                "- **ABN** shows a green tick or red cross using the "
-                "modulus-89 checksum. That checks the format only; it does "
-                "not confirm the business is registered.\n"
-                "- **Tax year** is the financial year ending 30 June (FY "
+                "- **Tax Year** is the financial year ending 30 June (FY "
                 "ending 2025 means 2024-25). Quarters run Jul-Sep, Oct-Dec, "
                 "Jan-Mar and Apr-Jun.\n"
-                "- **GST rate** defaults to 10% and is used for GST on income "
-                "and expenses. Change it only if this worksheet genuinely uses "
-                "another rate.\n"
-                "- **Copy categories** copies category and employee lists "
-                "from the current worksheet. When a worksheet already exists, "
-                "its table columns are cloned so the file stays compatible "
-                "with other BAS software. The same details can also be "
-                "entered in the **Worksheets** tab's New worksheet card, "
-                "including when no worksheet exists yet."
-            ),
-            "tab": None,
-            "target": lambda w: [getattr(w, "new_btn", None)],
-        },
-        {
-            "key": "worksheet_manager",
-            "chapter": "Chapter 2 \u00b7 Worksheets",
-            "title": "Worksheet Manager tab",
-            "body": (
-                "## Create, duplicate, edit, complete, delete and import\n"
-                "The **Worksheets** tab is the **Worksheet Manager** (also "
-                "opened by **Manage worksheets** in the top bar). It lists "
-                "every worksheet in the file with its business name, financial "
-                "year, ABN and Open or Completed status.\n"
-                "- **Open** activates the selected row; double-clicking a row "
-                "also opens it. A newly created or duplicated worksheet opens "
-                "automatically.\n"
-                "- **New worksheet** card creates a worksheet from scratch "
-                "— it works even from zero worksheets. Choose **Duplicate "
-                "worksheet** to copy an existing source into a new tax year; "
-                "tick **Copy Income and Expense Categories** to bring the "
-                "income, expense and employee category lists across too.\n"
-                "- **Edit selected worksheet** changes the business name, "
-                "ABN, tax year and GST rate without renaming the underlying "
-                "tables or losing transactions.\n"
-                "- **Mark Completed** / **Reopen** flips the status. **Hide "
-                "Completed** filters completed worksheets out of the list and "
-                "turns into **Show All** to bring them back.\n"
-                "- **Delete worksheet** shows row counts, asks for "
-                "confirmation and saves a timestamped backup in backups/. "
-                "Deleting the last worksheet clears every view and shows the "
-                "no-worksheet banner until you create or import one.\n"
-                "- **Import .qbs** copies another workbook into data/ and "
-                "opens it."
+                "- **A.B.N.** shows a live green tick or red cross using the "
+                "modulus-89 checksum. That checks the format only; it does "
+                "not confirm the business is registered.\n"
+                "- **GST %** defaults to 10% and is used for GST on income "
+                "and expenses. Change it only if this worksheet genuinely "
+                "uses another rate.\n"
+                "- **Cancel** clears the form and **Save** creates the "
+                "worksheet and selects it in the table. New worksheets keep "
+                "table columns compatible with other BAS software. The same "
+                "sidebar switches to **Duplicate** and **Edit** modes."
             ),
             "tab": "Worksheets",
             "target": lambda w: [
                 getattr(getattr(w, "worksheets_tab", None), attr, None)
-                for attr in ("hide_completed_btn", "open_btn", "complete_btn",
-                             "delete_btn", "import_btn", "table")
+                for attr in ("sidebar", "new_mode_btn", "new_business",
+                             "new_year", "new_abn", "new_gst", "new_save_btn",
+                             "new_cancel_btn")
+            ],
+        },
+        {
+            "key": "worksheet_manager",
+            "chapter": "Chapter 2 \u00b7 Worksheets",
+            "title": "Worksheet Manager: every worksheet action",
+            "body": (
+                "## The full-page manager for every worksheet\n"
+                "The **Worksheets** page is the **WORKSHEET MANAGER**. Its "
+                "header has the title, a **Show All** / **Hide Completed** "
+                "segmented toggle and an **Import .qbs** action. The left "
+                "sidebar has **New**, **Duplicate** and **Edit** modes; the "
+                "right table lists every worksheet in the file.\n"
+                "- **Table columns:** **Created**, **Business Name**, **Tax "
+                "Year**, **ABN** and **GST**, followed by four icon action "
+                "columns on every row.\n"
+                "- **Open:** the blue folder icon (or double-clicking any "
+                "row) activates that worksheet and switches to the **BAS** "
+                "tab. Creating or duplicating a worksheet selects it "
+                "automatically.\n"
+                "- **Done:** the green check icon toggles between **Mark "
+                "Completed** and **Reopen** on the selected worksheet. "
+                "**Hide Completed** filters completed rows out of the table; "
+                "**Show All** brings them back.\n"
+                "- **Edit:** the orange pencil icon selects the row and opens "
+                "the sidebar's **Edit** mode with its business name, ABN, "
+                "tax year and GST rate. **Save** keeps all tables and "
+                "transactions; **Cancel** returns to New mode.\n"
+                "- **Duplicate:** choose a **Source worksheet**, a **New tax "
+                "year**, and optionally tick **Copy Income and Expense "
+                "Categories** to copy the income, expense and employee lists "
+                "too (transactions are not copied), then **Save**.\n"
+                "- **Delete:** the red bin icon shows the income, expense, "
+                "wage and category row counts, asks for confirmation and "
+                "saves a timestamped backup in backups/ before removing the "
+                "worksheet. Deleting the active worksheet selects a remaining "
+                "one, or clears every view if it was the last worksheet.\n"
+                "- **Import .qbs:** copies another workbook into data/, opens "
+                "it and makes it the active worksheet. The status bar always "
+                "names the active worksheet."
+            ),
+            "tab": "Worksheets",
+            "target": lambda w: [
+                getattr(getattr(w, "worksheets_tab", None), attr, None)
+                for attr in ("banner", "show_all_btn", "hide_completed_btn",
+                             "import_btn", "sidebar", "table")
             ],
         },
         {
@@ -793,10 +811,11 @@ def build_steps(win):
             "title": "You're ready to go",
             "body": (
                 "## Quick checklist\n"
-                "- Create, duplicate or import a worksheet in the "
-                "**Worksheets** tab or the top bar, add your categories, then "
-                "enter income, expenses and wages. Double-click a row to edit "
-                "it; **Delete** removes the highlighted row.\n"
+                "- Create, duplicate or import a worksheet on the "
+                "**Worksheets** page (the far-left tab in the single "
+                "navigation row), add your categories, then enter income, "
+                "expenses and wages. Double-click a row to edit it; "
+                "**Delete** removes the highlighted row.\n"
                 "- Use repeating entries for regular bills and check the "
                 "duplicate prompt before saving.\n"
                 "- Review BAS (quarterly or Annual), resolve anything on Data "

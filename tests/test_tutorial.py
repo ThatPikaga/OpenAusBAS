@@ -150,14 +150,24 @@ class TestTutorial(unittest.TestCase):
                 "HTML", "backups/", "exports/", "openausbas-sync.qbs",
                 "Sync now", "Disconnect", "conflict", "no OpenAusBAS server",
                 "Classic", "Qt widget style", "Sound", "Update now", "Later",
-                "GitHub", "Tutorial", "Manage worksheets", "Worksheet Manager",
-                "Hide Completed", "Show All", "Copy Income and Expense Categories",
-                "Mark Completed", "Reopen", "double-click", "no Edit button",
+                "GitHub", "Tutorial", "single top navigation row",
+                "far top-left", "Categories", "Income", "Expenses", "Wages",
+                "BAS", "Calculator", "Data Health", "Reports",
+                "OpenAusBAS watermark", "status bar", "WORKSHEET MANAGER",
+                "Worksheet Manager", "Show All", "Hide Completed",
+                "Import .qbs", "Copy Income and Expense Categories",
+                "Mark Completed", "Reopen", "blue folder icon",
+                "green check icon", "orange pencil icon", "red bin icon",
+                "switches to the **BAS**", "Created", "Business Name",
+                "Tax Year", "ABN", "GST", "double-click", "no Edit button",
                 "highlighted row", "Full export", "Income Transactions",
                 "Expenses Transactions", "Wages Transactions", "Totals",
                 "unused", "search", "Use this device", "Use Google Drive",
                 "Not now"):
             self.assertIn(term, combined, f"tutorial missing {term!r}")
+        for stale in ("Manage worksheets", "Worksheet** selector",
+                      "New worksheet** card", "stacked"):
+            self.assertNotIn(stale, combined, f"tutorial still mentions {stale!r}")
         chapters = {step.get("chapter") for step in overlay.steps}
         self.assertGreaterEqual(len(chapters), 8)
         overlay.skip()
@@ -207,6 +217,7 @@ class TestTutorial(unittest.TestCase):
 
     def test_steps_target_real_widgets(self):
         overlay = ui_tutorial.show_tutorial(self.win, self.settings)
+        keys = [step["key"] for step in overlay.steps]
         for i, step in enumerate(overlay.steps):
             overlay._show_step(i)
             self.app.processEvents()
@@ -216,6 +227,24 @@ class TestTutorial(unittest.TestCase):
                 self.assertFalse(
                     overlay.spot_rect.isNull(),
                     f"step {step['key']} has no spotlight target")
+        manager = self.win.worksheets_tab
+        nav_targets = overlay.steps[keys.index("worksheet_bar")]["target"](
+            self.win)
+        self.assertEqual(
+            [w.text() for w in nav_targets],
+            self.win.nav_order)
+        new_targets = overlay.steps[keys.index("worksheet_dialog")]["target"](
+            self.win)
+        for widget in (manager.new_business, manager.new_year,
+                       manager.new_abn, manager.new_gst,
+                       manager.new_save_btn):
+            self.assertIn(widget, new_targets)
+        manager_targets = overlay.steps[keys.index("worksheet_manager")][
+            "target"](self.win)
+        for widget in (manager.table, manager.sidebar,
+                       manager.show_all_btn, manager.hide_completed_btn,
+                       manager.import_btn):
+            self.assertIn(widget, manager_targets)
         overlay.skip()
 
     def test_replay_from_settings_even_when_seen(self):
