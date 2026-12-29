@@ -3,8 +3,9 @@
 
     ~/.local/share/openausbas-build/venv/bin/python tools/make_screenshots.py
 
-Writes PNGs into docs/screenshots/ (tabs, dialogs, exports, the Calculator tab
-and the in-app tutorial overlay). Run it with the build virtualenv: the UI grabs
+Writes PNGs into docs/screenshots/ (tabs including Worksheets, dialogs,
+exports, the Calculator tab and the in-app tutorial overlay). Run it with the
+build virtualenv: the UI grabs
 need PySide6, and rendering the exported files needs poppler (pdftoppm) plus
 Chromium.
 
@@ -126,10 +127,13 @@ def save_fitted(source, name):
 
 def _disable_background_network():
     """Screenshots must never trigger an update prompt or fetch ATO rates."""
+    from open_ausbas import gui_qt as gui_mod
     from open_ausbas import rules as rules_mod
     from open_ausbas import ui_update
     ui_update.check_for_updates_on_startup = lambda *a, **k: None
     rules_mod.check_for_update = lambda *a, **k: None
+    gui_mod.App._start_update_check = lambda self: None
+    gui_mod.App._start_rules_check = lambda self: None
 
 
 def gui_shots(app):
@@ -171,6 +175,7 @@ def gui_shots(app):
     app.processEvents()
 
     plan = [("BAS", "bas.png"), ("Categories", "categories.png"),
+            ("Worksheets", "worksheets.png"),
             ("Income", "income.png"), ("Expenses", "expenses.png"),
             ("Wages", "wages.png")]
 
@@ -181,8 +186,10 @@ def gui_shots(app):
         shots[name] = os.path.join(OUT, name)
 
     show("Reports")
-    win._set_report_kind("pl")                   # profit and loss
-    win._set_report_period("annual")
+    win._set_report_kind("income_transactions")  # detailed transaction view
+    win._set_report_period("quarterly")
+    win.pl_period.setCurrentText("Oct-Dec")
+    app.processEvents()
     app.processEvents()
     save_flat(win.grab(), "reports.png")
     shots["reports.png"] = os.path.join(OUT, "reports.png")
@@ -275,9 +282,10 @@ def gui_shots(app):
     app.processEvents()
 
     # ---- in-app tutorial overlay (real widget, step 2 over the window) ---
+    show("Worksheets")                            # manager tab behind the tour
     overlay = ui_tutorial.show_tutorial(win, settings=win.settings, mark_seen=False)
     if overlay is not None:
-        overlay.next()                            # step 2: Income entry/edit
+        overlay.next()                            # step 2: worksheet bar/manager
         app.processEvents()
         app.processEvents()
         save_flat(win.grab(), "tutorial.png")

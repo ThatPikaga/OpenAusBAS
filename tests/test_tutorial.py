@@ -108,8 +108,8 @@ class TestTutorial(unittest.TestCase):
     def test_next_back_and_done_step(self):
         overlay = ui_tutorial.show_tutorial(self.win, self.settings)
         total = len(overlay.steps)
-        self.assertGreaterEqual(total, 16)
-        self.assertLessEqual(total, 22)
+        self.assertGreaterEqual(total, 20)
+        self.assertLessEqual(total, 24)
         self.assertFalse(overlay.back_btn.isEnabled())
         overlay.next_btn.click()
         self.assertEqual(overlay.index, 1)
@@ -130,11 +130,11 @@ class TestTutorial(unittest.TestCase):
         overlay = ui_tutorial.show_tutorial(self.win, self.settings)
         keys = [step["key"] for step in overlay.steps]
         for key in ("welcome", "worksheet_bar", "worksheet_dialog",
-                    "categories_overview", "category_fields", "income",
-                    "expenses", "wages", "repeats", "bas_overview",
-                    "bas_extras", "data_health", "calculator", "reports",
-                    "exports", "files", "cloud_sync", "settings", "updates",
-                    "finish"):
+                    "worksheet_manager", "categories_overview",
+                    "category_fields", "income", "expenses", "wages",
+                    "repeats", "bas_overview", "bas_extras", "data_health",
+                    "calculator", "reports", "report_transactions", "exports",
+                    "files", "cloud_sync", "settings", "updates", "finish"):
             self.assertIn(key, keys)
         combined = "\n".join(str(step.get("body", ""))
                              for step in overlay.steps)
@@ -150,7 +150,13 @@ class TestTutorial(unittest.TestCase):
                 "HTML", "backups/", "exports/", "openausbas-sync.qbs",
                 "Sync now", "Disconnect", "conflict", "no OpenAusBAS server",
                 "Classic", "Qt widget style", "Sound", "Update now", "Later",
-                "GitHub", "Tutorial"):
+                "GitHub", "Tutorial", "Manage worksheets", "Worksheet Manager",
+                "Hide Completed", "Show All", "Copy Income and Expense Categories",
+                "Mark Completed", "Reopen", "double-click", "no Edit button",
+                "highlighted row", "Full export", "Income Transactions",
+                "Expenses Transactions", "Wages Transactions", "Totals",
+                "unused", "search", "Use this device", "Use Google Drive",
+                "Not now"):
             self.assertIn(term, combined, f"tutorial missing {term!r}")
         chapters = {step.get("chapter") for step in overlay.steps}
         self.assertGreaterEqual(len(chapters), 8)
@@ -167,7 +173,8 @@ class TestTutorial(unittest.TestCase):
         self.assertEqual(overlay.body_label.textFormat(),
                          Qt.TextFormat.RichText)
         # Move to a long multi-section step and check rich markup.
-        overlay._show_step(10)
+        keys = [step["key"] for step in overlay.steps]
+        overlay._show_step(keys.index("bas_extras"))
         self.app.processEvents()
         body = overlay.body_label.text()
         self.assertIn("<p", body)

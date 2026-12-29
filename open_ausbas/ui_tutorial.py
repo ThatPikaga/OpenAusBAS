@@ -192,18 +192,19 @@ def build_steps(win):
                 "## One worksheet per business per financial year\n"
                 "The **Worksheet** selector at the top switches every tab to "
                 "that year and business.\n"
+                "- **Manage worksheets** opens the dedicated **Worksheets** "
+                "tab, the full worksheet manager described on the next step.\n"
                 "- **New worksheet** opens the worksheet dialog.\n"
                 "- **Delete worksheet** shows the row counts, asks for "
                 "confirmation, and saves a timestamped backup in backups/ "
-                "before removing that worksheet's tables.\n"
+                "before removing the active worksheet's tables.\n"
                 "- **Import .qbs** copies a chosen file into data/ (or opens "
-                "it in place if it is already there) and switches to it.\n"
-                "The top bar is the worksheet manager: there is no separate "
-                "manager page."
+                "it in place if it is already there) and switches to it."
             ),
             "tab": None,
             "target": lambda w: [
                 getattr(w, "pick", None),
+                getattr(w, "manage_btn", None),
                 getattr(w, "new_btn", None),
                 getattr(w, "del_btn", None),
                 getattr(w, "import_btn", None),
@@ -229,10 +230,50 @@ def build_steps(win):
                 "- **Copy categories** copies category and employee lists "
                 "from the current worksheet. When a worksheet already exists, "
                 "its table columns are cloned so the file stays compatible "
-                "with other BAS software."
+                "with other BAS software. The same details can also be "
+                "entered in the **Worksheets** tab's New worksheet card, "
+                "including when no worksheet exists yet."
             ),
             "tab": None,
             "target": lambda w: [getattr(w, "new_btn", None)],
+        },
+        {
+            "key": "worksheet_manager",
+            "chapter": "Chapter 2 \u00b7 Worksheets",
+            "title": "Worksheet Manager tab",
+            "body": (
+                "## Create, duplicate, edit, complete, delete and import\n"
+                "The **Worksheets** tab is the **Worksheet Manager** (also "
+                "opened by **Manage worksheets** in the top bar). It lists "
+                "every worksheet in the file with its business name, financial "
+                "year, ABN and Open or Completed status.\n"
+                "- **Open** activates the selected row; double-clicking a row "
+                "also opens it. A newly created or duplicated worksheet opens "
+                "automatically.\n"
+                "- **New worksheet** card creates a worksheet from scratch "
+                "— it works even from zero worksheets. Choose **Duplicate "
+                "worksheet** to copy an existing source into a new tax year; "
+                "tick **Copy Income and Expense Categories** to bring the "
+                "income, expense and employee category lists across too.\n"
+                "- **Edit selected worksheet** changes the business name, "
+                "ABN, tax year and GST rate without renaming the underlying "
+                "tables or losing transactions.\n"
+                "- **Mark Completed** / **Reopen** flips the status. **Hide "
+                "Completed** filters completed worksheets out of the list and "
+                "turns into **Show All** to bring them back.\n"
+                "- **Delete worksheet** shows row counts, asks for "
+                "confirmation and saves a timestamped backup in backups/. "
+                "Deleting the last worksheet clears every view and shows the "
+                "no-worksheet banner until you create or import one.\n"
+                "- **Import .qbs** copies another workbook into data/ and "
+                "opens it."
+            ),
+            "tab": "Worksheets",
+            "target": lambda w: [
+                getattr(getattr(w, "worksheets_tab", None), attr, None)
+                for attr in ("hide_completed_btn", "open_btn", "complete_btn",
+                             "delete_btn", "import_btn", "table")
+            ],
         },
         {
             "key": "categories_overview",
@@ -303,10 +344,12 @@ def build_steps(win):
             "title": "Income entries and GST treatments",
             "body": (
                 "## Record sales in the Income tab\n"
-                "Use **New** on the left to add an income entry, or select a "
-                "row and choose **Edit** (or double-click) to change it. The "
-                "table splits income with GST, GST-free income and export "
-                "income, plus net GST, GST and notes.\n"
+                "Use **New** on the left to add an income entry. There is "
+                "**no Edit button**: double-click any row to open the edit "
+                "dialog. Select a row and click **Delete** to remove the "
+                "highlighted row after confirmation. The table splits income "
+                "with GST, GST-free income and export income, plus net GST, "
+                "GST and notes.\n"
                 "- **Date** and **Category** place the sale in the right "
                 "quarter and report line.\n"
                 "- **Type** sets GST treatment: **Income with GST** extracts "
@@ -331,7 +374,9 @@ def build_steps(win):
             "body": (
                 "## Claim only the business share\n"
                 "The Expenses panel works like the Income panel, with extra "
-                "controls for the business portion and capital purchases.\n"
+                "controls for the business portion and capital purchases. "
+                "Double-click a row to edit it and use **Delete** to remove "
+                "the highlighted row; there is no Edit button.\n"
                 "- **Type:** **Non-Capital Expense** goes to G11 after "
                 "business use is applied; **Capital Expense** goes to G10; "
                 "**GST-Free Expense** is excluded from G11 and from GST "
@@ -358,8 +403,10 @@ def build_steps(win):
             "title": "Wages, PAYG withholding and super",
             "body": (
                 "## Track pay, tax withheld and super\n"
-                "The Wages tab lists wage entries per employee. Select a row "
-                "and use **Add**, **Edit** or **Delete**; the dialog records:\n"
+                "The Wages tab lists wage entries per employee. Use **Add** "
+                "for a new wage, double-click a row to edit it (**no Edit "
+                "button**), or select a row and click **Delete** to remove the "
+                "highlighted row. The wage dialog records:\n"
                 "- **Employee** (pick an existing name or type a new one) "
                 "and **Date**.\n"
                 "- **Wage** \u2014 gross pay for the entry.\n"
@@ -527,29 +574,62 @@ def build_steps(win):
             "chapter": "Chapter 6 \u00b7 Calculator and reports",
             "title": "Reports by category, employee and period",
             "body": (
-                "## Income, expenses, wages, super and profit & loss\n"
+                "## Summary reports keep unused rows out\n"
                 "Choose a report on the left, then a period and GST/tax mode:\n"
-                "- **Kinds:** Income, Expenses, Wages, Superannuation and "
-                "Profit and Loss. Profit & Loss is always GST-exclusive and "
-                "has its own period picker (Full year, Jul-Sep, Oct-Dec, "
-                "Jan-Mar, Apr-Jun).\n"
-                "- **Periods:** Monthly, Quarterly or Annual.\n"
+                "- **Summary kinds:** Income, Expenses, Wages, Superannuation "
+                "and Profit and Loss. Categories or employees with no activity "
+                "in the selected period are hidden so reports stay readable.\n"
+                "- **Periods:** Monthly, Quarterly or Annual. Profit & Loss is "
+                "always GST-exclusive and has its own period picker (Full "
+                "year, Jul-Sep, Oct-Dec, Jan-Mar, Apr-Jun).\n"
                 "- **Modes:** Inc. GST / Ex. GST / GST for income and "
                 "expenses; Inc. Tax / Ex. Tax / Tax Withheld Only for wages; "
                 "disabled for super, which sums the recorded superannuation "
                 "amounts. Bold rows show totals; P&L shows income, expenses "
-                "and net profit or loss.\n"
-                "- **Export:** the Export button offers PDF, CSV or HTML for "
-                "the report on screen, saved to exports/ by default. The "
-                "Income, Expenses and Wages tabs also have their own Export "
-                "PDF and Export CSV buttons for the selected period filter."
+                "and net profit or loss."
             ),
             "tab": "Reports",
             "target": lambda w: [
                 (getattr(w, "report_kind_buttons", {}) or {}).get("income"),
+                (getattr(w, "report_kind_buttons", {}) or {}).get("expenses"),
+                (getattr(w, "report_kind_buttons", {}) or {}).get("wages"),
                 (getattr(w, "report_kind_buttons", {}) or {}).get("pl"),
                 (getattr(w, "report_period_buttons", {}) or {}).get("quarterly"),
                 (getattr(w, "report_mode_buttons", {}) or {}).get("ex"),
+                getattr(w, "report_table", None),
+            ],
+        },
+        {
+            "key": "report_transactions",
+            "chapter": "Chapter 6 \u00b7 Calculator and reports",
+            "title": "Detailed transaction reports and Full export",
+            "body": (
+                "## Every transaction, with totals and a combined export\n"
+                "- **Detail kinds:** choose **Income Transactions**, "
+                "**Expenses Transactions** or **Wages Transactions** for a "
+                "row-by-row table with its own Full year / quarter picker "
+                "(Jul-Sep, Oct-Dec, Jan-Mar, Apr-Jun).\n"
+                "- **Columns and totals:** income shows Income with GST, GST "
+                "Free Income, Export Income, Income Total, Income Net, GST "
+                "Received and Notes; expenses show Non-Capital, Capital, "
+                "% Use, Business Cost, Net GST and GST Paid; wages show Wage, "
+                "Withheld Type, Withheld and Superannuation. A bold **Totals** "
+                "row is appended at the bottom.\n"
+                "- **Full export:** the **Full export** button exports all "
+                "three transaction types combined into one PDF or CSV for the "
+                "selected quarter or full year, with section headings and "
+                "totals for each section.\n"
+                "- **Export:** the report **Export** button offers PDF, CSV "
+                "or HTML for the report on screen. Detailed reports use styled "
+                "tables with business name and ABN headers, aligned totals and "
+                "page footers."
+            ),
+            "tab": "Reports",
+            "target": lambda w: [
+                (getattr(w, "report_kind_buttons", {}) or {}).get("income_transactions"),
+                (getattr(w, "report_kind_buttons", {}) or {}).get("expenses_transactions"),
+                (getattr(w, "report_kind_buttons", {}) or {}).get("wages_transactions"),
+                getattr(w, "full_export_btn", None),
                 getattr(w, "report_table", None),
             ],
         },
@@ -559,22 +639,30 @@ def build_steps(win):
             "title": "Exports and where they go",
             "body": (
                 "## Paper, spreadsheet or web page\n"
-                "- **Reports:** Export \u2192 PDF (clean printable table), CSV "
-                "(opens in a spreadsheet) or HTML (self-contained printable "
-                "page).\n"
+                "- **Reports:** **Export** offers PDF, CSV or HTML for the "
+                "report on screen — summary tables, or detailed styled "
+                "tables with headers, totals and page footers. **Full export** "
+                "writes all three detailed transaction sections together as "
+                "PDF or CSV.\n"
                 "- **BAS tab:** **Export BAS PDF** gives a formatted "
                 "statement with figures, ABN, rules date and reconciliation; "
                 "**Export BAS HTML** gives a self-contained page.\n"
-                "- **Transaction tabs:** Export PDF/CSV writes the selected "
-                "period filter's rows, and the Calculator can export a "
-                "scratch PDF.\n"
+                "- **Transaction tabs:** the Income, Expenses and Wages tabs "
+                "each have **Export PDF** and **Export CSV**. They export the "
+                "exact rows currently visible: the selected **Period** "
+                "filter, the **search** text and the displayed row order are "
+                "all respected. Files use a detailed transaction layout with "
+                "the business name and ABN header, full columns, a totals row "
+                "and page footer with page numbers.\n"
+                "- **Calculator:** exports a scratch PDF.\n"
                 "- **Save location:** every save dialog starts in the "
                 "worksheet's exports/ folder and lets you choose another "
                 "destination. Nothing is uploaded anywhere unless you enable "
                 "Google Drive sync."
             ),
             "tab": "Reports",
-            "target": lambda w: [getattr(w, "export_btn", None)],
+            "target": lambda w: [getattr(w, "export_btn", None),
+                                 getattr(w, "full_export_btn", None)],
         },
         {
             "key": "files",
@@ -627,10 +715,17 @@ def build_steps(win):
                 "- **Shared with mobile:** both apps use the same hidden "
                 "Drive appdata file named openausbas-sync.qbs, so desktop and "
                 "the mobile OpenAusBAS app can share one workbook.\n"
-                "- **Conflicts:** if both sides changed since the last sync, "
-                "the newer copy wins (by modified time) and timestamped "
-                "conflict copies are saved in backups/. Offline or missing "
-                "cloud dependencies never block the rest of the app."
+                "- **Conflicts:** if both this device and Google Drive "
+                "changed since the last sync, a **conflict chooser** shows "
+                "each copy's modified time and size and asks whether to "
+                "**Use this device (upload)** or **Use Google Drive "
+                "(download)**; **Not now** is the safe default and leaves "
+                "local data, Drive data and sync state untouched. The copy "
+                "not kept is saved first as a timestamped backup in backups/, "
+                "and choosing Google Drive validates the download before "
+                "reloading the open workbook. The prompt appears at startup "
+                "sync, Sync now and automatic upload after edits. Offline or "
+                "missing cloud dependencies never block the rest of the app."
             ),
             "tab": None,
             "target": lambda w: [getattr(w, "settings_btn", None)],
@@ -698,13 +793,17 @@ def build_steps(win):
             "title": "You're ready to go",
             "body": (
                 "## Quick checklist\n"
-                "- Create or import a worksheet, add your categories, then "
-                "enter income, expenses and wages.\n"
+                "- Create, duplicate or import a worksheet in the "
+                "**Worksheets** tab or the top bar, add your categories, then "
+                "enter income, expenses and wages. Double-click a row to edit "
+                "it; **Delete** removes the highlighted row.\n"
                 "- Use repeating entries for regular bills and check the "
                 "duplicate prompt before saving.\n"
                 "- Review BAS (quarterly or Annual), resolve anything on Data "
                 "Health, and use the Calculator for what-if numbers.\n"
-                "- Export PDF/CSV/HTML for your records or accountant; make a "
+                "- Use Reports for summary tables, detailed transaction "
+                "views and **Full export**, or export PDF/CSV from a "
+                "transaction tab for the rows currently visible. Make a "
                 "backup or connect Google Drive if you want sync with mobile.\n"
                 "- Remember: OpenAusBAS does not lodge with the ATO and is "
                 "not tax advice. Verify every figure before submitting.\n"
