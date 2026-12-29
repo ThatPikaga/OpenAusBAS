@@ -716,10 +716,10 @@ class App(QMainWindow):
             rm.clicked.connect(lambda: self._delete(kind))
             top.addWidget(rm)
             exp = self._action_button("pdf", "Export PDF")
-            exp.clicked.connect(lambda: self._export_table_pdf(kind))
+            exp.clicked.connect(lambda _c=False, k=kind: self._export_table_pdf(k))
             top.addWidget(exp)
             csvb = self._action_button("csv", "Export CSV")
-            csvb.clicked.connect(lambda: self._export_table_csv(kind))
+            csvb.clicked.connect(lambda _c=False, k=kind: self._export_table_csv(k))
             top.addWidget(csvb)
             top.addStretch(1)
             v.addLayout(top)
@@ -1620,7 +1620,10 @@ class App(QMainWindow):
         self.report_kind_buttons = {}
         for kind, label in [("income", "Income"), ("expenses", "Expenses"),
                             ("wages", "Wages"), ("super", "Superannuation"),
-                            ("pl", "Profit and Loss")]:
+                            ("pl", "Profit and Loss"),
+                            ("income_transactions", "Income Transactions"),
+                            ("expenses_transactions", "Expenses Transactions"),
+                            ("wages_transactions", "Wages Transactions")]:
             b = QPushButton(label)
             b.setCheckable(True)
             b.clicked.connect(lambda _c=False, k=kind: self._set_report_kind(k))
@@ -1676,6 +1679,11 @@ class App(QMainWindow):
         self.export_btn.setToolTip("Export this report as PDF, CSV or HTML")
         self.export_btn.clicked.connect(self._report_export_menu)
         header.addWidget(self.export_btn, 0, Qt.AlignmentFlag.AlignTop)
+        self.full_export_btn = self._action_button("exportall", "Full export")
+        self.full_export_btn.setToolTip(
+            "Export all income, expense and wage transactions as PDF or CSV")
+        self.full_export_btn.clicked.connect(self._full_export_menu)
+        header.addWidget(self.full_export_btn, 0, Qt.AlignmentFlag.AlignTop)
         right.addLayout(header)
         self.report_table = QTableWidget(0, 1)
         self.report_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -1720,36 +1728,61 @@ class App(QMainWindow):
             b.setChecked(k == self.report_mode)
             b.setEnabled(self.report_kind != "super")
         is_pl = self.report_kind == "pl"
-        self.pl_period_label.setVisible(is_pl)
-        self.pl_period.setVisible(is_pl)
+        is_detail = self.report_kind in reports.DETAIL_REPORT_KINDS
+        self.pl_period_label.setVisible(is_pl or is_detail)
+        self.pl_period.setVisible(is_pl or is_detail)
+
+    def _report_period_quarter(self):
+        i = self.pl_period.currentIndex()
+        if i <= 0:
+            return None
+        label = self.pl_period.currentText()
+        for q in (1, 2, 3, 4):
+            if label in (bas_mod.QUARTERS[q], reports.QUARTERS[q - 1]):
+                return q
+        return None
 
     def _refresh_report(self, *a):
         if not self.ws:
             return
         kind, period, mode = self.report_kind, self.report_period, self.report_mode
         pl_period = None
-        if kind == "pl":
+        if kind == "pl" or kind in reports.DETAIL_REPORT_KINDS:
             i = self.pl_period.currentIndex()
             pl_period = None if i <= 0 else self.pl_period.currentText()
+        if kind == "pl":
             mode = "ex"
-        rep = reports.build_report(
-            kind, mode, period, self.ws.tax_year,
-            self.db.transactions(self.ws, "income"),
-            self.db.transactions(self.ws, "expenses"),
-            self.db.transactions(self.ws, "wages"),
-            self.db.transactions(self.ws, "categories"),
-            pl_period=pl_period)
+        income = self.db.transactions(self.ws, "income")
+        expenses = self.db.transactions(self.ws, "expenses")
+        wages = self.db.transactions(self.ws, "wages")
+        categories = self.db.transactions(self.ws, "categories")
+        if kind in reports.DETAIL_REPORT_KINDS:
+            base = reports.DETAIL_REPORT_KINDS[kind]
+            q = self._report_period_quarter()
+            rows = {"income": income, "expenses": expenses, "wages": wages}[base]
+            rows = reports.period_rows(rows, self.ws.tax_year, q)
+            period_label = bas_mod.QUARTERS[q] if q else None
+            rep = reports.build_detail_report(base, rows, self.ws.tax_year,
+                                              title_suffix=period_label)
+        else:
+            rep = reports.build_report(
+                kind, mode, period, self.ws.tax_year,
+                income, expenses, wages, categories,
+                pl_period=pl_period)
         self.report_data = rep
         self.report_title.setText(rep["title"])
         t = self.report_table
         t.setColumnCount(len(rep["headers"]))
         t.setHorizontalHeaderLabels(rep["headers"])
         t.setRowCount(0)
+        right_cols = rep.get("right_cols")
+        if right_cols is None:
+            right_cols = set(range(1, len(rep["headers"])))
         for ri, row in enumerate(rep["rows"]):
             t.insertRow(ri)
             for ci, val in enumerate(row):
                 it = QTableWidgetItem(str(val))
-                if ci > 0:
+                if ci in right_cols:
                     it.setTextAlignment(int(Qt.AlignmentFlag.AlignRight |
                                             Qt.AlignmentFlag.AlignVCenter))
                 if ri in rep.get("bold_rows", set()):
@@ -1758,9 +1791,17 @@ class App(QMainWindow):
                     it.setFont(f)
                 t.setItem(ri, ci, it)
         if t.columnCount() > 1:
-            t.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-            for ci in range(1, t.columnCount()):
-                t.horizontalHeader().setSectionResizeMode(ci, QHeaderView.ResizeMode.ResizeToContents)
+            if rep.get("detail"):
+                for ci in range(t.columnCount()):
+                    t.horizontalHeader().setSectionResizeMode(
+                        ci, QHeaderView.ResizeMode.ResizeToContents)
+                t.horizontalHeader().setSectionResizeMode(
+                    t.columnCount() - 1, QHeaderView.ResizeMode.Stretch)
+            else:
+                t.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+                for ci in range(1, t.columnCount()):
+                    t.horizontalHeader().setSectionResizeMode(
+                        ci, QHeaderView.ResizeMode.ResizeToContents)
 
     def _report_export_menu(self):
         if not self.ws or not hasattr(self, "report_data"):
@@ -1790,7 +1831,8 @@ class App(QMainWindow):
             f.write(reports.report_html(
                 rep["title"],
                 f"{self.ws.business_name}  ABN {self.ws.abn}  FY {self.ws.fy}",
-                rep["headers"], rep["rows"], rep.get("bold_rows")))
+                rep["headers"], rep["rows"], rep.get("bold_rows"),
+                right_cols=rep.get("right_cols")))
         self.statusBar().showMessage("Wrote " + path)
 
     def _export_report_pdf(self):
@@ -1803,12 +1845,21 @@ class App(QMainWindow):
             return
         if not path.lower().endswith(".pdf"):
             path += ".pdf"
-        widths = [28] + [12] * max(0, len(rep["headers"]) - 1)
-        pdf_mod.table_pdf(rep["title"],
-                          f"{self.ws.business_name}  ABN {self.ws.abn}  FY {self.ws.fy}",
-                          rep["headers"], rep["rows"], path, widths,
-                          right_cols=set(range(1, len(rep["headers"]))),
-                          note="Generated from your own .qbs data. Not financial advice.")
+        if rep.get("detail"):
+            pdf_mod.detail_pdf(
+                rep["title"],
+                [self.ws.business_name, f"ABN: {self.ws.abn or 'n/a'}"],
+                rep["headers"], rep["rows"], path,
+                rep["widths"], right_cols=rep.get("right_cols"),
+                bold_rows=rep.get("bold_rows"),
+                note="Generated from your own .qbs data. Not financial advice.")
+        else:
+            widths = [28] + [12] * max(0, len(rep["headers"]) - 1)
+            pdf_mod.table_pdf(rep["title"],
+                              f"{self.ws.business_name}  ABN {self.ws.abn}  FY {self.ws.fy}",
+                              rep["headers"], rep["rows"], path, widths,
+                              right_cols=set(range(1, len(rep["headers"]))),
+                              note="Generated from your own .qbs data. Not financial advice.")
         self.statusBar().showMessage("Wrote " + path)
 
     def _export_report_csv(self):
@@ -1825,6 +1876,60 @@ class App(QMainWindow):
             w.writerow(rep["headers"])
             for row in rep["rows"]:
                 w.writerow(row)
+        self.statusBar().showMessage("Wrote " + path)
+
+    def _full_export_sections(self):
+        return reports.build_full_export(
+            self.db.transactions(self.ws, "income"),
+            self.db.transactions(self.ws, "expenses"),
+            self.db.transactions(self.ws, "wages"),
+            self.ws.tax_year, self._report_period_quarter())
+
+    def _full_export_menu(self):
+        if not self.ws:
+            return
+        menu = QMenu(self)
+        a_pdf = menu.addAction("Full export as PDF...")
+        a_csv = menu.addAction("Full export as CSV...")
+        pos = self.full_export_btn.mapToGlobal(self.full_export_btn.rect().bottomLeft())
+        chosen = menu.exec(pos)
+        if chosen == a_pdf:
+            self._export_full_pdf()
+        elif chosen == a_csv:
+            self._export_full_csv()
+
+    def _export_full_pdf(self):
+        if not self.ws:
+            return
+        ws = self.ws
+        sections = self._full_export_sections()
+        q = self._report_period_quarter()
+        suffix = f"_{bas_mod.QUARTERS[q].split()[0]}" if q else ""
+        path = self._asksave(f"{ws.fy}_full_export{suffix}.pdf", "PDF (*.pdf)")
+        if not path:
+            return
+        if not path.lower().endswith(".pdf"):
+            path += ".pdf"
+        pdf_mod.sections_pdf(
+            sections, path,
+            doc_title=f"OpenAusBAS Full Export {ws.fy}",
+            subtitle=[ws.business_name, f"ABN: {ws.abn or 'n/a'}"],
+            note="Generated from your own .qbs data. Not financial advice.")
+        self.statusBar().showMessage("Wrote " + path)
+
+    def _export_full_csv(self):
+        if not self.ws:
+            return
+        ws = self.ws
+        sections = self._full_export_sections()
+        q = self._report_period_quarter()
+        suffix = f"_{bas_mod.QUARTERS[q].split()[0]}" if q else ""
+        path = self._asksave(f"{ws.fy}_full_export{suffix}.csv", "CSV (*.csv)")
+        if not path:
+            return
+        with open(path, "w", newline="", encoding="utf-8") as f:
+            f.write(reports.sections_csv(sections, business_name=ws.business_name,
+                                         abn=ws.abn))
         self.statusBar().showMessage("Wrote " + path)
 
     # ---- inline new-transaction panels ----------------------------------
@@ -2160,27 +2265,54 @@ class App(QMainWindow):
         i = fb.currentIndex()
         return None if i <= 0 else i
 
+    def _filtered_table_rows(self, kind):
+        """Rows matching the data tab's current period and search filters."""
+        if not self.ws:
+            return []
+        rows = self.db.transactions(self.ws, kind)
+        if kind != "categories":
+            q = self._filter_quarter(kind)
+            if q is not None:
+                rows = [r for r in rows
+                        if bas_mod.quarter_of(r.get("entry_date"), self.ws.tax_year) == q]
+        needle = ""
+        sb = self.search_boxes.get(kind)
+        if sb is not None:
+            needle = sb.text().strip().lower()
+        disp = DISPLAY[kind]
+        if needle:
+            rows = [r for r in rows
+                    if any(needle in str(v).lower() for v in disp(r))]
+        return rows
+
+    def _visible_table_rows(self, kind):
+        """Return the exact rows the user currently sees on a data tab."""
+        if not self.ws:
+            return []
+        table_info = self.tables.get(kind)
+        if table_info is None:
+            return self._filtered_table_rows(kind)
+        t, _cols = table_info
+        by_id = {r.get("id"): r for r in self.db.transactions(self.ws, kind)}
+        out = []
+        for i in range(t.rowCount()):
+            item = t.item(i, 0)
+            rid = item.data(Qt.ItemDataRole.UserRole) if item else None
+            row = by_id.get(rid)
+            if row is not None:
+                out.append(row)
+        return out
+
     def _refresh_table(self, *a):
         if not self.ws:
             return
         for kind, (t, cols) in self.tables.items():
-            rows = self.db.transactions(self.ws, kind)
-            if kind != "categories":
-                q = self._filter_quarter(kind)
-                if q is not None:
-                    rows = [r for r in rows
-                            if bas_mod.quarter_of(r.get("entry_date"), self.ws.tax_year) == q]
-            needle = ""
-            sb = self.search_boxes.get(kind)
-            if sb is not None:
-                needle = sb.text().strip().lower()
+            rows = self._filtered_table_rows(kind)
             disp = DISPLAY[kind]
             right_idx = RIGHT_COLS.get(kind, set())
             t.setRowCount(0)
             for r in rows:
                 values = disp(r)
-                if needle and not any(needle in str(v).lower() for v in values):
-                    continue
                 i = t.rowCount()
                 t.insertRow(i)
                 for j, v in enumerate(values):
@@ -2448,53 +2580,31 @@ class App(QMainWindow):
         if not path:
             return
         p = path if path.lower().endswith(".pdf") else path + ".pdf"
-        rows = self.db.transactions(self.ws, kind)
-        if q is not None:
-            rows = [r for r in rows if bas_mod.quarter_of(r.get("entry_date"), self.ws.tax_year) == q]
+        rows = self._visible_table_rows(kind)
         self._write_table_pdf(kind, rows, p, q)
 
     def _write_table_pdf(self, kind, rows, path, q=None):
         w = self.ws
-        sub = f"{w.business_name}  ABN {w.abn}  FY {w.fy}"
-        if q:
-            sub += "  " + bas_mod.QUARTERS[q]
-        if kind == "income":
-            head = ["Date", "Category", "Type", "Amount", "Net GST", "GST", "Notes"]
-            body = [[r.get("entry_date"), r.get("income_category"), r.get("income_type"),
-                     _money(r.get("amount")), _money(r.get("nett_gst")), _money(r.get("gst")),
-                     r.get("notes") or ""] for r in rows]
-            widths = [12, 18, 20, 14, 14, 12, 24]
-            right = {3, 4, 5}
-        elif kind == "expenses":
-            head = ["Date", "Category", "Type", "Amount", "%Use", "Business", "GST", "Notes"]
-            body = [[r.get("entry_date"), r.get("expense_category"), r.get("expense_type"),
-                     _money(r.get("amount")), r.get("business_use"),
-                     _money(r.get("business_amount")), _money(r.get("gst")),
-                     r.get("notes") or ""] for r in rows]
-            widths = [12, 17, 18, 13, 7, 13, 11, 22]
-            right = {3, 4, 5, 6}
-        else:
-            head = ["Date", "Employee", "Wage", "Withheld Type", "Withheld", "Super", "Notes"]
-            body = [[r.get("entry_date"), r.get("employee"), _money(r.get("wage")),
-                     r.get("withheld_type"), _money(r.get("withheld")),
-                     _money(r.get("superannuation")), r.get("notes") or ""] for r in rows]
-            widths = [12, 18, 14, 20, 14, 12, 22]
-            right = {2, 4, 5}
-        pdf_mod.table_pdf(f"{kind.title()} report", sub, head, body, path, widths, right_cols=right,
-                          note="Generated from your own .qbs data. Not financial advice.")
+        suffix = bas_mod.QUARTERS[q] if q else None
+        rep = reports.build_detail_report(kind, rows, w.tax_year,
+                                          title_suffix=suffix)
+        pdf_mod.detail_pdf(
+            rep["title"],
+            [w.business_name, f"ABN: {w.abn or 'n/a'}"],
+            rep["headers"], rep["rows"], path,
+            rep["widths"], right_cols=rep.get("right_cols"),
+            bold_rows=rep.get("bold_rows"),
+            note="Generated from your own .qbs data. Not financial advice.")
 
     def _export_table_csv(self, kind):
         if not self.ws:
             return
-        q = self._filter_quarter(kind)
         path = self._asksave(f"{self.ws.fy}_{kind}.csv", "CSV (*.csv)")
         if not path:
             return
-        rows = self.db.transactions(self.ws, kind)
-        fn = {"income": reports.income_csv, "expenses": reports.expense_csv,
-              "wages": reports.wages_csv}[kind]
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(fn(rows, self.ws.tax_year, q))
+        rows = self._visible_table_rows(kind)
+        with open(path, "w", newline="", encoding="utf-8") as f:
+            f.write(reports.detail_csv(kind, rows))
         self.statusBar().showMessage("Wrote " + path)
 
 

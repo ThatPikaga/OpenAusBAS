@@ -84,39 +84,20 @@ def cmd_export(args):
         pdf_out = os.path.join(out_dir, f"{w.fy}_bas.pdf")
         pdf_mod.bas_pdf(w, v, args.quarter, opts, sup, pdf_out)
         print("Wrote", pdf_out)
-        for kind, cols, widths, right in [
-            ("income",
-             ["entry_date", "income_category", "income_type", "amount", "nett_gst", "gst", "notes"],
-             [12, 18, 20, 14, 14, 12, 24], {3, 4, 5}),
-            ("expenses",
-             ["entry_date", "expense_category", "expense_type", "amount", "business_use",
-              "business_amount", "nett_gst", "gst", "notes"],
-             [12, 17, 18, 13, 7, 13, 13, 11, 22], {3, 4, 5, 6, 7}),
-            ("wages",
-             ["entry_date", "employee", "wage", "withheld_type", "withheld", "superannuation", "notes"],
-             [12, 18, 14, 20, 14, 12, 22], {2, 4, 5}),
-        ]:
-            rows = db.transactions(w, kind)
-            if args.quarter is not None:
-                rows = [r for r in rows
-                        if bas_mod.quarter_of(r.get("entry_date"), w.tax_year) == args.quarter]
-            head = [c.replace("_", " ").title() for c in cols]
-            numeric = {"amount", "nett_gst", "gst", "business_amount", "wage", "withheld",
-                       "superannuation", "business_use"}
-            body = []
-            for r in rows:
-                line = []
-                for c in cols:
-                    v = r.get(c)
-                    if c in numeric and v is not None:
-                        line.append(f"{float(v):,.2f}" if c != "business_use" else f"{float(v):g}")
-                    else:
-                        line.append("" if v is None else str(v))
-                body.append(line)
+        for kind in ("income", "expenses", "wages"):
+            rows = reports.period_rows(db.transactions(w, kind), w.tax_year,
+                                       args.quarter)
+            suffix = bas_mod.QUARTERS[args.quarter] if args.quarter else None
+            rep = reports.build_detail_report(kind, rows, w.tax_year,
+                                              title_suffix=suffix)
             out = os.path.join(out_dir, f"{w.fy}_{kind}.pdf")
-            pdf_mod.table_pdf(f"{kind.title()} report",
-                              f"{w.business_name}  ABN {w.abn}  FY {w.fy}",
-                              head, body, out, widths=widths, right_cols=right)
+            pdf_mod.detail_pdf(
+                rep["title"],
+                [w.business_name, f"ABN: {w.abn or 'n/a'}"],
+                rep["headers"], rep["rows"], out, rep["widths"],
+                right_cols=rep.get("right_cols"),
+                bold_rows=rep.get("bold_rows"),
+                note="Generated from your own .qbs data. Not financial advice.")
             print("Wrote", out)
 
 

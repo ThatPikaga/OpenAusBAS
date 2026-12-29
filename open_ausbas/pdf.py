@@ -87,10 +87,34 @@ class PDF:
         self._op(f"{gray:.3f} G {width:.2f} w {x1:.2f} {PAGE_H - y1_top:.2f} m "
                  f"{x2:.2f} {PAGE_H - y2_top:.2f} l S")
 
-    def finish(self, title):
+    def rect(self, x, y_top, w, h, fill_gray=None, stroke_gray=None, line_width=0.5):
+        """Draw a (optionally filled and/or stroked) rectangle."""
+        y = PAGE_H - y_top - h
+        ops = []
+        if fill_gray is not None:
+            ops.append(f"{fill_gray:.3f} g")
+        if stroke_gray is not None:
+            ops.append(f"{stroke_gray:.3f} G {line_width:.2f} w")
+        ops.append(f"{x:.2f} {y:.2f} {w:.2f} {h:.2f} re")
+        if fill_gray is not None and stroke_gray is not None:
+            ops.append("B")
+        elif fill_gray is not None:
+            ops.append("f")
+        else:
+            ops.append("S")
+        self._op(" ".join(ops))
+
+    def finish(self, title, page_numbers="of"):
         self.title = title
         n = len(self.pages)
         for i, ops in enumerate(self.pages):
+            if page_numbers == "dot":
+                label = f"Page {i + 1}."
+                x = (PAGE_W - len(label) * 4.0) / 2
+                y = 24.0
+                ops.append((f"BT /F1 8 Tf 0.45 g 1 0 0 1 {x:.2f} {y:.2f} Tm "
+                            f"({_esc(label)}) Tj ET").encode("latin-1", "replace"))
+                continue
             y = PAGE_H - 24
             ops.append((f"BT /F1 7.5 Tf 0.5 g 1 0 0 1 {M_LEFT:.2f} {y:.2f} Tm "
                         f"({_esc(title)}) Tj ET").encode("latin-1", "replace"))
@@ -362,5 +386,142 @@ def table_pdf(title, subtitle, headers, rows, path, widths, right_cols=None, not
             c.y += 10
 
     pdf.finish(title)
+    pdf.save(path)
+    return path
+
+
+# ---------------------------------------------------------------------------
+# Detailed transaction tables (bordered grid, repeating header, Page N.)
+# ---------------------------------------------------------------------------
+def _subtitle_lines(subtitle):
+    if not subtitle:
+        return []
+    if isinstance(subtitle, (list, tuple)):
+        return [str(s) for s in subtitle if str(s or "").strip()]
+    return [line for line in str(subtitle).split("\n") if line.strip()]
+
+
+def _detail_cell_lines(text, chars, max_lines=4):
+    lines = _wrap("" if text is None else str(text), chars)
+    if len(lines) > max_lines:
+        lines = lines[:max_lines]
+        lines[-1] = lines[-1][:max(0, chars - 3)] + "..."
+    return lines
+
+
+def _render_detail_section(pdf, c, title, subtitle, headers, rows, widths,
+                           right_cols=None, bold_rows=None, margin=28.0, note=None):
+    right_cols = set(right_cols or [])
+    bold_rows = set(bold_rows or [])
+    usable = PAGE_W - margin * 2
+    total_w = float(sum(widths)) or 1.0
+    xs = [margin]
+    for w in widths:
+        xs.append(xs[-1] + usable * w / total_w)
+
+    def wrapped_row(values, max_lines=4):
+        wrapped = []
+        maxlines = 1
+        for i, val in enumerate(values):
+            chars = max(4, int((xs[i + 1] - xs[i] - 5) / 3.2))
+            lines = _detail_cell_lines(val, chars, max_lines=max_lines)
+            wrapped.append(lines)
+            maxlines = max(maxlines, len(lines))
+        return wrapped, maxlines
+
+    def row_height(values, max_lines=4):
+        _wrapped, maxlines = wrapped_row(values, max_lines=max_lines)
+        return maxlines * 8 + 5
+
+    def draw_row(values, *, header=False, bold=False, fill=None, max_lines=4):
+        wrapped, maxlines = wrapped_row(values, max_lines=max_lines)
+        rowh = maxlines * 8 + 5
+        if fill is not None:
+            pdf.rect(margin, c.y, usable, rowh, fill_gray=fill)
+        for i, lines in enumerate(wrapped):
+            x0, x1 = xs[i], xs[i + 1]
+            pdf.rect(x0, c.y, x1 - x0, rowh, stroke_gray=0.45, line_width=0.35)
+            for j, ln in enumerate(lines):
+                yy = c.y + 4 + j * 8
+                if i in right_cols:
+                    pdf.text_right(x1 - 3, yy, ln, size=7.5,
+                                   bold=bold or header, gray=0.1)
+                else:
+                    pdf.text(x0 + 3, yy, ln, size=7.5,
+                             bold=bold or header, gray=0.1)
+        c.y += rowh
+        return rowh
+
+    def draw_header():
+        return draw_row([str(h) for h in headers], header=True,
+                        fill=0.86, max_lines=3)
+
+    pdf.text(margin, c.y, title, size=14, bold=True, gray=0.08)
+    c.y += 17
+    for line in _subtitle_lines(subtitle):
+        pdf.text(margin, c.y, line, size=9, gray=0.3)
+        c.y += 12
+    c.y += 4
+
+    header_h = row_height(headers, max_lines=3)
+    if c.y + header_h + 14 > PAGE_H - M_BOTTOM - 10:
+        c.new_page()
+    draw_header()
+
+    for idx, row in enumerate(rows):
+        rowh = row_height(row)
+        if c.y + rowh > PAGE_H - M_BOTTOM - 12:
+            c.new_page()
+            draw_header()
+        is_bold = idx in bold_rows
+        draw_row(row, bold=is_bold, fill=0.93 if is_bold else None)
+
+    if note:
+        c.y += 10
+        for para in _wrap(note, 118):
+            if c.y + 11 > PAGE_H - M_BOTTOM - 12:
+                c.new_page()
+            pdf.text(margin, c.y, para, size=7.5, gray=0.45)
+            c.y += 10
+
+
+def detail_pdf(title, subtitle, headers, rows, path, widths,
+               right_cols=None, bold_rows=None, note=None):
+    """Render a styled detailed transaction report PDF."""
+    pdf = PDF()
+    c = _Cursor(pdf)
+    _render_detail_section(pdf, c, title, subtitle, headers, rows, widths,
+                           right_cols=right_cols, bold_rows=bold_rows, note=note)
+    pdf.finish(title, page_numbers="dot")
+    pdf.save(path)
+    return path
+
+
+def sections_pdf(sections, path, doc_title=None, subtitle=None, note=None):
+    """Render multiple detailed report sections into one PDF.
+
+    Each section starts on a fresh page and carries its own title and table;
+    page numbering continues through the document.
+    """
+    pdf = PDF()
+    c = _Cursor(pdf)
+    first_title = doc_title
+    for idx, sec in enumerate(sections):
+        if idx:
+            c.new_page()
+        sec_title = sec.get("title") or f"Section {idx + 1}"
+        if first_title is None:
+            first_title = sec_title
+        sec_subtitle = sec.get("subtitle", subtitle)
+        is_last = idx == len(sections) - 1
+        _render_detail_section(
+            pdf, c, sec_title, sec_subtitle,
+            sec.get("headers") or [], sec.get("rows") or [],
+            sec.get("widths") or [1] * max(1, len(sec.get("headers") or [])),
+            right_cols=sec.get("right_cols"),
+            bold_rows=sec.get("bold_rows"),
+            note=note if is_last else None,
+        )
+    pdf.finish(first_title or "Report", page_numbers="dot")
     pdf.save(path)
     return path

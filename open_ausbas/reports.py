@@ -1,16 +1,48 @@
 """CSV/HTML reports for a worksheet."""
+import calendar
 import csv
 import html
 import io
 
 from . import bas as bas_mod
 
-INCOME_HEAD = ["Date", "Category", "Income With GST", "GST-Free Income", "Export Income",
-               "Income Total", "Income Net GST", "GST Received", "Notes"]
-EXPENSE_HEAD = ["Date", "Category", "Non-Capital", "Capital", "% Business Use",
+INCOME_HEAD = ["Date", "Category", "Income with GST", "GST Free Income", "Export Income",
+               "Income Total", "Income Net", "GST Received", "Notes"]
+EXPENSE_HEAD = ["Date", "Category", "Non-Capital", "Capital", "% Use",
                 "Business Cost", "Net GST", "GST Paid", "Notes"]
 WAGES_HEAD = ["Date", "Employee", "Wage", "Withheld Type", "Withheld",
               "Superannuation", "Notes"]
+
+DETAIL_HEADERS = {
+    "income": INCOME_HEAD,
+    "expenses": EXPENSE_HEAD,
+    "wages": WAGES_HEAD,
+}
+DETAIL_TITLES = {
+    "income": "Income Transactions",
+    "expenses": "Expenses Transactions",
+    "wages": "Wages Transactions",
+}
+DETAIL_WIDTHS = {
+    "income": [9, 15, 11, 11, 10, 10, 10, 10, 16],
+    "expenses": [9, 15, 10, 9, 6, 10.5, 9, 9, 16],
+    "wages": [10, 18, 11, 14, 10, 12, 25],
+}
+DETAIL_MONEY_COLS = {
+    "income": {2, 3, 4, 5, 6, 7},
+    "expenses": {2, 3, 5, 6, 7},
+    "wages": {2, 4, 5},
+}
+DETAIL_RIGHT_COLS = {
+    "income": {2, 3, 4, 5, 6, 7},
+    "expenses": {2, 3, 4, 5, 6, 7},
+    "wages": {2, 4, 5},
+}
+DETAIL_REPORT_KINDS = {
+    "income_transactions": "income",
+    "expenses_transactions": "expenses",
+    "wages_transactions": "wages",
+}
 
 
 def _f(v):
@@ -18,6 +50,18 @@ def _f(v):
         return float(v)
     except (TypeError, ValueError):
         return 0.0
+
+
+def _fmt_money(v):
+    return f"{_f(v):,.2f}"
+
+
+def format_date(value):
+    """Format an entry date for reports, e.g. 2013-08-16 -> 16 Aug 2013."""
+    d = bas_mod.parse_date(value)
+    if d is None:
+        return "" if value is None else str(value)
+    return f"{d.day} {calendar.month_abbr[d.month]} {d.year}"
 
 
 def period_rows(rows, fy_end, quarter=None):
@@ -28,49 +72,184 @@ def period_rows(rows, fy_end, quarter=None):
             if bas_mod.quarter_of(r.get("entry_date"), fy_end) == quarter]
 
 
-def income_csv(rows, fy_end, quarter=None):
-    buf = io.StringIO()
-    w = csv.writer(buf)
-    w.writerow(INCOME_HEAD)
-    for r in period_rows(rows, fy_end, quarter):
+# ---------------------------------------------------------------------------
+# Detailed transaction tables (shared by the data tabs, Reports views and the
+# combined full export).
+# ---------------------------------------------------------------------------
+def _business_use(r):
+    v = r.get("business_use")
+    if v is None or v == "":
+        return 100.0
+    return _f(v)
+
+
+def _detail_raw(kind, r):
+    """Return a detail row with numeric money cells kept as floats."""
+    if kind == "income":
         t = (r.get("income_type") or "").lower()
         amt = _f(r.get("amount"))
         with_gst = amt if "with gst" in t else 0.0
         free = amt if ("gst-free" in t or "gst free" in t) else 0.0
         export = amt if "export" in t else 0.0
-        w.writerow([r.get("entry_date"), r.get("income_category"), round(with_gst, 2),
-                    round(free, 2), round(export, 2), round(amt, 2),
-                    round(_f(r.get("nett_gst")), 2), round(_f(r.get("gst")), 2),
-                    r.get("notes") or ""])
+        return [
+            format_date(r.get("entry_date")),
+            r.get("income_category") or "",
+            with_gst,
+            free,
+            export,
+            amt,
+            _f(r.get("nett_gst")),
+            _f(r.get("gst")),
+            r.get("notes") or "",
+        ]
+    if kind == "expenses":
+        t = (r.get("expense_type") or "").lower()
+        amt = _f(r.get("amount"))
+        is_capital = (("capital" in t) and ("non-capital" not in t)
+                      and ("non capital" not in t))
+        cap = amt if is_capital else 0.0
+        noncap = 0.0 if is_capital else amt
+        return [
+            format_date(r.get("entry_date")),
+            r.get("expense_category") or "",
+            noncap,
+            cap,
+            _business_use(r),
+            _f(r.get("business_amount")),
+            _f(r.get("nett_gst")),
+            _f(r.get("gst")),
+            r.get("notes") or "",
+        ]
+    if kind == "wages":
+        return [
+            format_date(r.get("entry_date")),
+            r.get("employee") or "",
+            _f(r.get("wage")),
+            r.get("withheld_type") or "",
+            _f(r.get("withheld")),
+            _f(r.get("superannuation")),
+            r.get("notes") or "",
+        ]
+    raise ValueError(f"unknown detail kind: {kind}")
+
+
+def _format_detail_cell(kind, index, value):
+    if index in DETAIL_MONEY_COLS[kind]:
+        return _fmt_money(value)
+    if kind == "expenses" and index == 4:
+        return f"{_f(value):g}%"
+    return "" if value is None else str(value)
+
+
+def detail_rows(kind, rows):
+    """Display rows (formatted strings) for a detailed transaction table."""
+    out = []
+    for r in rows:
+        raw = _detail_raw(kind, r)
+        out.append([_format_detail_cell(kind, i, v) for i, v in enumerate(raw)])
+    return out
+
+
+def detail_totals_row(kind, rows):
+    headers = DETAIL_HEADERS[kind]
+    raw_rows = [_detail_raw(kind, r) for r in rows]
+    out = [""] * len(headers)
+    out[0] = "Totals"
+    for i in sorted(DETAIL_MONEY_COLS[kind]):
+        out[i] = _fmt_money(sum(_f(rr[i]) for rr in raw_rows))
+    return out
+
+
+def build_detail_report(kind, rows, fy_end=None, title_suffix=None):
+    """Build a detailed transaction report from the rows supplied.
+
+    ``rows`` are used in the order given (so callers can honour a table's
+    current filter/search/order).  A bold Totals row is appended.
+    """
+    headers = list(DETAIL_HEADERS[kind])
+    display_rows = detail_rows(kind, rows)
+    totals = detail_totals_row(kind, rows)
+    title = DETAIL_TITLES[kind]
+    if fy_end is not None:
+        fy_end = int(fy_end)
+        title += f" {fy_end - 1}-{fy_end}"
+    if title_suffix:
+        title += f" - {title_suffix}"
+    return {
+        "title": title,
+        "headers": headers,
+        "rows": display_rows + [totals],
+        "bold_rows": {len(display_rows)},
+        "right_cols": set(DETAIL_RIGHT_COLS[kind]),
+        "widths": list(DETAIL_WIDTHS[kind]),
+        "detail": True,
+        "kind": kind,
+        "raw_rows": rows,
+        "total_row": totals,
+    }
+
+
+def detail_csv(kind, rows, title=None, include_title=False):
+    """CSV text for a detailed transaction table including its Totals row."""
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    if include_title and title:
+        w.writerow([title])
+    w.writerow(DETAIL_HEADERS[kind])
+    for row in detail_rows(kind, rows):
+        w.writerow(row)
+    w.writerow(detail_totals_row(kind, rows))
     return buf.getvalue()
+
+
+def income_csv(rows, fy_end, quarter=None):
+    return detail_csv("income", period_rows(rows, fy_end, quarter))
 
 
 def expense_csv(rows, fy_end, quarter=None):
-    buf = io.StringIO()
-    w = csv.writer(buf)
-    w.writerow(EXPENSE_HEAD)
-    for r in period_rows(rows, fy_end, quarter):
-        t = (r.get("expense_type") or "").lower()
-        amt = _f(r.get("amount"))
-        is_capital = ("capital" in t) and ("non-capital" not in t) and ("non capital" not in t)
-        cap = amt if is_capital else 0.0
-        noncap = 0.0 if is_capital else amt
-        w.writerow([r.get("entry_date"), r.get("expense_category"), round(noncap, 2),
-                    round(cap, 2), r.get("business_use"), round(_f(r.get("business_amount")), 2),
-                    round(_f(r.get("nett_gst")), 2), round(_f(r.get("gst")), 2),
-                    r.get("notes") or ""])
-    return buf.getvalue()
+    return detail_csv("expenses", period_rows(rows, fy_end, quarter))
 
 
 def wages_csv(rows, fy_end, quarter=None):
+    return detail_csv("wages", period_rows(rows, fy_end, quarter))
+
+
+def build_full_export(income, expenses, wages, fy_end, quarter=None):
+    """Build all three detailed transaction reports as a list of sections."""
+    suffix = bas_mod.QUARTERS.get(quarter) if quarter else None
+    sections = []
+    for kind, rows in (("income", income), ("expenses", expenses),
+                       ("wages", wages)):
+        filtered = period_rows(rows, fy_end, quarter)
+        sections.append(build_detail_report(kind, filtered, fy_end,
+                                            title_suffix=suffix))
+    return sections
+
+
+def sections_csv(sections, business_name="", abn=""):
+    """Render detailed report sections as one CSV with clear separators."""
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(WAGES_HEAD)
-    for r in period_rows(rows, fy_end, quarter):
-        w.writerow([r.get("entry_date"), r.get("employee"), round(_f(r.get("wage")), 2),
-                    r.get("withheld_type"), round(_f(r.get("withheld")), 2),
-                    round(_f(r.get("superannuation")), 2), r.get("notes") or ""])
+    if business_name or abn:
+        if business_name:
+            w.writerow([business_name])
+        if abn:
+            w.writerow([f"ABN: {abn}"])
+        w.writerow([])
+    for idx, rep in enumerate(sections):
+        if idx:
+            w.writerow([])
+        w.writerow([rep["title"]])
+        w.writerow(rep["headers"])
+        for row in rep["rows"]:
+            w.writerow(row)
     return buf.getvalue()
+
+
+def full_export_csv(income, expenses, wages, fy_end, quarter=None,
+                    business_name="", abn=""):
+    sections = build_full_export(income, expenses, wages, fy_end, quarter)
+    return sections_csv(sections, business_name=business_name, abn=abn)
 
 
 def bas_html(ws, values, quarter=None):
@@ -93,7 +272,7 @@ def bas_html(ws, values, quarter=None):
         "td{border-bottom:1px solid #ddd;padding:6px 8px}.n{text-align:right;font-variant-numeric:tabular-nums}"
         "h1{font-size:1.2em}</style></head><body>"
         f"<h1>{html.escape(title)}</h1>"
-        f"<p>ABN: {html.escape(ws.abn)}</p>"
+        f"<p>ABN: {html.escape(str(ws.abn or ''))}</p>"
         f"<table>{''.join(rows)}</table>"
         "<p style='color:#666;font-size:0.8em'>Generated from your own .qbs data. "
         "Check against the ATO before lodging.</p></body></html>"
@@ -113,7 +292,9 @@ GST_WORD = {"inc": "Including GST", "ex": "Excluding GST", "gst": "GST Only"}
 TAX_WORD = {"inc": "Including Tax Withheld", "ex": "Excluding Tax Withheld",
             "gst": "Tax Withheld Only"}
 
-REPORT_KINDS = ["income", "expenses", "wages", "super", "pl"]
+REPORT_KINDS = ["income", "expenses", "wages", "super", "pl",
+                "income_transactions", "expenses_transactions",
+                "wages_transactions"]
 
 
 def _bucket(date_str, fy_end, period_type):
@@ -145,19 +326,22 @@ def _assemble(names, rows, name_fn, value_fn, period_type, fy_end, cols, pl_peri
     idx = {c: i for i, c in enumerate(cols)}
     grid = {n: [0.0] * len(cols) for n in names}
     annual_i = idx.get("Annual")
+    seen = set()
     for r in rows:
         b = _bucket(r.get("entry_date"), fy_end, period_type)
         if b is None:
             continue
-        nm = name_fn(r)
-        if nm not in grid:
-            grid[nm] = [0.0] * len(cols)
-            names.append(nm)
-        v = value_fn(r)
         if pl_period:
             q = bas_mod.quarter_of(r.get("entry_date"), fy_end)
             if q is None or QUARTERS[q - 1] != pl_period:
                 continue
+        nm = name_fn(r)
+        if nm not in grid:
+            grid[nm] = [0.0] * len(cols)
+            names.append(nm)
+        seen.add(nm)
+        v = value_fn(r)
+        if pl_period:
             grid[nm][0] += v
             continue
         if period_type == "annual":
@@ -167,7 +351,9 @@ def _assemble(names, rows, name_fn, value_fn, period_type, fy_end, cols, pl_peri
                 grid[nm][b] += v
             if annual_i is not None:
                 grid[nm][annual_i] += v
-    return grid
+    # Hide defined categories/employees with no activity in the period.
+    names[:] = [n for n in names if n in seen]
+    return {n: grid[n] for n in names}
 
 
 def _fmt(v):
@@ -194,15 +380,34 @@ def _emp_names(categories, wages):
     return out
 
 
+def _quarter_from_label(label):
+    if not label:
+        return None
+    for q in (1, 2, 3, 4):
+        if label in (bas_mod.QUARTERS[q], QUARTERS[q - 1]):
+            return q
+    return None
+
+
 def build_report(kind, mode, period_type, fy_end, income, expenses, wages,
                  categories, pl_period=None):
     """Build a Reports-screen table.
 
-    kind: income | expenses | wages | super | pl
+    kind: income | expenses | wages | super | pl, or a detailed transaction
+          report kind (income_transactions | expenses_transactions |
+          wages_transactions)
     mode: inc (GST/tax inclusive) | ex (exclusive) | gst (GST/tax only)
     period_type: monthly | quarterly | annual
     Returns dict(title, headers, rows, bold_rows, raw).
     """
+    detail_kind = DETAIL_REPORT_KINDS.get(kind)
+    if detail_kind:
+        by_kind = {"income": income, "expenses": expenses, "wages": wages}
+        q = _quarter_from_label(pl_period)
+        rows = period_rows(by_kind[detail_kind], fy_end, q)
+        return build_detail_report(detail_kind, rows, fy_end,
+                                   title_suffix=pl_period)
+
     cols = _cols_for(period_type, pl_period)
     pword = PERIOD_WORD.get(period_type, "by Quarter")
 
@@ -290,15 +495,19 @@ def build_report(kind, mode, period_type, fy_end, income, expenses, wages,
             "raw": {"income": inc_grid, "expenses": exp_grid, "net": net}}
 
 
-def report_html(title, subtitle, headers, rows, bold_rows=None):
+def report_html(title, subtitle, headers, rows, bold_rows=None, right_cols=None):
     """Printable HTML of a Reports-screen table."""
     bold_rows = bold_rows or set()
+    if right_cols is None:
+        right_cols = set(range(1, len(headers)))
+    else:
+        right_cols = set(right_cols)
     head = "".join(f"<th>{html.escape(str(h))}</th>" for h in headers)
     body = []
     for i, row in enumerate(rows):
         cls = " class='b'" if i in bold_rows else ""
         cells = "".join(
-            f"<td class='{'n' if j else 'l'}'>{html.escape(str(v))}</td>"
+            f"<td class='{'n' if j in right_cols else 'l'}'>{html.escape(str(v))}</td>"
             for j, v in enumerate(row))
         body.append(f"<tr{cls}>{cells}</tr>")
     return (
@@ -312,7 +521,7 @@ def report_html(title, subtitle, headers, rows, bold_rows=None):
         "th:first-child{text-align:left}"
         "td{padding:5px 8px;border-bottom:1px solid #e5e5e5;font-size:0.85em;font-variant-numeric:tabular-nums}"
         "tr:nth-child(even) td{background:#edf2ef}"
-        "td.n{text-align:right}tr.b td{font-weight:700}"
+        "td.n{text-align:right}td.l{text-align:left}tr.b td{font-weight:700}"
         "@media print{body{margin:0.8em}h1{background:none}}"
         f"</style></head><body><h1>{html.escape(title)}</h1>"
         f"<p class='sub'>{html.escape(subtitle)}</p>"
