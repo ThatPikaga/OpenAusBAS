@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.7.0
+
+### Added
+
+- **First-launch tutorial** for the desktop app: a themed coach-mark tour
+  highlights the workbook, entry, BAS, calculator, reports and settings areas
+  with Next/Back/Skip, remembers it has been seen, and can be replayed from
+  **Settings → Tutorial**.
+- **Automatic update checking and in-app updates**: on launch the app checks
+  GitHub releases quietly, compares versions, and shows a prompt with release
+  notes when a newer build exists. **Update now** downloads the right asset for
+  the current OS/architecture and installs/relaunches it (Linux tar.gz, Windows
+  exe helper swap, macOS app bundle); source runs or read-only installs fall
+  back to opening the release page.
+- **macOS release artifacts**: `OpenAusBAS-macOS-<arch>.dmg` (drag to
+  Applications) and `OpenAusBAS-macOS-<arch>.zip` (containing
+  `OpenAusBAS.app`), alongside Windows `.exe` and Linux `.tar.gz` builds,
+  including arm64 runners where available.
+- Release builds now bundle the Google authentication libraries that cloud sync
+  imports lazily, and local builds can inject OAuth credentials from
+  `OPENAUSBAS_GOOGLE_CLIENT_ID` / `OPENAUSBAS_GOOGLE_CLIENT_SECRET`. Sign-in
+  requests `openid` + `userinfo.email` so the connected account email is shown,
+  forces the Google account chooser, and times out abandoned sign-ins.
+
+### Changed
+
+- Renamed user-visible branding back to **OpenAusBAS** (window title,
+  watermark, settings, welcome/help text, PDF metadata, CLI description).
+  Existing `~/Documents/OpenAusBAS` data, config folder and Google token/sync
+  state are preserved, and older QSettings values migrate automatically.
+- Release artifacts and installs now use the `OpenAusBAS` name
+  (`OpenAusBAS-Windows-<arch>.exe`, `OpenAusBAS-Linux-<arch>.tar.gz`,
+  `OpenAusBAS-macOS-<arch>.zip` / `.dmg`), with `~/.local/opt/openausbas` on
+  Linux and compatibility links for existing `OpenAusBAS-Desktop` installs.
+- Version bumped to 0.7.0.
+
 ## 0.6.0
 
 ### Added

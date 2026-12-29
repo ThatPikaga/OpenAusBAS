@@ -640,6 +640,7 @@ class App(QMainWindow):
         if startup_cloud_message:
             self.statusBar().showMessage(str(startup_cloud_message), 8000)
         QTimer.singleShot(1500, self._start_rules_check)
+        QTimer.singleShot(4000, self._start_update_check)
 
     # ---- chrome ---------------------------------------------------------
     def _build(self):
@@ -866,6 +867,17 @@ class App(QMainWindow):
         except Exception as exc:                                # noqa: BLE001
             print(f"{__app_name__}: tutorial skipped: {exc}", file=sys.stderr)
             return None
+
+    def _start_update_check(self):
+        """Check GitHub releases in the background, after any tour is closed."""
+        if getattr(self, "_tutorial_overlay", None) is not None:
+            QTimer.singleShot(3000, self._start_update_check)
+            return
+        try:
+            from .ui_update import check_for_updates_on_startup
+            check_for_updates_on_startup(self)
+        except Exception as exc:                                # noqa: BLE001
+            print(f"{__app_name__}: update check skipped: {exc}", file=sys.stderr)
 
     def _confirm_duplicate(self, kind, data, exclude_id=None):
         if not self.ws:
