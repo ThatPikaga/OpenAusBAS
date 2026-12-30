@@ -5,6 +5,7 @@ import '../../core/reports.dart';
 import '../../data/app_controller.dart';
 import '../exporters.dart';
 import '../theme/app_theme.dart';
+import '../tutorial/tutorial_keys.dart';
 import '../widgets/common.dart';
 
 class ReportsScreen extends StatefulWidget {
@@ -36,13 +37,15 @@ class _ReportsScreenState extends State<ReportsScreen> {
             ),
           );
         }
-        final hasAnyData = widget.controller.income.isNotEmpty ||
+        final hasAnyData =
+            widget.controller.income.isNotEmpty ||
             widget.controller.expenses.isNotEmpty ||
             widget.controller.wages.isNotEmpty;
         final effectiveMode =
-            (_kind == ReportKind.superannuation || _kind == ReportKind.profitLoss)
-                ? ReportMode.inclusive
-                : _mode;
+            (_kind == ReportKind.superannuation ||
+                _kind == ReportKind.profitLoss)
+            ? ReportMode.inclusive
+            : _mode;
         final report = buildReport(
           kind: _kind,
           period: _period,
@@ -59,21 +62,26 @@ class _ReportsScreenState extends State<ReportsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text('Reports'),
-                Text('FY ${ws.fy} · ${ws.businessName}',
-                    style: context.text.bodySmall!.copyWith(fontSize: 11.5)),
+                Text(
+                  'FY ${ws.fy} · ${ws.businessName}',
+                  style: context.text.bodySmall!.copyWith(fontSize: 11.5),
+                ),
               ],
             ),
             actions: [
-              IconButton(
-                tooltip: 'Share report',
-                icon: const Icon(Icons.ios_share),
-                onPressed: hasAnyData
-                    ? () => showReportShareSheet(
+              KeyedSubtree(
+                key: TutorialKeys.reportsShare,
+                child: IconButton(
+                  tooltip: 'Share report',
+                  icon: const Icon(Icons.ios_share),
+                  onPressed: hasAnyData
+                      ? () => showReportShareSheet(
                           context,
                           widget.controller,
                           report,
                         )
-                    : null,
+                      : null,
+                ),
               ),
             ],
           ),
@@ -82,22 +90,30 @@ class _ReportsScreenState extends State<ReportsScreen> {
             children: [
               _kindChips(context),
               const SizedBox(height: 12),
-              _periodSelector(context),
+              KeyedSubtree(
+                key: TutorialKeys.reportsPeriodSelector,
+                child: _periodSelector(context),
+              ),
               if (_kind != ReportKind.superannuation &&
                   _kind != ReportKind.profitLoss) ...[
                 const SizedBox(height: 10),
-                _modeSelector(context),
+                KeyedSubtree(
+                  key: TutorialKeys.reportsModeSelector,
+                  child: _modeSelector(context),
+                ),
               ],
               const SizedBox(height: 16),
               if (!hasAnyData)
                 EmptyState(
                   icon: Icons.query_stats,
                   title: 'Nothing to report yet',
-                  message:
-                      'Add income, expenses or wages and every report fills itself in.',
+                  message: 'Add income, expenses or wages and every report fills itself in.',
                 )
               else ...[
-                _summary(context, report, effectiveMode),
+                KeyedSubtree(
+                  key: TutorialKeys.reportsSummary,
+                  child: _summary(context, report, effectiveMode),
+                ),
                 const SizedBox(height: 12),
                 _modeExplainer(context, effectiveMode),
                 const SizedBox(height: 14),
@@ -106,12 +122,17 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     padding: const EdgeInsets.only(left: 4, bottom: 7),
                     child: Row(
                       children: [
-                        Icon(Icons.swipe_left_outlined,
-                            size: 14, color: context.scheme.onSurfaceVariant),
+                        Icon(
+                          Icons.swipe_left_outlined,
+                          size: 14,
+                          color: context.scheme.onSurfaceVariant,
+                        ),
                         const SizedBox(width: 6),
                         Text(
                           'Swipe the table sideways for every period',
-                          style: context.text.bodySmall!.copyWith(fontSize: 10.5),
+                          style: context.text.bodySmall!.copyWith(
+                            fontSize: 10.5,
+                          ),
                         ),
                       ],
                     ),
@@ -139,27 +160,37 @@ class _ReportsScreenState extends State<ReportsScreen> {
         scrollDirection: Axis.horizontal,
         children: [
           for (final kind in ReportKind.values)
-            Padding(
-              padding: const EdgeInsets.only(right: 7),
-              child: ChoiceChip(
-                label: Text(kind.label),
-                selected: _kind == kind,
-                onSelected: (_) => setState(() => _kind = kind),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                labelPadding: EdgeInsets.zero,
-                labelStyle: context.text.bodySmall!.copyWith(
-                  fontSize: 11.5,
-                  fontWeight:
-                      _kind == kind ? FontWeight.w700 : FontWeight.w500,
-                  color: _kind == kind
-                      ? context.scheme.onPrimary
-                      : context.scheme.onSurface,
+            KeyedSubtree(
+              key: kind == ReportKind.expenses
+                  ? TutorialKeys.reportsKindExpenses
+                  : null,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 7),
+                child: ChoiceChip(
+                  label: Text(kind.label),
+                  selected: _kind == kind,
+                  onSelected: (_) => setState(() => _kind = kind),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 5,
+                  ),
+                  labelPadding: EdgeInsets.zero,
+                  labelStyle: context.text.bodySmall!.copyWith(
+                    fontSize: 11.5,
+                    fontWeight: _kind == kind
+                        ? FontWeight.w700
+                        : FontWeight.w500,
+                    color: _kind == kind
+                        ? context.scheme.onPrimary
+                        : context.scheme.onSurface,
+                  ),
+                  selectedColor: context.scheme.primary,
+                  backgroundColor: context.tint.sunken,
+                  side: BorderSide.none,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                 ),
-                selectedColor: context.scheme.primary,
-                backgroundColor: context.tint.sunken,
-                side: BorderSide.none,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10)),
               ),
             ),
         ],
@@ -208,10 +239,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
       ReportKind.superannuation => 'Superannuation recorded on wages',
       ReportKind.profitLoss => 'Income minus expenses, GST-exclusive',
       _ => switch (mode) {
-          ReportMode.inclusive => 'Amounts as charged, including GST',
-          ReportMode.exclusive => 'Amounts excluding GST',
-          ReportMode.gstOnly => 'Only the GST portion',
-        },
+        ReportMode.inclusive => 'Amounts as charged, including GST',
+        ReportMode.exclusive => 'Amounts excluding GST',
+        ReportMode.gstOnly => 'Only the GST portion',
+      },
     };
     return Padding(
       padding: const EdgeInsets.only(left: 4),
@@ -223,13 +254,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }
 
   String _periodWord(ReportPeriod period) => switch (period) {
-        ReportPeriod.monthly => '12 months plus annual',
-        ReportPeriod.quarterly => '4 quarters plus annual',
-        ReportPeriod.annual => 'annual',
-      };
+    ReportPeriod.monthly => '12 months plus annual',
+    ReportPeriod.quarterly => '4 quarters plus annual',
+    ReportPeriod.annual => 'annual',
+  };
 
-  Widget _summary(
-      BuildContext context, ReportResult report, ReportMode mode) {
+  Widget _summary(BuildContext context, ReportResult report, ReportMode mode) {
     final double annual;
     String label;
     String? extra;
@@ -239,17 +269,23 @@ class _ReportsScreenState extends State<ReportsScreen> {
       label = 'Net profit / loss';
       final n = report.net?.length ?? 0;
       if (report.incomeGrid != null && report.expenseGrid != null && n > 0) {
-        final income = report.incomeGrid!.values
-            .fold(0.0, (sum, values) => sum + values.last);
-        final expenses = report.expenseGrid!.values
-            .fold(0.0, (sum, values) => sum + values.last);
+        final income = report.incomeGrid!.values.fold(
+          0.0,
+          (sum, values) => sum + values.last,
+        );
+        final expenses = report.expenseGrid!.values.fold(
+          0.0,
+          (sum, values) => sum + values.last,
+        );
         extra = 'Income ${money(income)}  ·  Expenses ${money(expenses)}';
       }
       if (annual < 0) label = 'Net loss';
     } else {
       final grid = report.grid ?? const <String, List<double>>{};
       annual = grid.values.fold(
-          0.0, (sum, values) => sum + (values.isEmpty ? 0 : values.last));
+        0.0,
+        (sum, values) => sum + (values.isEmpty ? 0 : values.last),
+      );
       label = _kind == ReportKind.superannuation
           ? 'Super for the year'
           : 'Annual total';
@@ -268,7 +304,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
         color: tint,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-            color: context.tint.basHead.withValues(alpha: context.isDark ? 1 : 0.4)),
+          color: context.tint.basHead.withValues(
+            alpha: context.isDark ? 1 : 0.4,
+          ),
+        ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -296,8 +335,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 ),
                 if (extra != null) ...[
                   const SizedBox(height: 4),
-                  Text(extra,
-                      style: context.text.bodySmall!.copyWith(fontSize: 11)),
+                  Text(
+                    extra,
+                    style: context.text.bodySmall!.copyWith(fontSize: 11),
+                  ),
                 ],
               ],
             ),
@@ -342,11 +383,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
     const headerHeight = 38.0;
     const rowHeight = 42.0;
 
-    Widget nameCell(String name,
-        {bool header = false,
-        bool bold = false,
-        Color? background,
-        bool first = false}) {
+    Widget nameCell(
+      String name, {
+      bool header = false,
+      bool bold = false,
+      Color? background,
+      bool first = false,
+    }) {
       return Container(
         width: nameWidth,
         height: header ? headerHeight : rowHeight,
@@ -359,23 +402,26 @@ class _ReportsScreenState extends State<ReportsScreen> {
           overflow: TextOverflow.ellipsis,
           style: (header ? context.text.labelSmall! : context.text.bodySmall!)
               .copyWith(
-            fontSize: header ? 9 : 11.5,
-            fontWeight:
-                bold ? FontWeight.w800 : (header ? FontWeight.w700 : FontWeight.w500),
-            letterSpacing: header ? 0.4 : 0,
-            color: header
-                ? context.scheme.onSurfaceVariant
-                : context.scheme.onSurface,
-          ),
+                fontSize: header ? 9 : 11.5,
+                fontWeight: bold
+                    ? FontWeight.w800
+                    : (header ? FontWeight.w700 : FontWeight.w500),
+                letterSpacing: header ? 0.4 : 0,
+                color: header
+                    ? context.scheme.onSurfaceVariant
+                    : context.scheme.onSurface,
+              ),
         ),
       );
     }
 
-    Widget valueCell(String value,
-        {bool header = false,
-        bool bold = false,
-        Color? background,
-        bool last = false}) {
+    Widget valueCell(
+      String value, {
+      bool header = false,
+      bool bold = false,
+      Color? background,
+      bool last = false,
+    }) {
       return Container(
         width: cellWidth,
         height: header ? headerHeight : rowHeight,
@@ -393,18 +439,18 @@ class _ReportsScreenState extends State<ReportsScreen> {
               style:
                   (header ? context.text.labelSmall! : context.text.bodySmall!)
                       .copyWith(
-                fontSize: header ? 9 : 11.5,
-                fontWeight: bold
-                    ? FontWeight.w800
-                    : (header ? FontWeight.w700 : FontWeight.w500),
-                letterSpacing: header ? 0.2 : -0.1,
-                fontFeatures: const [FontFeature.tabularFigures()],
-                color: header
-                    ? context.scheme.onSurfaceVariant
-                    : (last
-                        ? context.scheme.onSurface
-                        : context.scheme.onSurfaceVariant),
-              ),
+                        fontSize: header ? 9 : 11.5,
+                        fontWeight: bold
+                            ? FontWeight.w800
+                            : (header ? FontWeight.w700 : FontWeight.w500),
+                        letterSpacing: header ? 0.2 : -0.1,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: header
+                            ? context.scheme.onSurfaceVariant
+                            : (last
+                                  ? context.scheme.onSurface
+                                  : context.scheme.onSurfaceVariant),
+                      ),
             ),
           ),
         ),
@@ -433,8 +479,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         background: report.boldRows.contains(i)
                             ? context.tint.sunken
                             : (i.isEven
-                                ? context.tint.sunken.withValues(alpha: 0.45)
-                                : null),
+                                  ? context.tint.sunken.withValues(alpha: 0.45)
+                                  : null),
                       ),
                 ],
               ),
@@ -446,9 +492,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
                       Row(
                         children: [
                           for (var c = 0; c < headers.length; c++)
-                            valueCell(headers[c],
-                                header: true,
-                                last: c == headers.length - 1),
+                            valueCell(
+                              headers[c],
+                              header: true,
+                              last: c == headers.length - 1,
+                            ),
                         ],
                       ),
                       for (var i = 0; i < report.rows.length; i++)
@@ -465,9 +513,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
                                   background: report.boldRows.contains(i)
                                       ? context.tint.sunken
                                       : (i.isEven
-                                          ? context.tint.sunken
-                                              .withValues(alpha: 0.45)
-                                          : null),
+                                            ? context.tint.sunken.withValues(
+                                                alpha: 0.45,
+                                              )
+                                            : null),
                                 ),
                             ],
                           ),

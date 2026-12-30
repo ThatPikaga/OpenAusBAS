@@ -11,6 +11,7 @@ import '../../receipts/models.dart';
 import '../../services/sound_service.dart';
 import '../exporters.dart';
 import '../theme/app_theme.dart';
+import '../tutorial/tutorial_keys.dart';
 import '../widgets/common.dart';
 import 'worksheet_sheets.dart';
 
@@ -39,205 +40,225 @@ class _SettingsScreenState extends State<SettingsScreen> {
         final ws = controller.worksheet;
         return Scaffold(
           appBar: AppBar(title: const Text('Settings')),
-          body: ListView(
+          body: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 30),
-            children: [
-              if (ws != null) _worksheetCard(context, ws),
-              const SectionHeading(
-                'Data',
-                caption: 'Everything stays on this phone',
-              ),
-              _settingsCard(
-                context,
-                children: [
-                  _tile(
-                    context,
-                    icon: Icons.folder_outlined,
-                    title: 'Data files',
-                    subtitle:
-                        '${controller.dataFiles().length} .qbs file${controller.dataFiles().length == 1 ? '' : 's'} in the app',
-                    onTap: () => showDataFilesSheet(context, controller),
-                  ),
-                  _tile(
-                    context,
-                    icon: Icons.history,
-                    title: 'Backups',
-                    subtitle: 'Made automatically before the first change',
-                    trailing: Text(
-                      '${controller.backups().length}',
-                      style: context.text.bodySmall,
-                    ),
-                    onTap: () => showBackupsSheet(context, controller),
-                  ),
-                  _tile(
-                    context,
-                    icon: Icons.ios_share,
-                    title: 'Share a copy of this file',
-                    subtitle: 'For your accountant, or another device',
-                    onTap: () => shareQbsCopy(controller),
-                  ),
-                  _tile(
-                    context,
-                    icon: Icons.vaccines_outlined,
-                    title: 'Data health',
-                    subtitle: controller.warnings.isEmpty
-                        ? 'No problems found'
-                        : '${controller.warnings.length} note${controller.warnings.length == 1 ? '' : 's'} to check',
-                    trailing: Icon(
-                      controller.warnings.isEmpty
-                          ? Icons.check_circle_outline
-                          : Icons.warning_amber_rounded,
-                      size: 20,
-                      color: controller.warnings.isEmpty
-                          ? context.tint.ok
-                          : context.tint.warningFg,
-                    ),
-                    onTap: () => showDataHealthSheet(context, controller),
-                  ),
-                ],
-              ),
-              const SectionHeading(
-                'Cloud backup',
-                caption:
-                    'Optional Google Drive sync between your phone and desktop',
-              ),
-              _cloudCard(context),
-              if (ws != null) ...[
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (ws != null) _worksheetCard(context, ws),
                 const SectionHeading(
-                  'Categories',
-                  caption: 'The Australian chart of accounts',
+                  'Data',
+                  caption: 'Everything stays on this phone',
                 ),
-                _chartOfAccountsCard(context, ws),
-              ],
-              const SectionHeading(
-                'Appearance',
-                caption: 'System, light or dark, and sound effects',
-              ),
-              SectionCard(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                _settingsCard(
+                  context,
                   children: [
-                    SegmentedButton<ThemeMode>(
-                      segments: const [
-                        ButtonSegment(
-                          value: ThemeMode.system,
-                          label: Text('System'),
-                          icon: Icon(Icons.brightness_auto_outlined, size: 17),
-                        ),
-                        ButtonSegment(
-                          value: ThemeMode.light,
-                          label: Text('Light'),
-                          icon: Icon(Icons.light_mode_outlined, size: 17),
-                        ),
-                        ButtonSegment(
-                          value: ThemeMode.dark,
-                          label: Text('Dark'),
-                          icon: Icon(Icons.dark_mode_outlined, size: 17),
-                        ),
-                      ],
-                      selected: {controller.themeMode},
-                      showSelectedIcon: false,
-                      onSelectionChanged: (value) =>
-                          controller.setThemeMode(value.first),
+                    _tile(
+                      context,
+                      icon: Icons.folder_outlined,
+                      title: 'Data files',
+                      subtitle:
+                          '${controller.dataFiles().length} .qbs file${controller.dataFiles().length == 1 ? '' : 's'} in the app',
+                      onTap: () => showDataFilesSheet(context, controller),
                     ),
-                    const SizedBox(height: 14),
-                    Divider(height: 1, color: context.scheme.outlineVariant),
-                    SwitchListTile.adaptive(
-                      key: const Key('sound-effects-toggle'),
-                      value: controller.soundEffectsEnabled,
-                      onChanged: (value) {
-                        controller.setSoundEffects(value);
-                        if (value) controller.playSound(AppSound.success);
-                      },
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        'Sound effects',
-                        style: context.text.bodyMedium!.copyWith(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13.5,
-                        ),
+                    _tile(
+                      context,
+                      icon: Icons.history,
+                      title: 'Backups',
+                      subtitle: 'Made automatically before the first change',
+                      trailing: Text(
+                        '${controller.backups().length}',
+                        style: context.text.bodySmall,
                       ),
-                      subtitle: Text(
-                        'Subtle taps and chimes when you save or delete',
-                        style: context.text.bodySmall!.copyWith(fontSize: 11.2),
+                      onTap: () => showBackupsSheet(context, controller),
+                    ),
+                    _tile(
+                      context,
+                      icon: Icons.ios_share,
+                      title: 'Share a copy of this file',
+                      subtitle: 'For your accountant, or another device',
+                      onTap: () => shareQbsCopy(controller),
+                    ),
+                    KeyedSubtree(
+                      key: TutorialKeys.settingsDataHealth,
+                      child: _tile(
+                        context,
+                        icon: Icons.vaccines_outlined,
+                        title: 'Data health',
+                        subtitle: controller.warnings.isEmpty
+                            ? 'No problems found'
+                            : '${controller.warnings.length} note${controller.warnings.length == 1 ? '' : 's'} to check',
+                        trailing: Icon(
+                          controller.warnings.isEmpty
+                              ? Icons.check_circle_outline
+                              : Icons.warning_amber_rounded,
+                          size: 20,
+                          color: controller.warnings.isEmpty
+                              ? context.tint.ok
+                              : context.tint.warningFg,
+                        ),
+                        onTap: () => showDataHealthSheet(context, controller),
                       ),
                     ),
                   ],
                 ),
-              ),
-              const SectionHeading(
-                'ATO rates',
-                caption: 'The “up to date” part of the app',
-              ),
-              _ratesCard(context),
-              if (webAppHosted) ...[
                 const SectionHeading(
-                  'This browser',
-                  caption: 'Where your books are kept on the web',
+                  'Cloud backup',
+                  caption: 'Optional Google Drive sync between your phone and desktop',
                 ),
-                _webCard(context),
-              ],
-              const SectionHeading('About'),
-              _settingsCard(
-                context,
-                children: [
-                  KeyedSubtree(
-                    key: const Key('tutorial-tile'),
-                    child: _tile(
-                      context,
-                      icon: Icons.school_outlined,
-                      title: 'Tutorial',
-                      subtitle: 'Replay the full in-depth guided tour',
-                      onTap: widget.onReplayTutorial ?? () {},
-                    ),
+                _cloudCard(context),
+                if (ws != null) ...[
+                  const SectionHeading(
+                    'Categories',
+                    caption: 'The Australian chart of accounts',
                   ),
-                  _tile(
-                    context,
-                    icon: Icons.offline_bolt_outlined,
-                    title: 'OpenAusBAS ${appVersionText()}',
-                    subtitle: 'Only rate checks and Google Drive backup use the network',
-                  ),
-                  _tile(
-                    context,
-                    icon: Icons.code,
-                    title: 'Open source',
-                    subtitle: 'MIT licensed · github.com/ThatPikaga/OpenAusBAS',
-                    onTap: () => launchUrl(
-                      Uri.parse('https://github.com/ThatPikaga/OpenAusBAS'),
-                      mode: LaunchMode.externalApplication,
-                    ),
-                  ),
-                  _tile(
-                    context,
-                    icon: Icons.gavel_outlined,
-                    title: 'Not tax advice, does not lodge',
-                    subtitle:
-                        'Check every figure with the ATO or your accountant',
-                    onTap: () => _showLegal(context),
-                  ),
-                  _tile(
-                    context,
-                    icon: Icons.menu_book_outlined,
-                    title: 'ATO BAS guidance',
-                    subtitle: 'ato.gov.au · what each label means',
-                    onTap: () => launchUrl(
-                      Uri.parse(
-                        'https://www.ato.gov.au/businesses-and-organisations/preparing-lodging-and-paying/business-activity-statements-bas',
-                      ),
-                      mode: LaunchMode.externalApplication,
-                    ),
-                  ),
+                  _chartOfAccountsCard(context, ws),
                 ],
-              ),
-              const SizedBox(height: 18),
-              Center(
-                child: Text(
-                  'Made for Australian businesses · data stays on your device',
-                  style: context.text.bodySmall!.copyWith(fontSize: 10.5),
+                const SectionHeading(
+                  'Appearance',
+                  caption: 'System, light or dark, and sound effects',
                 ),
-              ),
-            ],
+                KeyedSubtree(
+                  key: TutorialKeys.settingsAppearance,
+                  child: SectionCard(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SegmentedButton<ThemeMode>(
+                          segments: const [
+                            ButtonSegment(
+                              value: ThemeMode.system,
+                              label: Text('System'),
+                              icon: Icon(
+                                Icons.brightness_auto_outlined,
+                                size: 17,
+                              ),
+                            ),
+                            ButtonSegment(
+                              value: ThemeMode.light,
+                              label: Text('Light'),
+                              icon: Icon(Icons.light_mode_outlined, size: 17),
+                            ),
+                            ButtonSegment(
+                              value: ThemeMode.dark,
+                              label: Text('Dark'),
+                              icon: Icon(Icons.dark_mode_outlined, size: 17),
+                            ),
+                          ],
+                          selected: {controller.themeMode},
+                          showSelectedIcon: false,
+                          onSelectionChanged: (value) =>
+                              controller.setThemeMode(value.first),
+                        ),
+                        const SizedBox(height: 14),
+                        Divider(
+                          height: 1,
+                          color: context.scheme.outlineVariant,
+                        ),
+                        SwitchListTile.adaptive(
+                          key: const Key('sound-effects-toggle'),
+                          value: controller.soundEffectsEnabled,
+                          onChanged: (value) {
+                            controller.setSoundEffects(value);
+                            if (value) controller.playSound(AppSound.success);
+                          },
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            'Sound effects',
+                            style: context.text.bodyMedium!.copyWith(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13.5,
+                            ),
+                          ),
+                          subtitle: Text(
+                            'Subtle taps and chimes when you save or delete',
+                            style: context.text.bodySmall!.copyWith(
+                              fontSize: 11.2,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SectionHeading(
+                  'ATO rates',
+                  caption: 'The “up to date” part of the app',
+                ),
+                _ratesCard(context),
+                if (webAppHosted) ...[
+                  const SectionHeading(
+                    'This browser',
+                    caption: 'Where your books are kept on the web',
+                  ),
+                  _webCard(context),
+                ],
+                const SectionHeading('About'),
+                _settingsCard(
+                  context,
+                  children: [
+                    KeyedSubtree(
+                      key: TutorialKeys.settingsTutorialTile,
+                      child: KeyedSubtree(
+                        key: const Key('tutorial-tile'),
+                        child: _tile(
+                          context,
+                          icon: Icons.school_outlined,
+                          title: 'Tutorial',
+                          subtitle: 'Replay the full in-depth guided tour',
+                          onTap: widget.onReplayTutorial ?? () {},
+                        ),
+                      ),
+                    ),
+                    _tile(
+                      context,
+                      icon: Icons.offline_bolt_outlined,
+                      title: 'OpenAusBAS ${appVersionText()}',
+                      subtitle: 'Only rate checks and Google Drive backup use the network',
+                    ),
+                    _tile(
+                      context,
+                      icon: Icons.code,
+                      title: 'Open source',
+                      subtitle:
+                          'MIT licensed · github.com/ThatPikaga/OpenAusBAS',
+                      onTap: () => launchUrl(
+                        Uri.parse('https://github.com/ThatPikaga/OpenAusBAS'),
+                        mode: LaunchMode.externalApplication,
+                      ),
+                    ),
+                    _tile(
+                      context,
+                      icon: Icons.gavel_outlined,
+                      title: 'Not tax advice, does not lodge',
+                      subtitle:
+                          'Check every figure with the ATO or your accountant',
+                      onTap: () => _showLegal(context),
+                    ),
+                    _tile(
+                      context,
+                      icon: Icons.menu_book_outlined,
+                      title: 'ATO BAS guidance',
+                      subtitle: 'ato.gov.au · what each label means',
+                      onTap: () => launchUrl(
+                        Uri.parse(
+                          'https://www.ato.gov.au/businesses-and-organisations/preparing-lodging-and-paying/business-activity-statements-bas',
+                        ),
+                        mode: LaunchMode.externalApplication,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                Center(
+                  child: Text(
+                    'Made for Australian businesses · data stays on your device',
+                    style: context.text.bodySmall!.copyWith(fontSize: 10.5),
+                  ),
+                ),
+              ],
+            ),
           ),
         );
       },
@@ -557,17 +578,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          OutlinedButton.icon(
-            key: const Key('rates-check-update'),
-            onPressed: checking ? null : _checkRates,
-            icon: checking
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.refresh, size: 18),
-            label: Text(checking ? 'Checking…' : 'Check for updates'),
+          KeyedSubtree(
+            key: TutorialKeys.settingsRatesButton,
+            child: OutlinedButton.icon(
+              key: const Key('rates-check-update'),
+              onPressed: checking ? null : _checkRates,
+              icon: checking
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.refresh, size: 18),
+              label: Text(checking ? 'Checking…' : 'Check for updates'),
+            ),
           ),
           if (checking) ...[
             const SizedBox(height: 10),
@@ -873,11 +897,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ],
           const SizedBox(height: 12),
           if (!connected) ...[
-            FilledButton.icon(
-              key: const Key('cloud-connect'),
-              onPressed: busy ? null : _connectCloud,
-              icon: const Icon(Icons.login, size: 19),
-              label: const Text('Sign in with Google'),
+            KeyedSubtree(
+              key: TutorialKeys.settingsCloudConnect,
+              child: FilledButton.icon(
+                key: const Key('cloud-connect'),
+                onPressed: busy ? null : _connectCloud,
+                icon: const Icon(Icons.login, size: 19),
+                label: const Text('Sign in with Google'),
+              ),
             ),
           ] else ...[
             SwitchListTile.adaptive(

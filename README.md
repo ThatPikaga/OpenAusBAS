@@ -303,7 +303,7 @@ Detailed installation, tutorial, CLI, build and troubleshooting notes are in
 
 OpenAusBAS Mobile is the Flutter app for Android and the web/PWA. It opens the same `.qbs`
 workbooks and carries the BAS, Records, Reports and Settings workflow on a phone or in a browser,
-with on-device receipt OCR and a 21-step guided tutorial.
+with on-device receipt OCR and a 30-step interactive guided tutorial.
 
 **Platforms:** Android (APK: `arm64` for modern phones, plus `armv7` for older 32-bit phones and `x86_64` for emulators) and
 any modern browser as an installable offline-first PWA.
@@ -338,8 +338,9 @@ any modern browser as an installable offline-first PWA.
 - **Data and sync** — real `.qbs` files, automatic timestamped backups, import/export, data-health
   checks, and optional single-click Google Drive sync through the same hidden `openausbas-sync.qbs`
   file used by desktop, with conflict resolution.
-- **Tutorial and appearance** — 21-step / 11-chapter guided tour replayable from Settings;
-  System/Light/Dark theme and sound effects.
+- **Tutorial and appearance** — 30-step / 7-chapter interactive, non-blocking guided tour with
+  animated fake-tap indicators; tap the real highlighted controls to advance, with wrong taps
+  ignored and a gentle hint; replayable from Settings; System/Light/Dark theme and sound effects.
 
 ### Mobile screenshots
 

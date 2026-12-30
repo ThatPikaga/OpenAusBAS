@@ -6,6 +6,7 @@ import '../exporters.dart';
 import '../records/add_transaction_flow.dart';
 import '../settings/worksheet_sheets.dart';
 import '../theme/app_theme.dart';
+import '../tutorial/tutorial_keys.dart';
 import '../widgets/common.dart';
 import '../widgets/period_bar.dart';
 import 'bas_cards.dart';
@@ -54,12 +55,18 @@ class BasScreen extends StatelessWidget {
                 ),
               ),
             ),
-            title: _Header(controller: controller),
+            title: KeyedSubtree(
+              key: TutorialKeys.basHeader,
+              child: _Header(controller: controller),
+            ),
             actions: [
-              IconButton(
-                tooltip: 'Share BAS',
-                icon: const Icon(Icons.ios_share),
-                onPressed: () => showBasShareSheet(context, controller),
+              KeyedSubtree(
+                key: TutorialKeys.basShare,
+                child: IconButton(
+                  tooltip: 'Share BAS',
+                  icon: const Icon(Icons.ios_share),
+                  onPressed: () => showBasShareSheet(context, controller),
+                ),
               ),
               const SizedBox(width: 4),
             ],
@@ -110,13 +117,25 @@ class BasScreen extends StatelessWidget {
                         const SizedBox(height: 12),
                         _quickActions(context),
                         const SizedBox(height: 12),
-                        BasOptionCard(controller: controller),
+                        KeyedSubtree(
+                          key: TutorialKeys.basOptionCard,
+                          child: BasOptionCard(controller: controller),
+                        ),
                         const SizedBox(height: 12),
-                        BasFormCard(controller: controller, values: v),
+                        KeyedSubtree(
+                          key: TutorialKeys.basFormCard,
+                          child: BasFormCard(controller: controller, values: v),
+                        ),
                         const SizedBox(height: 12),
-                        BasGstCard(controller: controller, values: v),
+                        KeyedSubtree(
+                          key: TutorialKeys.basGstCard,
+                          child: BasGstCard(controller: controller, values: v),
+                        ),
                         const SizedBox(height: 12),
-                        BasPaygCard(controller: controller, values: v),
+                        KeyedSubtree(
+                          key: TutorialKeys.basPaygCard,
+                          child: BasPaygCard(controller: controller, values: v),
+                        ),
                         const SizedBox(height: 12),
                         BasOweCard(controller: controller, values: v),
                         const SizedBox(height: 12),
@@ -128,11 +147,17 @@ class BasScreen extends StatelessWidget {
                         const SizedBox(height: 12),
                         SmartChecksCard(controller: controller),
                         const SizedBox(height: 12),
-                        BasQualityCard(controller: controller),
+                        KeyedSubtree(
+                          key: TutorialKeys.basQualityCard,
+                          child: BasQualityCard(controller: controller),
+                        ),
                         const SizedBox(height: 12),
                         BasSuperCard(controller: controller),
                         const SizedBox(height: 18),
-                        BasExportRow(controller: controller),
+                        KeyedSubtree(
+                          key: TutorialKeys.basExportRow,
+                          child: BasExportRow(controller: controller),
+                        ),
                         const SizedBox(height: 18),
                         _footer(context),
                       ],
@@ -151,38 +176,47 @@ class BasScreen extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: _QuickAction(
-            key: const Key('quick-income'),
-            icon: Icons.south_west,
-            label: 'Income',
-            tint: context.tint.income,
-            ink: context.scheme.primary,
-            onTap: () =>
-                openAddTransactionFlow(context, controller, kind: 'income'),
+          child: KeyedSubtree(
+            key: TutorialKeys.basQuickIncome,
+            child: _QuickAction(
+              key: const Key('quick-income'),
+              icon: Icons.south_west,
+              label: 'Income',
+              tint: context.tint.income,
+              ink: context.scheme.primary,
+              onTap: () =>
+                  openAddTransactionFlow(context, controller, kind: 'income'),
+            ),
           ),
         ),
         const SizedBox(width: 8),
         Expanded(
-          child: _QuickAction(
-            key: const Key('quick-expense'),
-            icon: Icons.north_east,
-            label: 'Expense',
-            tint: context.tint.expense,
-            ink: const Color(0xFFA95F26),
-            onTap: () =>
-                openAddTransactionFlow(context, controller, kind: 'expenses'),
+          child: KeyedSubtree(
+            key: TutorialKeys.basQuickExpense,
+            child: _QuickAction(
+              key: const Key('quick-expense'),
+              icon: Icons.north_east,
+              label: 'Expense',
+              tint: context.tint.expense,
+              ink: const Color(0xFFA95F26),
+              onTap: () =>
+                  openAddTransactionFlow(context, controller, kind: 'expenses'),
+            ),
           ),
         ),
         const SizedBox(width: 8),
         Expanded(
-          child: _QuickAction(
-            key: const Key('quick-wages'),
-            icon: Icons.person_add_alt_1_outlined,
-            label: 'Wage',
-            tint: context.tint.wages,
-            ink: const Color(0xFF8F710F),
-            onTap: () =>
-                openAddTransactionFlow(context, controller, kind: 'wages'),
+          child: KeyedSubtree(
+            key: TutorialKeys.basQuickWages,
+            child: _QuickAction(
+              key: const Key('quick-wages'),
+              icon: Icons.person_add_alt_1_outlined,
+              label: 'Wage',
+              tint: context.tint.wages,
+              ink: const Color(0xFF8F710F),
+              onTap: () =>
+                  openAddTransactionFlow(context, controller, kind: 'wages'),
+            ),
           ),
         ),
       ],

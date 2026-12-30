@@ -8,6 +8,7 @@ import '../../services/sound_service.dart';
 import '../categories/categories_sheet.dart';
 import '../exporters.dart';
 import '../theme/app_theme.dart';
+import '../tutorial/tutorial_keys.dart';
 import '../widgets/common.dart';
 import 'add_transaction_flow.dart';
 import 'batch_edit_sheet.dart';
@@ -175,15 +176,21 @@ class _RecordsScreenState extends State<RecordsScreen> {
               : _appBar(context, ws.fy),
           floatingActionButton: selecting
               ? null
-              : FloatingActionButton(
-                  tooltip: 'Add $_kindLabel',
-                  onPressed: () => _openAddMenu(context),
-                  child: const Icon(Icons.add, size: 26),
+              : KeyedSubtree(
+                  key: TutorialKeys.recordsAddButton,
+                  child: FloatingActionButton(
+                    tooltip: 'Add $_kindLabel',
+                    onPressed: () => _openAddMenu(context),
+                    child: const Icon(Icons.add, size: 26),
+                  ),
                 ),
           body: Column(
             children: [
               _kindSelector(context),
-              _periodRow(),
+              KeyedSubtree(
+                key: TutorialKeys.recordsPeriodFilter,
+                child: _periodRow(),
+              ),
               _toolbar(context),
               _searchRow(context),
               Expanded(
@@ -215,6 +222,7 @@ class _RecordsScreenState extends State<RecordsScreen> {
       ),
       actions: [
         IconButton(
+          key: TutorialKeys.recordsCategoriesButton,
           tooltip: 'Categories',
           icon: const Icon(Icons.sell_outlined),
           onPressed: () => showCategoriesSheet(context, controller),
@@ -325,66 +333,73 @@ class _RecordsScreenState extends State<RecordsScreen> {
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.only(right: 7),
-                child: Material(
-                  color: kind == _kind
-                      ? context.scheme.primary
-                      : context.scheme.surface,
-                  borderRadius: BorderRadius.circular(12),
-                  child: InkWell(
+                child: KeyedSubtree(
+                  key: switch (kind) {
+                    'income' => TutorialKeys.recordsKindIncome,
+                    'expenses' => TutorialKeys.recordsKindExpenses,
+                    _ => TutorialKeys.recordsKindWages,
+                  },
+                  child: Material(
+                    color: kind == _kind
+                        ? context.scheme.primary
+                        : context.scheme.surface,
                     borderRadius: BorderRadius.circular(12),
-                    onTap: () => _selectKind(kind),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 9),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: kind == _kind
-                              ? Colors.transparent
-                              : context.scheme.outlineVariant,
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            switch (kind) {
-                              'income' => 'Income',
-                              'expenses' => 'Expenses',
-                              _ => 'Wages',
-                            },
-                            style: context.text.labelMedium!.copyWith(
-                              fontWeight: FontWeight.w800,
-                              color: kind == _kind
-                                  ? context.scheme.onPrimary
-                                  : context.scheme.onSurface,
-                            ),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => _selectKind(kind),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 9),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: kind == _kind
+                                ? Colors.transparent
+                                : context.scheme.outlineVariant,
                           ),
-                          const SizedBox(width: 5),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 5,
-                              vertical: 1,
-                            ),
-                            decoration: BoxDecoration(
-                              color: kind == _kind
-                                  ? context.scheme.onPrimary.withValues(
-                                      alpha: 0.18,
-                                    )
-                                  : context.tint.sunken,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              '${_count(kind)}',
-                              style: context.text.labelSmall!.copyWith(
-                                fontSize: 9.5,
-                                letterSpacing: 0,
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              switch (kind) {
+                                'income' => 'Income',
+                                'expenses' => 'Expenses',
+                                _ => 'Wages',
+                              },
+                              style: context.text.labelMedium!.copyWith(
+                                fontWeight: FontWeight.w800,
                                 color: kind == _kind
                                     ? context.scheme.onPrimary
-                                    : context.scheme.onSurfaceVariant,
+                                    : context.scheme.onSurface,
                               ),
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 5),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: kind == _kind
+                                    ? context.scheme.onPrimary.withValues(
+                                        alpha: 0.18,
+                                      )
+                                    : context.tint.sunken,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                '${_count(kind)}',
+                                style: context.text.labelSmall!.copyWith(
+                                  fontSize: 9.5,
+                                  letterSpacing: 0,
+                                  color: kind == _kind
+                                      ? context.scheme.onPrimary
+                                      : context.scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -522,6 +537,7 @@ class _RecordsScreenState extends State<RecordsScreen> {
             ),
           ),
           IconButton(
+            key: TutorialKeys.recordsFilterButton,
             tooltip: _filterMode ? 'Showing matches only' : 'Show matches only',
             isSelected: _filterMode,
             onPressed: () => _change(() => _filterMode = !_filterMode),
@@ -699,7 +715,13 @@ class _RecordsScreenState extends State<RecordsScreen> {
                 child: Column(
                   children: [
                     for (var i = 0; i < group.length; i++) ...[
-                      _rowTile(context, group[i], selecting),
+                      if (index == 0 && i == 0)
+                        KeyedSubtree(
+                          key: TutorialKeys.recordsFirstRow,
+                          child: _rowTile(context, group[i], selecting),
+                        )
+                      else
+                        _rowTile(context, group[i], selecting),
                       if (i < group.length - 1) const DividerLine(),
                     ],
                   ],

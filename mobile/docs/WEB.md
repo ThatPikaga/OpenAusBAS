@@ -25,9 +25,12 @@ shorter, more technical companion to this page.
   the July–June monthly summary, repeating entries, withheld types, online ATO
   rate checks with download progress and an **Up to Date** tick, reports,
   categories, records and desktop-style PDF, CSV and TSV exports.
-- A full **21-step guided tutorial** grouped into chapters, covering every screen
-  and field with a scrollable card, Back/Next/Skip/Done, progress and chapter
-  labels, and accessible semantics. It auto-shows once and can be replayed from
+- A full **30-step interactive guided tour** grouped into 7 chapters covering
+  every screen and control. The non-blocking overlay lets you tap the real
+  highlighted nav destinations, chips and buttons, with animated fake-tap
+  indicators, tap-required steps, gentle wrong-tap hints, a scrollable card,
+  Back/Skip/Next/Done, progress and chapter labels, accessible semantics and
+  reduce-motion support. It auto-shows once and can be replayed from
   **Settings → Tutorial**.
 - **Appearance** is limited to **System / Light / Dark** plus the **Sound
   effects** toggle; the classic layout and rounded style are used everywhere.

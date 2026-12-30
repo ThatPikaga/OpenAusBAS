@@ -59,7 +59,7 @@ cloud-sync protocol.
 | **Reports** | Income, expenses, wages, super and profit & loss by month, quarter or year, with PDF, CSV and TSV export. |
 | **Rates** | Online ATO rate table check on launch and on demand, with download progress, an **Up to Date** tick and the bundled fallback. |
 | **Data** | Real `.qbs` files, automatic timestamped backups, import/export, and data-health checks with the vaccine/syringe icon. |
-| **Tutorial** | A 21-step, 11-chapter, scrollable guided tour covering every workflow and field, replayable from Settings. |
+| **Tutorial** | A 30-step, 7-chapter interactive, non-blocking tour with animated fake-tap indicators. It lets you tap the real highlighted nav, chips and controls while the app stays usable, replayable from Settings. |
 | **Look** | System / Light / Dark theme and sound effects; classic layout with rounded cards everywhere. |
 | **Sync** | Optional single-click Google Drive sync through a hidden `openausbas-sync.qbs` file in your own Drive. |
 
@@ -211,33 +211,37 @@ The first tab is **BAS**. It works from the same ledger as the other tabs:
 
 ### Guided tutorial and help
 
-The first launch opens a **21-step spotlight tour grouped into 11 chapters**:
+The first launch opens a **30-step interactive guided tour grouped into 7 chapters**:
 
-1. Getting started & worksheets — welcome, BAS home, worksheets/financial years.
-2. Categories & employees — chart of accounts, search, GST defaults, super rates.
-3. Income, expenses & receipts — every field, GST treatments, business use,
-   receipt scanning and review, plus repeating entries (Repeats, Repeats Every,
-   Repeats Until and multi-entry save).
-4. Wages & super — PAYG withheld, withheld type (PAYG Tax Withheld / Withheld
-   No ABN / Withheld Other), super suggestion and W1–W5.
-5. BAS labels & lodging — reporting options 1–3 (Option 2 annual report,
-   Option 3 G21–G24), My BAS Form picker, July–June monthly summary,
-   G1/G2/G3/G10/G11/1A/1B, W1–W5, 5A/5B/6A/6B/1C–1F, 7/7C/7D, 8A/8B/9, extras,
-   PAYG instalment method, sharing warnings and the lodging disclaimer.
-6. Data health — checks, warnings and backup link.
-7. Reports & exports — report kinds, periods, GST modes, PDF/CSV/TSV and `.qbs`
+1. **Getting started** — welcome and how to move through the tour.
+2. **BAS & worksheets** — tap the real BAS tab, switch quarters on the period
+   chips, open the monthly summary, use the income / expense / wage quick
+   actions, and review GST reporting options 1–3, My BAS Form and PDF/CSV/TSV
    sharing.
-8. Records — kinds, period and category filters, search, footer totals, sort,
-   multi-select batch edit, deleting and PDF/CSV/TSV export.
-9. Cloud sync & backups — data files, automatic backups, restore/import and
-    optional Google Drive sync/conflicts.
-10. Settings & updates — worksheet card, appearance, ATO rates with online
-    check/progress and Up to Date tick, browser install, About, replay and web
-    update prompt.
-11. All set — recap and where to replay the tour.
+3. **BAS labels & lodging** — GST rows G1/G2/G3/G10/G11 and 1A/1B, PAYG
+   W1–W5, editable rows, summaries, payment workings, smart checks and the
+   lodging disclaimer.
+4. **Records & categories** — tap the real Records tab, switch income /
+   expenses / wages, filter by period, toggle the search filter, add a row,
+   open Categories and edit or export rows.
+5. **Reports & exports** — tap the real Reports tab, choose a report, period
+   and GST mode, read the summary table and share PDF/CSV/TSV.
+6. **Settings & data** — tap the real Settings tab, try System/Light/Dark,
+   check ATO rates, review optional Google Drive backup, data files, backups
+   and Data health, and find the Tutorial replay in About.
+7. **All set** — recap and Done.
 
-Each card shows the chapter and step progress, scrolls on a phone, keeps
-Back / Skip / Next / Done controls fixed, and exposes accessible Semantics.
+The tour is **non-blocking**: the scrim ignores pointers so taps outside the
+card reach the real app underneath, and the card sits above or below the
+highlighted target so it never covers the control it is explaining. Interactive
+steps show an animated fake finger, expanding tap rings and a pulsing highlight,
+and listen for the real tap on the highlighted target to advance automatically
+(wrong taps still work in the app and show a gentle hint instead). The Next
+button reads **Tap above** and stays disabled on those steps; Back, Skip and the
+close button are always available. The card body scrolls on short phones, the
+underlying screen scrolls the target into view, reduce-motion is respected, and
+accessible Semantics announce each chapter and step.
+
 Completing or skipping saves `tutorialSeen` and waits for the file system flush
 before closing, so the tour only auto-shows once across reloads and installed
 PWA restarts. Replay it any time from **Settings → Tutorial**.

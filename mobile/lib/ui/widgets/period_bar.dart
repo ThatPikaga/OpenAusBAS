@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
+import '../tutorial/tutorial_keys.dart';
 
 /// The BAS period chips: Annual, Q1–Q4 and Monthly. Monthly does not change
 /// the period; it opens the monthly summary.
@@ -29,6 +30,13 @@ class PeriodBar extends StatelessWidget {
         ])
           Expanded(
             child: _PeriodChip(
+              key: switch (value) {
+                0 => TutorialKeys.basPeriodAnnual,
+                1 => TutorialKeys.basPeriodQ1,
+                2 => TutorialKeys.basPeriodQ2,
+                3 => TutorialKeys.basPeriodQ3,
+                _ => TutorialKeys.basPeriodQ4,
+              },
               label: label,
               selected: selected == value,
               onTap: () => onChanged(value),
@@ -36,6 +44,7 @@ class PeriodBar extends StatelessWidget {
           ),
         Expanded(
           child: _PeriodChip(
+            key: TutorialKeys.basPeriodMonthly,
             label: 'Monthly',
             selected: false,
             onTap: onMonthly,
@@ -52,6 +61,7 @@ class _PeriodChip extends StatelessWidget {
   final VoidCallback onTap;
 
   const _PeriodChip({
+    super.key,
     required this.label,
     required this.selected,
     required this.onTap,

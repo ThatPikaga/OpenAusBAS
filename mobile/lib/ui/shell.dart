@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/app_controller.dart';
@@ -9,6 +11,7 @@ import 'home/bas_screen.dart';
 import 'records/records_screen.dart';
 import 'reports/reports_screen.dart';
 import 'settings/settings_screen.dart';
+import 'tutorial/tutorial_keys.dart';
 import 'tutorial/tutorial_overlay.dart';
 
 class AppShell extends StatefulWidget {
@@ -23,365 +26,393 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int _index = 0;
 
-  final List<GlobalKey> _tabKeys = List.generate(
-    4,
-    (i) => GlobalKey(debugLabel: 'nav-tab-$i'),
-  );
+  final List<GlobalKey> _tabKeys = [
+    TutorialKeys.navBas,
+    TutorialKeys.navRecords,
+    TutorialKeys.navReports,
+    TutorialKeys.navSettings,
+  ];
+  final GlobalKey _tutorialCardKey = GlobalKey(debugLabel: 'tutorial-card');
   bool _tutorialVisible = false;
   bool _tutorialClosing = false;
   int _tutorialStep = 0;
+  int _tutorialHintTick = 0;
+  bool _tutorialTapPending = false;
+  bool _rectRefreshScheduled = false;
+  Rect? _lastTargetRect;
 
   List<TutorialStep> get _tutorialSteps => [
     const TutorialStep(
-      chapter: 'Getting started & worksheets',
+      chapter: 'Getting started',
       title: 'Welcome to OpenAusBAS',
       body:
-          'This guided tour walks through every part of the app in eleven short '
-          'chapters. Use Next and Back to move around, review the progress and '
-          'chapter label at the top of each card, or tap Skip to close it. You '
-          'can replay the whole tour whenever you like from Settings → '
-          'Tutorial. Your books and receipts stay on this device unless you '
-          'choose to connect cloud backup.',
+          'This tutorial shows you all the buttons to click to help you manage '
+          'your finance records. It uses your current worksheet — a new '
+          'worksheet starts blank — and never changes or deletes your data on '
+          'its own. Step through with Next and Back, or tap the highlighted '
+          'controls when asked. Skip or the close button ends the tour; you can '
+          'replay it any time from Settings → Tutorial.',
     ),
     TutorialStep(
-      chapter: 'Getting started & worksheets',
-      title: 'Your BAS home',
+      chapter: 'BAS & worksheets',
+      title: 'Tap the BAS tab',
       body:
-          'The BAS tab opens on the current worksheet. The header shows the '
-          'business name, financial year and selected period; tap it to switch '
-          'worksheets. The Annual, Q1–Q4 and Monthly chips choose the period. '
-          'Monthly opens a read-only month-by-month GST and PAYG summary that '
-          'can be shared as a PDF. Below them sit the due date, the Income / '
-          'Expense / Wage quick-add buttons, smart checks and the BAS cards. '
-          'The PDF, CSV and TSV buttons at the bottom export the period on '
-          'screen, and the share icon at the top adds a text summary, Copy '
-          'summary and the .qbs file.',
+          'The bottom bar switches between BAS, Records, Reports and Settings. '
+          'The BAS tab is home for the selected worksheet: the header shows the '
+          'business and financial year, and the sheet below calculates every '
+          'BAS label as rows are added. Tap the BAS tab to try the navigation.',
       tabIndex: 0,
       targetKey: _tabKeys[0],
+      requiresTap: true,
+      actionLabel: 'Tap the BAS tab to continue',
     ),
     TutorialStep(
-      chapter: 'Getting started & worksheets',
-      title: 'Worksheets and financial years',
+      chapter: 'BAS & worksheets',
+      title: 'Choose a BAS period',
       body:
-          'A worksheet represents one business for one financial year ending '
-          '30 June. Open the worksheet picker from the BAS title or Settings '
-          'to switch, duplicate a worksheet into the next year, or delete one '
-          '(a timestamped backup is made first). New worksheets ask for the '
-          'business name, optional ABN (the ATO checksum is validated as you '
-          'type), financial year, GST rate and whether to copy categories from '
-          'the latest worksheet. A .qbs file can hold several worksheets and '
-          'even several businesses.',
+          'Annual adds the four quarters together and is read-only. Q1 to Q4 '
+          'show one quarter, which can be edited, and Monthly sits alongside '
+          'them. Tap Q2 to switch the worksheet to the second quarter.',
       tabIndex: 0,
-      targetKey: _tabKeys[0],
+      targetKey: TutorialKeys.basPeriodQ2,
+      requiresTap: true,
+      actionLabel: 'Tap the Q2 chip to continue',
     ),
     TutorialStep(
-      chapter: 'Categories & employees',
-      title: 'Categories, employees and the chart of accounts',
+      chapter: 'BAS & worksheets',
+      title: 'Monthly summary',
       body:
-          'Open Categories from the Records toolbar or add the missing '
-          'Australian chart of accounts from Settings. The Categories sheet '
-          'has Income, Expenses and Staff tabs, a search box, and add, edit, '
-          'delete and rename controls. Renaming a category also updates the '
-          'rows already filed under it. Each category stores whether it '
-          'includes GST and a default business-use percentage; each employee '
-          'stores a superannuation rate. You can also type a new category or '
-          'employee while adding a row, and duplicates prompt for '
-          'confirmation first.',
-      tabIndex: 3,
-      targetKey: _tabKeys[3],
+          'Monthly opens a read-only July to June view. Pick a month to see its '
+          'GST Summary and PAYG Withholding cards, then share or export that '
+          'month as a PDF. Monthly figures are a guide for monthly reporters '
+          'and are not part of the quarterly BAS. You do not need to open it '
+          'now — tap Next when you are ready.',
+      tabIndex: 0,
+      targetKey: TutorialKeys.basPeriodMonthly,
     ),
     TutorialStep(
-      chapter: 'Income, expenses & receipts',
-      title: 'Adding income',
+      chapter: 'BAS & worksheets',
+      title: 'Quick actions: income, expenses and wages',
       body:
-          'Add income from the BAS quick action or the Records + button. The '
-          'Amount is the GST-inclusive price charged. Pick an income category '
-          'from the searchable list, then choose the GST treatment: Income '
-          'with GST (GST is 1/11th of the amount and goes to 1A), GST-Free '
-          'Income (no GST; included in G3) or Export Income (no GST; included '
-          'in G2). The preview shows the GST and net amount. Choose the date '
-          '(the form warns if it falls outside the financial year and shows '
-          'which quarter it lands in), add optional notes such as an invoice '
-          'number, then Add income or Save & add another. Matching rows '
-          'trigger a possible-duplicate confirmation.',
-      tabIndex: 1,
-      targetKey: _tabKeys[1],
-    ),
-    TutorialStep(
-      chapter: 'Income, expenses & receipts',
-      title: 'Adding expenses and business use',
-      body:
-          'Expenses capture what you bought. Choose an expense type: '
-          'Non-Capital Expense (everyday costs reported at G11), Capital '
-          'Expense (assets reported at G10) or GST-Free Expense (no GST '
-          'credit). Enter the GST-inclusive amount, choose a category, then '
-          'set Business use with the slider or percentage field; only that '
-          'share counts towards G10/G11 and the 1B GST credit. The preview '
-          'shows the business cost and claimable GST. Pick the date, add '
-          'notes, and save. Business-use defaults can be set on each category '
-          'and are prefilled for receipts.',
-      tabIndex: 1,
-      targetKey: _tabKeys[1],
-    ),
-    TutorialStep(
-      chapter: 'Income, expenses & receipts',
-      title: 'Scanning receipts on the device',
-      body:
-          'Choose Expense, then Scan a receipt (from the BAS quick actions or the '
-          'Records + button). Take a photo or pick one from your library. The photo is '
-          'read on the device — ML Kit on Android, Tesseract in the browser — '
-          'then checked line by line. The review screen lets you correct the '
-          'merchant, date, total, category suggestion and alternatives, '
-          'expense type, business-use percentage, notes and GST (including a '
-          'warning when the printed GST does not match 1/11th). Toggle whether '
-          'to keep the photo, resolve any duplicate warning, and nothing is '
-          'saved until you tap Add expense. To view, replace or attach a photo '
-          'to an existing expense later, long-press that row in Records.',
-      tabIndex: 1,
-      targetKey: _tabKeys[1],
-    ),
-    TutorialStep(
-      chapter: 'Income, expenses & receipts',
-      title: 'Repeating entries',
-      body:
-          'Income, expense and wage forms have Repeats: Never, Daily, Weekly '
-          'or Monthly. Never adds one entry, and Repeats Every and Repeats '
-          'Until stay blank. Choosing a frequency fills Repeats Every with its '
-          'choices (1 to 7 Days, Week to 6 Weeks, or Month to 6 Months) and '
-          'opens the Repeats Until calendar, which is a date picker. Add creates '
-          'one entry on each date, up to 500, and the button shows how many. '
-          'Each date is checked for a possible duplicate, and you can skip any. '
-          'Repeats only apply to new entries; editing one entry never repeats it.',
-      tabIndex: 1,
-      targetKey: _tabKeys[1],
-    ),
-    TutorialStep(
-      chapter: 'Wages & super',
-      title: 'Wages, PAYG withholding and super',
-      body:
-          'Add a wage from the BAS quick action or Records. Choose or create '
-          'an employee, enter the gross Wage, the PAYG withheld amount and '
-          'pick the withheld type: PAYG Tax Withheld (counts toward W2), '
-          'Withheld No ABN (counts toward W4, for a payee who gave no ABN) or '
-          'Withheld Other (counts toward W3). Superannuation is suggested '
-          'automatically at the ATO rate for the financial year but you can '
-          'overwrite it, and the total cost shows wage plus super. Add the '
-          'date and notes. Wages feed W1 (total salary and wages), W2, W4 and '
-          'W3, and W5 is the total withheld (W2 + W4 + W3). Records splits the '
-          'withholding into PAYG, Withheld No ABN and Withheld Other columns. '
-          'A super estimate card appears on the BAS home screen.',
-      tabIndex: 1,
-      targetKey: _tabKeys[1],
+          'These three buttons add a row from anywhere on the BAS tab. Income '
+          'and Wage open their forms directly; Expense first asks whether to '
+          'scan a receipt or type it in. The worksheet picker behind the '
+          'business title switches worksheets, duplicates one into the next '
+          'year, or starts a new one with the ATO ABN check.',
+      tabIndex: 0,
+      targetKey: TutorialKeys.basQuickIncome,
     ),
     TutorialStep(
       chapter: 'BAS labels & lodging',
-      title: 'Reporting option, sales and purchases',
+      title: 'GST reporting option',
       body:
-          'The Reporting option card sets the GST option for the selected '
-          'quarter. Option 1, Calculate GST and report quarterly, is the '
-          'default: the GST card lists G1 Total sales (income is stored with '
-          'GST included, so G1 always includes GST), G2 Export sales, G3 Other '
-          'GST-free sales, G10 Capital purchases and G11 Non-capital purchases. '
-          'Option 2, Calculate GST quarterly, report annually, hides those lines '
-          'and explains the annual GST report you also lodge. Option 3, Pay GST '
-          'instalment amount quarterly, shows G21 GST instalment, OR G22 Est. GST '
-          'for year, G23 Varied amount (leave it blank and it is worked out from '
-          'G22: 25, 50, 75 or 100 percent of the year less earlier instalments; '
-          'the ? button shows the formula) and G24 Reason code for variation '
-          '(22 to 26). Tap Save to keep the quarter\'s G21 to G24. Under option 3, '
-          '1A reads GST Instalment and 1B is left blank. 1A on option 1 is the GST '
-          'inside G1 − G2 − G3, normally one eleventh. The annual view is read-only.',
+          'The Reporting option sets how GST is reported for the selected '
+          'quarter. Option 1 calculates GST and reports quarterly (the usual '
+          'choice). Option 2 reports annually with a quarterly instalment '
+          'summary, and Option 3 pays a GST instalment using G21 to G24. Open '
+          'the picker any time on a quarter to change it.',
       tabIndex: 0,
-      targetKey: _tabKeys[0],
+      targetKey: TutorialKeys.basOptionCard,
     ),
     TutorialStep(
       chapter: 'BAS labels & lodging',
-      title: 'My BAS Form and the monthly summary',
+      title: 'My BAS Form',
       body:
           'My BAS Form picks the form you lodge: Show All Options, Simpler BAS, '
           'or Form A, C, D, F, U, V, W or X. The choice is saved with the '
-          'worksheet and the BAS screen hides the labels that form does not use. '
-          'Hidden amounts still count in the totals, and a note lists any that '
-          'are not zero. The BAS PDF leaves the hidden fields out too. Monthly '
-          'opens a July to June view: pick a month, read its GST Summary and '
-          'PAYG Withholding cards, then Export PDF for that month. Monthly '
-          'figures are a guide for businesses that report monthly. They are not '
-          'part of the quarterly BAS, so add them to your own BAS by hand.',
+          'worksheet and hides labels that form does not use. Hidden amounts '
+          'still count in the totals, and a note lists any that are not zero.',
       tabIndex: 0,
-      targetKey: _tabKeys[0],
+      targetKey: TutorialKeys.basFormCard,
     ),
     TutorialStep(
       chapter: 'BAS labels & lodging',
-      title: 'PAYG, the summaries and amounts you edit',
+      title: 'GST labels and editable rows',
       body:
-          'The PAYG card shows W1 Total salary and wages, W2 Amounts withheld '
-          'from W1, W4 Withheld with no ABN quoted (from Withheld No ABN rows, '
-          'plus any amount entered for the quarter), W3 Other amounts withheld '
-          'and W5 Total withheld (W2 + W4 + W3). The '
-          'two summary cards hold the rest. Amounts you owe are 1A, 1C, 1E, 4 '
-          '(W5), 5A, 6A, 7 and 7C; amounts the ATO owes you are 1B, 1D, 1F, '
-          '5B, 6B and 7D. Tap a row with the pencil to enter its amount for '
-          'the selected quarter. 5A opens the PAYG instalment settings: enter '
-          'T7 from the ATO, or a varied T8 or T9 (5A uses T9, then T8, then '
-          'T7), and the reason code T4. Other ATO labels holds every label, '
-          'the PAYG method T1–T11 and the GST instalments G21 to G23. 8A adds '
-          'the amounts you owe and 8B the amounts the ATO owes you.',
+          'The GST card lists sales and purchases for the period: G1 Total '
+          'sales (income is stored GST-inclusive), G2 Export sales, G3 Other '
+          'GST-free sales, G10 Capital purchases and G11 Non-capital '
+          'purchases. Under Option 1, 1A is the GST inside G1 minus G2 and G3 '
+          'and 1B is the GST credit on purchases. Tap a row with a pencil to '
+          'enter an amount for the quarter.',
       tabIndex: 0,
-      targetKey: _tabKeys[0],
+      targetKey: TutorialKeys.basGstCard,
     ),
     TutorialStep(
       chapter: 'BAS labels & lodging',
-      title: 'Payment, checks, sharing and the lodging disclaimer',
+      title: 'PAYG, summaries and smart checks',
       body:
-          'The payment card answers whether 8A is more than 8B and shows 9 as '
-          'the amount owing to the ATO or the refund, with the workings for 8A, '
-          '8B and 9 underneath. Smart checks flag GST anomalies, repeating '
-          'bills, missing categories and empty quarters. The PDF, CSV and TSV '
-          'buttons export the period on screen; the share icon also offers a '
-          'plain-text summary, Copy summary and the .qbs file. The PDF names the '
-          'BAS form and GST option, and its footer carries the OpenAusBAS version. '
-          'The footer records which ATO rate table was used: while the rates '
-          'check runs it shows progress, and then ✓ Up to Date once the table is '
-          'current. OpenAusBAS only calculates '
-          'from your .qbs data: it does not lodge a BAS, give tax advice or '
-          'send anything to the ATO. Always check every figure against the ATO '
-          'or your accountant before submitting.',
+          'The PAYG card shows W1 Total salary and wages, W2 amounts withheld '
+          'from W1, W3 Other amounts withheld, W4 Withheld with no ABN quoted '
+          'and W5 Total withheld (W2 + W4 + W3). The summary cards hold the '
+          'remaining labels, including 5A PAYG instalments via T7–T9, and the '
+          'payment card works out 8A, 8B and 9. Smart Checks and Data health '
+          'flag anomalies, missing categories, out-of-year dates and GST that '
+          'is not one eleventh.',
       tabIndex: 0,
-      targetKey: _tabKeys[0],
+      targetKey: TutorialKeys.basPaygCard,
     ),
     TutorialStep(
-      chapter: 'Data health',
-      title: 'Keeping the data healthy',
+      chapter: 'BAS labels & lodging',
+      title: 'Export and share the BAS',
       body:
-          'Open Data health from the warning banner, the quality card at '
-          'the bottom of the BAS tab, or Settings → Data health. It confirms '
-          'whether annual figures equal the four quarters, lists rows with '
-          'missing dates, categories or employees, negative amounts, zero '
-          'business use, out-of-year dates, invalid ABNs or GST that is not '
-          'one eleventh, shows the superannuation estimate, and links straight '
-          'to backups. Tap a GST check to jump to the expense that caused it. '
-          'No problems found is a good moment to take a backup before lodging.',
+          'The PDF, CSV and TSV buttons at the bottom export every label code '
+          'and amount for the period on screen. The share icon at the top also '
+          'offers a plain-text summary, copying the summary, and the .qbs data '
+          'file. OpenAusBAS only calculates from your .qbs data — it never '
+          'lodges a BAS or sends anything to the ATO. Always check every '
+          'figure before submitting.',
       tabIndex: 0,
-      targetKey: _tabKeys[0],
+      targetKey: TutorialKeys.basExportRow,
     ),
     TutorialStep(
-      chapter: 'Reports & exports',
-      title: 'Reports, PDF, CSV and TSV exports',
+      chapter: 'Records & categories',
+      title: 'Tap the Records tab',
       body:
-          'The Reports tab switches between Income, Expenses, Wages, Super '
-          'and P&L, each with a summary card, a Month / Quarter / Year '
-          'selector and a mode of Inc GST, Ex GST or GST only (With tax, '
-          'Without tax or Tax only for wages). Profit & loss shows income '
-          'minus expenses excluding GST; Super shows superannuation recorded '
-          'on wages. Swipe the table sideways to see every period. The share '
-          'icon exports the current report as a formatted PDF, CSV or TSV. '
-          'Records also has Export this list as PDF, CSV or TSV in its menu, and '
-          'BAS/backup screens can share their own files.',
-      tabIndex: 2,
-      targetKey: _tabKeys[2],
+          'Records lists every income, expense and wage row in the worksheet, '
+          'grouped by month, with totals pinned above the bottom edge. Tap the '
+          'Records tab to open it.',
+      tabIndex: 0,
+      targetKey: TutorialKeys.navRecords,
+      requiresTap: true,
+      actionLabel: 'Tap the Records tab to continue',
     ),
     TutorialStep(
-      chapter: 'Reports & exports',
-      title: 'Sharing, PDF/CSV/TSV exports and .qbs copies',
+      chapter: 'Records & categories',
+      title: 'Switch kind: income, expenses and wages',
       body:
-          'There are several ways to take your figures with you. On the BAS '
-          'tab, the PDF, CSV and TSV buttons export every label code and amount '
-          'for the period on screen, and the share icon offers a plain-text '
-          'summary, copying the summary, or sharing the whole .qbs file. '
-          'Reports has a share button for the current table as PDF, CSV or '
-          'TSV, and Records has Export this list as PDF, CSV or TSV in '
-          'its menu (PDF follows the selected kind, quarter and search), and '
-          'Settings → Data can share a data file or a backup. On Android this '
-          'opens the share sheet; in the browser it downloads the file. PDF is '
-          'ready to print or send, CSV and TSV open in any spreadsheet, and a .qbs '
-          'copy can be imported into OpenAusBAS here, on another device, or '
-          'in the desktop companion.',
-      tabIndex: 2,
-      targetKey: _tabKeys[2],
-    ),
-    TutorialStep(
-      chapter: 'Records',
-      title: 'Finding, editing and deleting rows',
-      body:
-          'The Records tab lists Income, Expenses and Wages with counts. '
-          'Search by category, employee, note, date or amount and filter with '
-          'the All year / Q1–Q4 chips; the summary shows the number of entries '
-          'and their total. Rows are grouped by month. Tap a row to edit it, '
-          'or swipe left to delete after confirmation — a timestamped backup '
-          'is made before every change. Use the + button for the shared '
-          'expense scan-or-type flow, the tag icon for Categories, and the '
-          'share icon to export the current list as PDF (following kind, quarter '
-          'and search), CSV or TSV.',
+          'The kind chips show how many rows of each type are in the selected '
+          'period. Income rows store GST-inclusive amounts and an income type; '
+          'Expense rows store business-use percentage, expense type and an '
+          'optional receipt photo; Wage rows store employee, PAYG withholding '
+          'and super. Tap Expenses to switch the list.',
       tabIndex: 1,
-      targetKey: _tabKeys[1],
+      targetKey: TutorialKeys.recordsKindExpenses,
+      requiresTap: true,
+      actionLabel: 'Tap Expenses to continue',
     ),
     TutorialStep(
-      chapter: 'Cloud sync & backups',
-      title: 'Data files, backups and imports',
+      chapter: 'Records & categories',
+      title: 'Filter rows by period',
       body:
-          'Settings → Data is your safety net. Data files lists every .qbs '
-          'in the app and lets you open, share, delete or import one. Backups '
-          'holds automatic snapshots made before the first change and before '
-          'restores, plus Back up now for a manual SQLite snapshot; restore a '
-          'backup with one tap and the current file is copied aside first. '
-          'Share a copy of this file sends the .qbs to your downloads, '
-          'accountant or another device. Import a .qbs file validates it '
-          'before making it active. Keep a copy somewhere real: clearing '
-          'browser or app storage removes local files.',
-      tabIndex: 3,
-      targetKey: _tabKeys[3],
+          'The All and Q1–Q4 chips narrow the list to a BAS period, and the '
+          'footer totals follow what is on screen. Tap a period chip to try '
+          'the filter.',
+      tabIndex: 1,
+      targetKey: TutorialKeys.recordsPeriodFilter,
+      requiresTap: true,
+      actionLabel: 'Tap a period chip to continue',
     ),
     TutorialStep(
-      chapter: 'Cloud sync & backups',
-      title: 'Optional Google Drive sync',
+      chapter: 'Records & categories',
+      title: 'Search and show matches only',
       body:
-          'Settings → Cloud backup is off until you tap Sign in with Google '
-          'and allow Drive app-data access. Connected devices using the same '
-          'Google account and OAuth project as OpenAusBAS-Desktop share one '
-          'hidden file, openausbas-sync.qbs, in your own Drive appDataFolder; '
-          'there is no OpenAusBAS server or account. With Auto sync on, the '
-          'app pulls when it opens and uploads shortly after edits. Sync now '
-          'runs a full check, and Disconnect removes the token and stops sync '
-          'without touching local books. If both sides changed, both are '
-          'kept and the losing copy becomes a timestamped conflict backup in '
-          'Backups. Tokens stay on this device.',
-      tabIndex: 3,
-      targetKey: _tabKeys[3],
+          'Search looks through categories, employees, notes, dates and '
+          'amounts. While search is active every matching row is highlighted; '
+          'the filter icon toggles showing only the matches. Tap the filter '
+          'button to toggle it now.',
+      tabIndex: 1,
+      targetKey: TutorialKeys.recordsFilterButton,
+      requiresTap: true,
+      actionLabel: 'Tap the filter button to continue',
     ),
     TutorialStep(
-      chapter: 'Settings & updates',
-      title: 'Appearance, rates, browser and about',
+      chapter: 'Records & categories',
+      title: 'Add a new row',
       body:
-          'Settings starts with the current worksheet card and New / '
-          'Worksheets buttons. Under Appearance choose System, Light or Dark '
-          'and toggle Sound effects; the classic layout and rounded cards are '
-          'used everywhere. ATO rates shows the GST and super rate table, '
-          'when it was last checked and a Check for updates button that '
-          'downloads the rate table; it also checks quietly on launch. On the '
-          'web, This browser '
-          'handles installing to the home screen and shows where storage '
-          'lives. About has this Tutorial replay, the version, source code, '
-          'legal disclaimer and ATO guidance link. Hosted web builds also '
-          'check version.json and prompt New version available with Later or '
-          'Update, which refreshes the service worker and caches.',
+          'The + button adds a row of the selected kind. For expenses it '
+          'offers Scan a receipt or Type it in; income and wages open their '
+          'forms straight away. Repeating entries can be set on the form, and '
+          'matching rows prompt for a possible duplicate before saving. You do '
+          'not need to open it now.',
+      tabIndex: 1,
+      targetKey: TutorialKeys.recordsAddButton,
+    ),
+    TutorialStep(
+      chapter: 'Records & categories',
+      title: 'Categories and the chart of accounts',
+      body:
+          'The tag icon opens Categories: Income, Expenses and Staff tabs, a '
+          'search box, and add, edit, rename and delete controls. Each category '
+          'stores whether it includes GST and a default business-use '
+          'percentage; each employee stores a superannuation rate. Missing '
+          'Australian chart-of-accounts categories can be added from Settings.',
+      tabIndex: 1,
+      targetKey: TutorialKeys.recordsCategoriesButton,
+    ),
+    TutorialStep(
+      chapter: 'Records & categories',
+      title: 'Edit rows and export the list',
+      body:
+          'Tap a row to edit it in the full form, or long-press several rows to '
+          'batch edit or delete. Swiping a row left deletes it after '
+          'confirmation, and a timestamped backup is made before every change. '
+          'The share button in the top bar exports the rows on screen as PDF, '
+          'CSV or TSV, following the selected kind, period and search.',
+      tabIndex: 1,
+      targetKey: TutorialKeys.recordsFirstRow,
+    ),
+    TutorialStep(
+      chapter: 'Reports & exports',
+      title: 'Tap the Reports tab',
+      body:
+          'Reports turns the same worksheet rows into Income, Expenses, Wages, '
+          'Super and Profit & loss reports. Tap the Reports tab to open it.',
+      tabIndex: 1,
+      targetKey: TutorialKeys.navReports,
+      requiresTap: true,
+      actionLabel: 'Tap the Reports tab to continue',
+    ),
+    TutorialStep(
+      chapter: 'Reports & exports',
+      title: 'Pick a report',
+      body:
+          'Swipe the report chips sideways to choose Income, Expenses, Wages, '
+          'Super or Profit & loss. Each has its own summary card and table; '
+          'Profit & loss subtracts expenses from income excluding GST, and Super '
+          'shows superannuation recorded on wages. Tap Expenses to try it.',
+      tabIndex: 2,
+      targetKey: TutorialKeys.reportsKindExpenses,
+      requiresTap: true,
+      actionLabel: 'Tap Expenses to continue',
+    ),
+    TutorialStep(
+      chapter: 'Reports & exports',
+      title: 'Choose Month, Quarter or Year',
+      body:
+          'The period selector changes the report table columns. Month shows '
+          'the twelve months plus the annual total, Quarter shows the four '
+          'quarters plus annual, and Year shows just the annual figure. Tap a '
+          'period to switch it.',
+      tabIndex: 2,
+      targetKey: TutorialKeys.reportsPeriodSelector,
+      requiresTap: true,
+      actionLabel: 'Tap a report period to continue',
+    ),
+    TutorialStep(
+      chapter: 'Reports & exports',
+      title: 'Show amounts with or without GST',
+      body:
+          'The mode selector changes the figures in the report: Inc GST, Ex GST '
+          'or GST only. On Wages reports the same choices read With tax, '
+          'Without tax and Tax only. Tap a mode to see the explanation and '
+          'table change.',
+      tabIndex: 2,
+      targetKey: TutorialKeys.reportsModeSelector,
+      requiresTap: true,
+      actionLabel: 'Tap a GST mode to continue',
+    ),
+    TutorialStep(
+      chapter: 'Reports & exports',
+      title: 'Read the summary and table',
+      body:
+          'The summary card shows the annual total, number of categories or '
+          'employees, and the mode in use. Swipe the table sideways to see '
+          'every period; rows are grouped by category or employee with bold '
+          'totals. Everything comes from this worksheet only.',
+      tabIndex: 2,
+      targetKey: TutorialKeys.reportsSummary,
+    ),
+    TutorialStep(
+      chapter: 'Reports & exports',
+      title: 'Share a report as PDF, CSV or TSV',
+      body:
+          'The share button exports the current table as a formatted PDF, CSV '
+          'or TSV. On Android it opens the share sheet; in a browser it '
+          'downloads the file. PDF is ready to print or send, and CSV/TSV open '
+          'in any spreadsheet. No export runs unless you choose it.',
+      tabIndex: 2,
+      targetKey: TutorialKeys.reportsShare,
+    ),
+    TutorialStep(
+      chapter: 'Settings & data',
+      title: 'Tap the Settings tab',
+      body:
+          'Settings holds your worksheet, data files and backups, optional '
+          'Google Drive backup, categories, appearance, ATO rates and About. Tap '
+          'the Settings tab to finish the tour there.',
+      tabIndex: 2,
+      targetKey: TutorialKeys.navSettings,
+      requiresTap: true,
+      actionLabel: 'Tap the Settings tab to continue',
+    ),
+    TutorialStep(
+      chapter: 'Settings & data',
+      title: 'Appearance and sound',
+      body:
+          'Choose System, Light or Dark to change the whole app immediately; '
+          'the classic layout and rounded cards are used everywhere. Sound '
+          'effects toggles subtle taps and chimes when you save, delete or '
+          'finish the tour. Tap Dark, Light or System to try a theme.',
       tabIndex: 3,
-      targetKey: _tabKeys[3],
+      targetKey: TutorialKeys.settingsAppearance,
+      requiresTap: true,
+      actionLabel: 'Tap a theme option to continue',
+    ),
+    TutorialStep(
+      chapter: 'Settings & data',
+      title: 'Keep ATO rates current',
+      body:
+          'The rate table shows the GST and super rates used for the worksheet, '
+          'when it was last checked, and a Check for updates button. OpenAusBAS '
+          'checks the published rate table on launch and when you ask; only '
+          'that check uses the network, and the bundled copy stays as a '
+          'fallback. You do not need to run a check during the tour.',
+      tabIndex: 3,
+      targetKey: TutorialKeys.settingsRatesButton,
+    ),
+    TutorialStep(
+      chapter: 'Settings & data',
+      title: 'Optional Google Drive backup',
+      body:
+          'Cloud backup stays off until you tap Sign in with Google and allow '
+          'Drive app-data access. Connected devices share one hidden file, '
+          'openausbas-sync.qbs, in your own Drive appDataFolder — there is no '
+          'OpenAusBAS server or account. With Auto sync on, edits push in the '
+          'background; conflicting copies are both kept as backup files. The '
+          'tour never signs you in.',
+      tabIndex: 3,
+      targetKey: TutorialKeys.settingsCloudConnect,
+    ),
+    TutorialStep(
+      chapter: 'Settings & data',
+      title: 'Data files, backups and data health',
+      body:
+          'Data files lists every .qbs file in the app and lets you open, share '
+          'or import one. Backups keeps automatic snapshots made before '
+          'changes, plus Back up now for a manual copy you can restore. Data '
+          'health checks the worksheet for missing dates or categories, '
+          'outside-year dates, invalid ABNs and GST that is not one eleventh.',
+      tabIndex: 3,
+      targetKey: TutorialKeys.settingsDataHealth,
+    ),
+    TutorialStep(
+      chapter: 'Settings & data',
+      title: 'About, help and replay',
+      body:
+          'About shows the Tutorial replay, the app version, source code, the '
+          'legal disclaimer and ATO BAS guidance. On the web, This browser '
+          'handles installing to the home screen and shows where storage lives.',
+      tabIndex: 3,
+      targetKey: TutorialKeys.settingsTutorialTile,
     ),
     const TutorialStep(
       chapter: 'All set',
       title: 'All set',
       body:
-          'That is the full tour. Remember: your data stays on this device '
-          'unless you connect Google Drive backup, every edit makes a backup, '
-          'and .qbs files can be exported or imported at any time. Replay this '
-          'tour from Settings → Tutorial whenever you want a refresher. Tap '
-          'Done to start bookkeeping.',
+          'That is the full tour. Your data stays on this device unless you '
+          'connect Google Drive backup, every edit keeps a timestamped backup, '
+          'and .qbs files can be exported or imported any time. Replay this tour '
+          'from Settings → Tutorial whenever you like. Tap Done to start '
+          'bookkeeping.',
     ),
   ];
 
   @override
   void initState() {
     super.initState();
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_onGlobalPointerEvent);
+    HardwareKeyboard.instance.addHandler(_onHardwareKey);
     // The web manifest advertises shortcuts as `?screen=…`; honour them when
     // the app is launched from the home screen.
     final screen = Uri.base.queryParameters['screen'];
@@ -406,6 +437,59 @@ class _AppShellState extends State<AppShell> {
     });
   }
 
+  @override
+  void dispose() {
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(
+      _onGlobalPointerEvent,
+    );
+    HardwareKeyboard.instance.removeHandler(_onHardwareKey);
+    super.dispose();
+  }
+
+  bool _onHardwareKey(KeyEvent event) {
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.escape &&
+        _tutorialVisible &&
+        !_tutorialClosing) {
+      unawaited(_finishTutorial());
+      return true;
+    }
+    return false;
+  }
+
+  void _onGlobalPointerEvent(PointerEvent event) {
+    if (event is! PointerUpEvent) return;
+    if (!_tutorialVisible || _tutorialClosing) return;
+    final steps = _tutorialSteps;
+    final step = steps[_tutorialStep.clamp(0, steps.length - 1)];
+    if (!step.requiresTap) return;
+    final cardRect = _rectFor(_tutorialCardKey);
+    if (cardRect != null && cardRect.contains(event.position)) return;
+    final targetRect = _activeTargetRect(step);
+    if (targetRect == null) return;
+    if (targetRect.inflate(12).contains(event.position)) {
+      _completeTutorialTap();
+    } else {
+      _showWrongTapHint();
+    }
+  }
+
+  void _completeTutorialTap() {
+    if (_tutorialTapPending) return;
+    _tutorialTapPending = true;
+    // Let the real app widget receive its own tap first, then advance.
+    scheduleMicrotask(() {
+      _tutorialTapPending = false;
+      if (!mounted || !_tutorialVisible || _tutorialClosing) return;
+      _nextTutorial();
+    });
+  }
+
+  void _showWrongTapHint() {
+    if (!mounted || !_tutorialVisible) return;
+    setState(() => _tutorialHintTick++);
+  }
+
   void _select(int value) {
     widget.controller.playSound(AppSound.tap);
     setState(() => _index = value);
@@ -413,10 +497,13 @@ class _AppShellState extends State<AppShell> {
 
   void _startTutorial() {
     setState(() {
+      _index = 0;
       _tutorialStep = 0;
       _tutorialClosing = false;
       _tutorialVisible = true;
+      _tutorialHintTick = 0;
     });
+    _scheduleEnsureTargetVisible();
   }
 
   void _goToTutorialStep(int step) {
@@ -427,6 +514,7 @@ class _AppShellState extends State<AppShell> {
       _tutorialStep = next;
       if (tab != null) _index = tab;
     });
+    _scheduleEnsureTargetVisible();
   }
 
   void _nextTutorial() {
@@ -468,6 +556,56 @@ class _AppShellState extends State<AppShell> {
       return box.localToGlobal(Offset.zero) & box.size;
     }
     return null;
+  }
+
+  Rect? _activeTargetRect(TutorialStep step) {
+    final key = step.targetKey;
+    final isNavTarget = key != null && _tabKeys.contains(key);
+    if (!isNavTarget && step.tabIndex != null && step.tabIndex != _index) {
+      return null;
+    }
+    return _rectFor(key);
+  }
+
+  void _scheduleEnsureTargetVisible() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_ensureTargetVisible());
+    });
+  }
+
+  Future<void> _ensureTargetVisible() async {
+    if (!mounted || !_tutorialVisible) return;
+    final steps = _tutorialSteps;
+    final step = steps[_tutorialStep.clamp(0, steps.length - 1)];
+    final targetContext = step.targetKey?.currentContext;
+    if (targetContext == null) return;
+    final reduce = MediaQuery.disableAnimationsOf(targetContext);
+    try {
+      await Scrollable.ensureVisible(
+        targetContext,
+        alignment: 0.35,
+        duration: reduce ? Duration.zero : const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+      );
+    } catch (_) {
+      // Some targets (the nav bar/app bar) live outside a scrollable.
+    }
+    if (!mounted || !_tutorialVisible) return;
+    final rect = _activeTargetRect(step);
+    if (rect != _lastTargetRect) setState(() {});
+  }
+
+  void _scheduleTutorialRectRefresh() {
+    if (_rectRefreshScheduled) return;
+    _rectRefreshScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _rectRefreshScheduled = false;
+      if (!mounted || !_tutorialVisible) return;
+      final steps = _tutorialSteps;
+      final step = steps[_tutorialStep.clamp(0, steps.length - 1)];
+      final next = _activeTargetRect(step);
+      if (next != _lastTargetRect) setState(() {});
+    });
   }
 
   List<NavigationDestination> _destinations(
@@ -530,40 +668,50 @@ class _AppShellState extends State<AppShell> {
     final warnCount = widget.controller.warnings.length;
     final steps = _tutorialSteps;
     final step = steps[_tutorialStep.clamp(0, steps.length - 1)];
-    return Stack(
-      children: [
-        Scaffold(
-          body: IndexedStack(
-            index: _index,
-            children: [
-              BasScreen(
-                controller: widget.controller,
-                onOpenRecords: () => _select(1),
-              ),
-              RecordsScreen(controller: widget.controller),
-              ReportsScreen(controller: widget.controller),
-              SettingsScreen(
-                controller: widget.controller,
-                onReplayTutorial: _startTutorial,
-              ),
-            ],
-          ),
-          bottomNavigationBar: _classicNav(context, warnCount),
-        ),
-        if (_tutorialVisible)
-          Positioned.fill(
-            child: TutorialOverlay(
-              key: const Key('tutorial-overlay'),
-              step: step,
-              stepNumber: _tutorialStep + 1,
-              totalSteps: steps.length,
-              targetRect: _rectFor(step.targetKey),
-              onNext: _nextTutorial,
-              onBack: _backTutorial,
-              onSkip: () => unawaited(_finishTutorial()),
+    final targetRect = _activeTargetRect(step);
+    _lastTargetRect = targetRect;
+    return NotificationListener<ScrollNotification>(
+      onNotification: (notification) {
+        if (_tutorialVisible) _scheduleTutorialRectRefresh();
+        return false;
+      },
+      child: Stack(
+        children: [
+          Scaffold(
+            body: IndexedStack(
+              index: _index,
+              children: [
+                BasScreen(
+                  controller: widget.controller,
+                  onOpenRecords: () => _select(1),
+                ),
+                RecordsScreen(controller: widget.controller),
+                ReportsScreen(controller: widget.controller),
+                SettingsScreen(
+                  controller: widget.controller,
+                  onReplayTutorial: _startTutorial,
+                ),
+              ],
             ),
+            bottomNavigationBar: _classicNav(context, warnCount),
           ),
-      ],
+          if (_tutorialVisible)
+            Positioned.fill(
+              child: TutorialOverlay(
+                key: const Key('tutorial-overlay'),
+                step: step,
+                stepNumber: _tutorialStep + 1,
+                totalSteps: steps.length,
+                targetRect: targetRect,
+                hintTick: _tutorialHintTick,
+                cardKey: _tutorialCardKey,
+                onNext: _nextTutorial,
+                onBack: _backTutorial,
+                onSkip: () => unawaited(_finishTutorial()),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

@@ -9,6 +9,11 @@
 - Added root monorepo documentation, CI test job, GitHub Pages workflow and
   multi-platform release packaging (web ZIP and Android APKs).
 - Updated hosted web/PWA paths to the main repository Pages deployment.
+- **Guided tutorial rewritten** as a 30-step, 7-chapter interactive,
+  non-blocking walkthrough. It uses animated fake-tap indicators and highlights
+  real controls across BAS, Records, Reports and Settings, advances when you tap
+  the highlighted target, shows a gentle hint on wrong taps and keeps the real
+  app usable underneath.
 - Version bumped to 0.9.0+10.
 
 ## 0.8.0

@@ -7,6 +7,7 @@ import 'package:bas_mate/data/app_paths.dart';
 import 'package:bas_mate/data/demo_data.dart';
 import 'package:bas_mate/data/platform/platform_io.dart';
 import 'package:bas_mate/ui/settings/settings_screen.dart';
+import 'package:bas_mate/ui/tutorial/tutorial_keys.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -51,6 +52,69 @@ void main() {
 
   Finder sheetText(String text) =>
       find.descendant(of: find.byType(BottomSheet), matching: find.text(text));
+
+  int tutorialStepNumber(WidgetTester tester) {
+    final text = tester
+        .widget<Text>(find.byKey(const Key('tutorial-progress')))
+        .data!;
+    return int.parse(text.split('/').first.trim());
+  }
+
+  Future<void> pumpStep(WidgetTester tester) async {
+    await tester.pump();
+    // The auto-scroll animation starts in a post-frame callback; give its
+    // ticker a first tick, advance past the 240ms duration, then rebuild.
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 40));
+  }
+
+  Future<void> startFirstLaunch(WidgetTester tester) async {
+    await pumpApp(tester, seen: false);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+  }
+
+  Future<void> advanceTutorialStep(WidgetTester tester) async {
+    final next = tester.widget<FilledButton>(
+      find.byKey(const Key('tutorial-next')),
+    );
+    if (next.onPressed != null) {
+      await tester.tap(find.byKey(const Key('tutorial-next')));
+      await pumpStep(tester);
+      return;
+    }
+    final step = tutorialStepNumber(tester);
+    final target = switch (step) {
+      2 => find.byKey(TutorialKeys.navBas),
+      3 => find.byKey(TutorialKeys.basPeriodQ2),
+      11 => find.byKey(TutorialKeys.navRecords),
+      12 => find.byKey(TutorialKeys.recordsKindExpenses),
+      13 => find.descendant(
+        of: find.byKey(TutorialKeys.recordsPeriodFilter),
+        matching: find.text('Q1'),
+      ),
+      14 => find.byKey(TutorialKeys.recordsFilterButton),
+      18 => find.byKey(TutorialKeys.navReports),
+      19 => find.byKey(TutorialKeys.reportsKindExpenses),
+      20 => find.descendant(
+        of: find.byKey(TutorialKeys.reportsPeriodSelector),
+        matching: find.text('Year'),
+      ),
+      21 => find.descendant(
+        of: find.byKey(TutorialKeys.reportsModeSelector),
+        matching: find.text('Ex GST'),
+      ),
+      24 => find.byKey(TutorialKeys.navSettings),
+      25 => find.descendant(
+        of: find.byKey(TutorialKeys.settingsAppearance),
+        matching: find.text('Dark'),
+      ),
+      _ => throw StateError('No target tap mapped for tutorial step $step'),
+    };
+    await tester.tap(target);
+    await pumpStep(tester);
+  }
 
   testWidgets('BAS quick actions share the Records add flows', (tester) async {
     await pumpApp(tester);
@@ -99,47 +163,46 @@ void main() {
   });
 
   testWidgets(
-    'first-launch tutorial has 21 steps, goes back and finishes once',
+    'first-launch tutorial walks all 30 interactive steps and finishes once',
     (tester) async {
-      await pumpApp(tester, seen: false);
-      await tester.pumpAndSettle();
+      await startFirstLaunch(tester);
 
       expect(find.byKey(const Key('tutorial-overlay')), findsOneWidget);
       expect(find.text('Welcome to OpenAusBAS'), findsOneWidget);
-      expect(find.text('GETTING STARTED & WORKSHEETS'), findsOneWidget);
-      expect(find.text('1 / 21'), findsOneWidget);
+      expect(find.text('GETTING STARTED'), findsOneWidget);
+      expect(find.text('1 / 30'), findsOneWidget);
       expect(find.byKey(const Key('tutorial-back')), findsNothing);
       expect(find.byKey(const Key('tutorial-skip')), findsOneWidget);
+      expect(find.byKey(const Key('tutorial-close')), findsOneWidget);
+      final firstNext = tester.widget<FilledButton>(
+        find.byKey(const Key('tutorial-next')),
+      );
+      expect(firstNext.onPressed, isNotNull);
 
-      await tester.tap(find.byKey(const Key('tutorial-next')));
-      await tester.pumpAndSettle();
-      expect(find.text('Your BAS home'), findsOneWidget);
-      expect(find.text('2 / 21'), findsOneWidget);
-      expect(find.text('GETTING STARTED & WORKSHEETS'), findsOneWidget);
-      expect(find.byKey(const Key('tutorial-back')), findsOneWidget);
-
-      await tester.tap(find.byKey(const Key('tutorial-back')));
-      await tester.pumpAndSettle();
-      expect(find.text('Welcome to OpenAusBAS'), findsOneWidget);
-
-      // Walk through the chapters to the cloud sync, settings and finish steps.
-      for (var i = 0; i < 18; i++) {
-        await tester.tap(find.byKey(const Key('tutorial-next')));
-        await tester.pumpAndSettle();
+      // Walk the whole tour: non-interactive steps use Next, interactive
+      // steps tap the real highlighted control and advance automatically.
+      for (var expected = 2; expected <= 30; expected++) {
+        await advanceTutorialStep(tester);
+        expect(tutorialStepNumber(tester), expected);
+        if (expected == 12) {
+          expect(
+            tester
+                .widget<NavigationBar>(find.byType(NavigationBar))
+                .selectedIndex,
+            1,
+          );
+        }
+        if (expected == 26) {
+          expect(controller.themeMode, ThemeMode.dark);
+        }
       }
-      expect(find.text('19 / 21'), findsOneWidget);
-      expect(find.textContaining('openausbas-sync.qbs'), findsOneWidget);
-
-      await tester.tap(find.byKey(const Key('tutorial-next')));
-      await tester.pumpAndSettle();
-      expect(find.text('20 / 21'), findsOneWidget);
-      expect(find.textContaining('System, Light or Dark'), findsOneWidget);
-
-      await tester.tap(find.byKey(const Key('tutorial-next')));
-      await tester.pumpAndSettle();
       expect(find.text('All set'), findsOneWidget);
-      expect(find.text('21 / 21'), findsOneWidget);
+      expect(find.text('30 / 30'), findsOneWidget);
       expect(find.text('Done'), findsOneWidget);
+      final done = tester.widget<FilledButton>(
+        find.byKey(const Key('tutorial-next')),
+      );
+      expect(done.onPressed, isNotNull);
 
       await tester.tap(find.byKey(const Key('tutorial-next')));
       await tester.pumpAndSettle();
@@ -161,22 +224,102 @@ void main() {
     },
   );
 
+  testWidgets(
+    'tutorial taps through to real widgets, requires target tap, ignores wrong taps and animates',
+    (tester) async {
+      await startFirstLaunch(tester);
+
+      await tester.tap(find.byKey(const Key('tutorial-next')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tutorialStepNumber(tester), 2);
+      expect(find.text('Tap the BAS tab'), findsOneWidget);
+
+      // The fake finger and tap indicator exist and move over time.
+      expect(find.byKey(const Key('tutorial-tap-indicator')), findsOneWidget);
+      expect(find.byKey(const Key('tutorial-highlight')), findsOneWidget);
+      expect(find.byKey(const Key('tutorial-fake-finger')), findsOneWidget);
+      expect(find.byKey(const Key('tutorial-tap-ripple-1')), findsOneWidget);
+      expect(find.byKey(const Key('tutorial-tap-hint')), findsOneWidget);
+      final fingerStart = tester.getCenter(
+        find.byKey(const Key('tutorial-fake-finger')),
+      );
+      await tester.pump(const Duration(milliseconds: 450));
+      final fingerLater = tester.getCenter(
+        find.byKey(const Key('tutorial-fake-finger')),
+      );
+      expect((fingerLater - fingerStart).distance, greaterThan(5));
+
+      // Next is disabled on a tap-required step; Skip/Back/close remain.
+      final next = tester.widget<FilledButton>(
+        find.byKey(const Key('tutorial-next')),
+      );
+      expect(next.onPressed, isNull);
+      expect(find.text('Tap above'), findsOneWidget);
+      expect(find.byKey(const Key('tutorial-skip')), findsOneWidget);
+      expect(find.byKey(const Key('tutorial-close')), findsOneWidget);
+
+      // The card stays clear of the highlighted nav destination.
+      final cardRect = tester.getRect(find.byKey(const Key('tutorial-card')));
+      final targetRect = tester.getRect(find.byKey(TutorialKeys.navBas));
+      expect(cardRect.overlaps(targetRect), isFalse);
+
+      // A wrong tap still works in the real app but does not advance.
+      await tester.tap(find.byKey(TutorialKeys.navRecords));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        1,
+      );
+      expect(tutorialStepNumber(tester), 2);
+      expect(find.byKey(const Key('tutorial-wrong-tap-hint')), findsOneWidget);
+
+      // Tapping the highlighted real BAS destination switches back and advances.
+      await tester.tap(find.byKey(TutorialKeys.navBas));
+      await pumpStep(tester);
+      expect(
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        0,
+      );
+      expect(tutorialStepNumber(tester), 3);
+      expect(find.text('Tap the Q2 chip to continue'), findsOneWidget);
+
+      // Another required real control: Q2 switches the BAS period and advances.
+      await tester.tap(find.byKey(TutorialKeys.basPeriodQ2));
+      await pumpStep(tester);
+      expect(tutorialStepNumber(tester), 4);
+      expect(controller.selectedQuarter, 2);
+      final next4 = tester.widget<FilledButton>(
+        find.byKey(const Key('tutorial-next')),
+      );
+      expect(next4.onPressed, isNotNull);
+      expect(find.text('Next'), findsOneWidget);
+
+      // The close button ends the tour and keeps tutorialSeen saved.
+      await tester.tap(find.byKey(const Key('tutorial-close')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('tutorial-overlay')), findsNothing);
+      expect(controller.tutorialSeen, isTrue);
+    },
+  );
+
   testWidgets('tutorial body scrolls on a short phone screen', (tester) async {
-    await pumpApp(tester, seen: false);
+    await startFirstLaunch(tester);
     await tester.binding.setSurfaceSize(const Size(360, 560));
-    await tester.pumpAndSettle();
+    await tester.pump();
 
     expect(find.byKey(const Key('tutorial-overlay')), findsOneWidget);
     expect(find.byKey(const Key('tutorial-body-scroll')), findsOneWidget);
     expect(find.byKey(const Key('tutorial-next')), findsOneWidget);
     expect(find.byKey(const Key('tutorial-skip')), findsOneWidget);
 
-    // Move to a long BAS-label step whose body does not fit on this screen.
-    for (var i = 0; i < 9; i++) {
-      await tester.tap(find.byKey(const Key('tutorial-next')));
-      await tester.pumpAndSettle();
+    // Move to the PAYG step, whose long body does not fit on this screen.
+    for (var expected = 2; expected <= 9; expected++) {
+      await advanceTutorialStep(tester);
+      expect(tutorialStepNumber(tester), expected);
     }
-    expect(find.text('10 / 21'), findsOneWidget);
+    expect(find.text('9 / 30'), findsOneWidget);
 
     final scrollable = tester.state<ScrollableState>(
       find.descendant(
@@ -190,20 +333,42 @@ void main() {
       find.byKey(const Key('tutorial-body-scroll')),
       const Offset(0, -160),
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
     expect(scrollable.position.pixels, greaterThan(0));
 
     // Controls remain reachable while the body is scrolled.
     await tester.tap(find.byKey(const Key('tutorial-next')));
-    await tester.pumpAndSettle();
-    expect(find.text('11 / 21'), findsOneWidget);
+    await pumpStep(tester);
+    expect(find.text('10 / 30'), findsOneWidget);
+  });
+
+  testWidgets('tutorial renders in dark theme and keeps its card clear', (
+    tester,
+  ) async {
+    controller.setThemeMode(ThemeMode.dark);
+    await startFirstLaunch(tester);
+
+    final overlay = tester.element(find.byKey(const Key('tutorial-overlay')));
+    expect(Theme.of(overlay).brightness, Brightness.dark);
+    expect(find.byKey(const Key('tutorial-overlay')), findsOneWidget);
+    expect(find.text('Welcome to OpenAusBAS'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('tutorial-next')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tutorialStepNumber(tester), 2);
+    expect(find.text('Tap the BAS tab'), findsOneWidget);
+    final cardRect = tester.getRect(find.byKey(const Key('tutorial-card')));
+    final targetRect = tester.getRect(find.byKey(TutorialKeys.navBas));
+    expect(cardRect.overlaps(targetRect), isFalse);
+    expect(cardRect.top, greaterThanOrEqualTo(0));
+    expect(cardRect.bottom, lessThanOrEqualTo(900));
   });
 
   testWidgets('tutorial can be skipped and replayed from Settings', (
     tester,
   ) async {
-    await pumpApp(tester, seen: false);
-    await tester.pumpAndSettle();
+    await startFirstLaunch(tester);
 
     await tester.tap(find.byKey(const Key('tutorial-skip')));
     await tester.pumpAndSettle();
@@ -228,13 +393,16 @@ void main() {
     expect(find.text('Tutorial'), findsOneWidget);
 
     await tester.tap(tile);
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
     expect(find.byKey(const Key('tutorial-overlay')), findsOneWidget);
     expect(find.text('Welcome to OpenAusBAS'), findsOneWidget);
-    expect(find.text('1 / 21'), findsOneWidget);
+    expect(find.text('1 / 30'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('tutorial-skip')));
+    // Escape also dismisses the tour.
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('tutorial-overlay')), findsNothing);
+    expect(controller.tutorialSeen, isTrue);
   });
 }
