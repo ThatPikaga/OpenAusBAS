@@ -1,0 +1,55 @@
+Done and committed on `agent-b` as `e420a49`.
+
+## Files created (only these three)
+- `lib/data/au_categories.dart`
+- `lib/receipts/categoriser.dart`
+- `test/categoriser_test.dart`
+
+## Metrics
+| Item | Count |
+|---|---|
+| Income presets | 31 |
+| Expense presets | 133 |
+| Total presets | 164 |
+| Merchant KB keys | 248 |
+| Keyword KB keys | 333 |
+| Tests | 42 |
+
+All preset names are unique case-insensitively; every merchant/keyword value resolves to a real preset. GST-free/input-taxed presets never claim GST, and the brief’s `includesGst == false ⇒ GST-free or input-taxed` invariant holds across the whole taxonomy.
+
+## API
+```dart
+Classification classifyExpense({
+  String? merchant,
+  String? abn,
+  String text = '',
+  double? amount,
+  List<String> knownCategories = const [],
+  List<Classification> history = const [],
+});
+
+Classification classifyIncome({
+  String? merchant,
+  String text = '',
+  double? amount,
+  List<String> knownCategories = const [],
+});
+```
+Also exported: `auPresetCategories`, `presetsFor(type)`, `presetByName(name)`, `auMerchantCategories`, `auCategoryKeywords`, `auDefaultEmployeeNames`, `normaliseText(text)`.
+
+## Verification
+- `flutter analyze lib/data lib/receipts test/categoriser_test.dart` → **No issues found**
+- `flutter test test/categoriser_test.dart` → **42 passed**
+- Covered required cases: Woolworths→Stock Purchases (0.90), Bunnings→Tools & Consumables, Ampol+UNLEADED→Fuel, NAB BANK FEE→Bank Fees & Charges (`includesGst=false`, input-taxed), COUNCIL RATES→Council Rates (GST-free), SUPERANNUATION→Superannuation (no GST), Officeworks+PRINTER→Office Supplies with Computer Equipment alternative, Uber→Taxi & Rideshare, history precedence, exact `knownCategories` casing, alternative preference, unknown→Uncategorised, ABN hint, amount heuristics, alternatives cap/exclusion, typo guards and counts.
+
+## Lead must wire up
+1. **Seed the taxonomy.** Loop `auPresetCategories` into new worksheets. Existing demo names do **not** match presets (`Coffee Beans`, `Packaging`, `Utilities`, `Marketing`, `Professional Fees`, `Espresso Machine`), so either seed presets alongside them or pass those worksheet names via `knownCategories`. Most-returned names worth checking: `Stock Purchases`, `Tools & Consumables`, `Fuel`, `Bank Fees & Charges`, `Council Rates`, `Superannuation`, `Office Supplies`, `Taxi & Rideshare`, `Plant & Equipment`, `Staff Amenities`, `Business Insurance`.
+2. **Pass `knownCategories`** from the open worksheet so suggestions come back with worksheet casing and known alternatives are preferred.
+3. **Preserve `reason` in saved history.** `Classification` has no merchant field, so history matching looks for the merchant inside `reason` (`Known merchant: Woolworths` / `You filed Woolworths here before`). Empty-reason entries are trusted as caller-prefiltered. If you store confirmations without the reason, history learning loses its merchant link.
+
+## Deviations / decisions
+- **Interest income:** `IncomeTypes` has no input-taxed constant, and `core/bas.dart` would treat an invented `Input-Taxed Income` string as taxable. It is stored as `GST-Free Income` with `expenseType: Input-Taxed Expense` and an explanatory note, so it correctly produces no 1A.
+- GST-free/export income presets also carry `expenseType` GST-free/input-taxed so the whole-taxonomy consistency test holds; income rows use `incomeType`.
+- ABN hints kept deliberately tiny (Woolworths, Telstra, Australia Post, Bunnings) per the brief’s “only if confident”.
+- Capital notes reference the current `$20k` instant asset write-off with the historical `$1,000` threshold; no date-dependent runtime logic.
+- No packages, Flutter, `dart:io`, merges, pushes, or branch operations were used.

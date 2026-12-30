@@ -1,0 +1,26 @@
+{
+  "_comment": "ATO rates by financial year. Verify each July against the ATO website. Edit this file - it is the 'up to date' part of the app.",
+  "schema": 1,
+  "checked_on": "2026-12-28",
+  "sources": {
+    "gst": "https://www.ato.gov.au/businesses-and-organisations/gst-excise-and-indirect-taxes/gst/how-gst-works",
+    "super": "https://www.ato.gov.au/tax-rates-and-codes/key-superannuation-rates-and-thresholds/superannuation-guarantee-concessional-contributions-cap",
+    "bas": "https://www.ato.gov.au/businesses-and-organisations/preparing-lodging-and-paying/business-activity-statements-bas"
+  },
+  "gst_rate": 0.10,
+  "financial_years": {
+    "2014-15": {"super_rate": 0.095},
+    "2015-16": {"super_rate": 0.095},
+    "2016-17": {"super_rate": 0.095},
+    "2017-18": {"super_rate": 0.095},
+    "2018-19": {"super_rate": 0.095},
+    "2019-20": {"super_rate": 0.095},
+    "2020-21": {"super_rate": 0.095},
+    "2021-22": {"super_rate": 0.100},
+    "2022-23": {"super_rate": 0.105},
+    "2023-24": {"super_rate": 0.110},
+    "2024-25": {"super_rate": 0.115},
+    "2025-26": {"super_rate": 0.120},
+    "2026-27": {"super_rate": 0.120}
+  }
+}

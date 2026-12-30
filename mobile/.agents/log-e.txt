@@ -1,0 +1,48 @@
+Done. Committed on branch `agent-e` (not merged/pushed).
+
+## Files
+| file | what |
+|---|---|
+| `lib/ui/receipts/receipt_review.dart` | review screen + `showReceiptReview` |
+| `lib/ui/receipts/scan_progress.dart` | reusable "reading the receipt" panel |
+| `test/receipt_review_test.dart` | 15 widget/unit tests |
+
+Nothing else was touched (no existing file modified, no barrel added — the brief didn't ask for one).
+
+## Public API
+```dart
+Future<ReceiptDecision?> showReceiptReview(BuildContext, ReceiptReviewArgs); // null on cancel
+
+class ReceiptReviewSheet extends StatefulWidget {   // plain widget, same screen
+  const ReceiptReviewSheet({required ReceiptReviewArgs args,
+      ValueChanged<ReceiptDecision>? onSubmit, VoidCallback? onCancel});
+}
+
+double? parseAuAmount(String raw);           // 1,234.56 / $1,234.56 / 1 234.56 / 1234,56 / 1,234
+String gstTreatmentExplanation(String expenseType);
+abstract final class ReceiptReviewKeys { ... }  // keys for tests/automation
+
+enum ScanStage { readingPhoto, readingText, findingNumbers, checkingNumbers, done }
+class ScanProgressPanel extends StatelessWidget {  // stage, title?, message?, fileName?, progress?, compact
+```
+
+`ReceiptDecision` is built from the live fields: category, expenseType, date, amount (rounded to cents), businessUse, notes (receipt line items pre-filled, max 10 lines), `attachImage` (false when "Don't keep the photo" is on), `allowDuplicate`.
+
+## Test results
+- `flutter test test/receipt_review_test.dart` → **15/15 pass**
+- `flutter test` (whole suite) → **168/168 pass** (153 pre-existing + 15 new)
+- `flutter analyze lib/ui/receipts test/receipt_review_test.dart` → **no issues** (`flutter analyze lib` shows only 3 pre-existing infos in files I don't own)
+
+Covered: pre-fill (total/merchant/date/category/notes/GST), amount→GST at `gstRate`, GST-free zeroes GST *and* returns `ExpenseTypes.gstFree`, alternative chip → decision category, invalid/zero amount disables the primary button, duplicate banner + switch → `allowDuplicate`, photo confidence badge, OCR tile, printed-GST mismatch, cancel → null (real `showReceiptReview` pop), submit through `showReceiptReview` → decision, 320 dp layout with `viewInsets: 300` (no overflow), `ScanProgressPanel` stages.
+
+## Reuse the lead should know about
+- Opened with `showBasSheet<ReceiptDecision>` and built from `SheetHeader`, `FieldGroup`, `SectionHeading`, `SectionCard`, `EmptyState`, `context.text/scheme/tint`, `Money`/`money`/`roundCents` — it inherits the modal's `viewInsets` padding, and computes its own height as `(screenHeight - viewInsets.bottom) * 0.92`, so nothing overflows with the keyboard up (verified in a test).
+- Header reads "Check the receipt"; the sheet is **not** self-saving — the caller must persist the decision and handle `allowDuplicate`/`attachImage`.
+- `ReceiptReviewSheet` takes optional `onSubmit`/`onCancel`; without them it pops the route (that's how `showReceiptReview` works).
+
+## Left to wire / deviations
+1. **Wire-up (not mine to touch):** add a receipt entry point in `lib/ui/records/records_screen.dart` — e.g. a camera FAB/menu item that runs capture → OCR/parse/classify → `await showReceiptReview(context, args)` → create the expense. Record it in the Records tab via the existing transaction/DB path, and honour `attachImage` when storing the attachment.
+2. **Deviation — `suggestion.businessUse` doesn't exist** on `Classification` (`lib/receipts/models.dart`). Business-use default is `presetByName(category)?.businessUse`, else **100**; a slider drag is never overwritten by a later category change.
+3. **Deviation — GST figure** is derived live from the typed amount at `gstRate` (1/11th) with an optional typed override, rather than seeded from `receipt.gst`; the printed GST is surfaced as a warning row when it disagrees with `total/11`.
+4. **Deviation — tests call `basTheme(Brightness.light)`**, since `basTheme` requires a positional `Brightness` (no `basTheme()` default); I did not modify `app_theme.dart`.
+5. `ScanProgressPanel` is a widget only — the lead decides whether it lives in a sheet or the scan screen.
