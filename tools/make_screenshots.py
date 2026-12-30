@@ -41,6 +41,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPen  # noqa: E402
 from PySide6.QtWidgets import QApplication, QDateEdit  # noqa: E402
 
 from open_ausbas import __app_name__, gui_qt, ui_bas_sheet, ui_tutorial  # noqa: E402
+from open_ausbas import rules as rules_mod  # noqa: E402
 from open_ausbas import bas as bas_mod  # noqa: E402
 
 CANVAS_W, CANVAS_H = 1400, 820          # every image in the README
@@ -166,7 +167,10 @@ def gui_shots(app):
     demo_day = QDate(2025, 3, 19)
     for i in range(win.tabs.count()):            # dates inside the demo year
         for widget in win.tabs.widget(i).findChildren(QDateEdit):
-            widget.setDate(demo_day)
+            # Leave the disabled Repeats Until box blank, as it is when
+            # Repeats is Never, instead of overwriting its blank date.
+            if widget.isEnabled():
+                widget.setDate(demo_day)
 
     tabs = {win.tabs.tabText(i): i for i in range(win.tabs.count())}
     # The single navigation row must open on Worksheets, far top-left, with
@@ -195,6 +199,9 @@ def gui_shots(app):
 
     show("BAS")
     win.bas_sheet.period_buttons[2].click()      # Q2: export sale + capital buy
+    # Show the finished ATO rate check state without making any network call.
+    checked_on = rules_mod.load().get("checked_on")
+    win.bas_sheet.rules_check_finished(updated=False, checked_on=checked_on)
     app.processEvents()
 
     plan = [("BAS", "bas-sheet.png"), ("Categories", "categories.png"),
@@ -205,6 +212,20 @@ def gui_shots(app):
 
     for title, name in plan:
         show(title)
+        if title == "Income":
+            # Demonstrate the new repeat frequency and interval dropdowns.
+            fields = win.entries["income"]
+            fields["repeat"].setCurrentText("Weekly")
+            fields["every"].setCurrentText("2 Weeks")
+            fields["until"].setDate(QDate(2025, 6, 30))
+        elif title == "Wages":
+            # Show a W4 withholding type and the repeat interval choices.
+            fields = win.entries["wages"]
+            fields["type"].setCurrentText("Withheld No ABN")
+            fields["repeat"].setCurrentText("Monthly")
+            fields["every"].setCurrentText("3 Months")
+            fields["until"].setDate(QDate(2025, 12, 31))
+        app.processEvents()
         shot = win.grab()
         save_flat(shot, name)
         shots[name] = os.path.join(OUT, name)
@@ -323,13 +344,8 @@ def render_exports(export_dir):
             subprocess.run(["pdftoppm", "-png", "-r", "120", "-f", "1", "-l", "1",
                             pdf, os.path.join(tmp, "page")], check=True)
             page = sorted(os.path.join(tmp, f) for f in os.listdir(tmp))[0]
-            if shutil.which("magick"):
-                # crop the blank lower half of the A4 sheet
-                size = subprocess.run(["magick", "identify", "-format", "%w %h", page],
-                                      capture_output=True, text=True, check=True).stdout
-                width, height = (int(v) for v in size.split())
-                subprocess.run(["magick", page, "-crop", f"{width}x{min(height, 790)}+0+0",
-                                "+repage", page], check=True)
+            # Keep the whole page so the OpenAusBAS footer, version and
+            # GitHub address at the bottom of the BAS PDF are visible.
             save_fitted(page, "export-pdf.png")
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
