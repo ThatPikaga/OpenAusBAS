@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QSettings, Qt
+from PySide6.QtCore import QPoint, QSettings, Qt
 from PySide6.QtWidgets import QApplication, QPushButton
 
 from open_ausbas import gui_qt, paths, theme
@@ -129,9 +129,7 @@ class TestWorksheetsUI(unittest.TestCase):
         self.assertIn("Import", win.import_btn.text())
         self.assertTrue(win.findChildren(gui_qt.FancyText))
         # Worksheets is the leftmost nav button in the layout order.
-        nav_buttons = [win.nav_bar.itemAt(i).widget()
-                       for i in range(win.nav_bar.count())]
-        nav_buttons = [b for b in nav_buttons if isinstance(b, QPushButton)]
+        nav_buttons = [win.nav_buttons[t] for t in win.nav_order]
         self.assertEqual(nav_buttons[0].text(), "Worksheets")
 
         # Clicking a nav button changes the tab and checked state.
@@ -143,6 +141,54 @@ class TestWorksheetsUI(unittest.TestCase):
         win.nav_buttons["Worksheets"].click()
         self.app.processEvents()
         self.assertEqual(win.tabs.currentIndex(), 0)
+
+    def test_top_nav_scrolls_when_narrow_and_keeps_watermark_visible(self):
+        win = self._open_app()
+        win.resize(1500, 720)
+        self.app.processEvents()
+        win._update_nav_overflow()
+        self.app.processEvents()
+        self.assertFalse(win.nav_left_btn.isVisible())
+        self.assertFalse(win.nav_right_btn.isVisible())
+        wm_pos = win.watermark.mapTo(win, QPoint(0, 0))
+        self.assertTrue(win.watermark.isVisible())
+        self.assertGreaterEqual(wm_pos.x(), 0)
+        self.assertLessEqual(wm_pos.x() + win.watermark.width(), win.width() + 1)
+
+        win.resize(900, 720)
+        self.app.processEvents()
+        win._update_nav_overflow()
+        self.app.processEvents()
+        win._update_nav_overflow()
+        buttons = [win.nav_buttons[t] for t in win.nav_order]
+        for a, b in zip(buttons, buttons[1:]):
+            self.assertFalse(a.geometry().intersects(b.geometry()),
+                             f"{a.text()} overlaps {b.text()}")
+        for button in buttons:
+            self.assertGreaterEqual(
+                button.width(),
+                button.fontMetrics().horizontalAdvance(button.text()))
+
+        hbar = win.nav_scroll.horizontalScrollBar()
+        self.assertTrue(win.nav_left_btn.isVisible()
+                        or win.nav_right_btn.isVisible())
+        self.assertGreater(hbar.maximum(), 0)
+        self.assertFalse(win.nav_left_btn.isEnabled())
+        before = hbar.value()
+        win.nav_right_btn.click()
+        self.app.processEvents()
+        self.assertGreater(hbar.value(), before)
+        self.assertTrue(win.nav_left_btn.isEnabled())
+
+        wm_pos = win.watermark.mapTo(win, QPoint(0, 0))
+        self.assertTrue(win.watermark.isVisible())
+        self.assertLessEqual(wm_pos.x() + win.watermark.width(), win.width() + 1)
+        self.assertGreaterEqual(wm_pos.x(), 0)
+
+        win.nav_buttons["Reports"].click()
+        self.app.processEvents()
+        self.assertEqual(win.tabs.tabText(win.tabs.currentIndex()), "Reports")
+        self.assertTrue(win.nav_buttons["Reports"].isChecked())
 
     # ---- deleting the last worksheet ------------------------------------
     def test_delete_last_worksheet_clears_every_view_immediately(self):

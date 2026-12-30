@@ -225,6 +225,11 @@ QPushButton#navButton:hover {{ background-color: {c['button_hover']};
     border-color: {c['border_soft']}; color: {c['text']}; }}
 QPushButton#navButton:checked {{ background-color: {c['selected_tab_bg']};
     border-color: {c['selected_tab_bg']}; color: {c['selected_tab_fg']}; }}
+QWidget#navBar, QWidget#navScrollContent {{ background: transparent; }}
+QScrollArea#navScroll {{ background: transparent; border: none; }}
+QScrollArea#navScroll > QWidget > QWidget {{ background: transparent; }}
+QPushButton#navScrollButton {{ padding: 2px 4px; font-size: 16px; font-weight: 700; }}
+QPushButton#navScrollButton:disabled {{ color: {c['muted']}; background-color: {c['disabled_bg']}; }}
 QPushButton#themeSwitch, QPushButton#settingsSwitch {{ border-radius: 15px; padding: 2px;
     background-color: {c['button_bg']}; }}
 QPushButton#themeSwitch:hover, QPushButton#settingsSwitch:hover {{
@@ -635,10 +640,12 @@ class App(QMainWindow):
         # Single top navigation row: Worksheets first, then every other tab,
         # with the OpenAusBAS watermark at the far right. Populated by
         # _build_nav() once the tab pages exist.
-        self.nav_bar = QHBoxLayout()
+        self.nav_bar_container = QWidget()
+        self.nav_bar_container.setObjectName("navBar")
+        self.nav_bar = QHBoxLayout(self.nav_bar_container)
         self.nav_bar.setContentsMargins(0, 0, 0, 0)
         self.nav_bar.setSpacing(4)
-        lay.addLayout(self.nav_bar)
+        lay.addWidget(self.nav_bar_container)
 
         self.no_worksheet_banner = QLabel(
             "No worksheet open. Create a new worksheet or import a .qbs file "
@@ -776,13 +783,45 @@ class App(QMainWindow):
             self.tabs.insertTab(0, widget, icon, title)
             if tip:
                 self.tabs.setTabToolTip(0, tip)
-        # The custom row is the only navigation strip.
+        # The custom row is the only navigation strip. Buttons live in a
+        # horizontally scrollable strip with arrow buttons when the window is
+        # too narrow; the watermark stays pinned at the right and is always
+        # fully visible.
         self.tabs.tabBar().hide()
         self.nav_buttons = {}
         self.nav_order = []
         self.nav_button_group = QButtonGroup(self)
         self.nav_button_group.setExclusive(True)
         icon_size = max(16, int(theme.metrics()["tab_icon"]))
+
+        self.nav_scroll = QScrollArea()
+        self.nav_scroll.setObjectName("navScroll")
+        self.nav_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.nav_scroll.setWidgetResizable(False)
+        self.nav_scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.nav_scroll.setVerticalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.nav_scroll.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.nav_scroll_content = QWidget()
+        self.nav_scroll_content.setObjectName("navScrollContent")
+        self.nav_buttons_layout = QHBoxLayout(self.nav_scroll_content)
+        self.nav_buttons_layout.setContentsMargins(0, 0, 0, 0)
+        self.nav_buttons_layout.setSpacing(4)
+        self.nav_scroll.setWidget(self.nav_scroll_content)
+
+        self.nav_left_btn = QPushButton("‹")
+        self.nav_left_btn.setObjectName("navScrollButton")
+        self.nav_left_btn.setToolTip("Scroll tabs left")
+        self.nav_left_btn.setAccessibleName("Scroll tabs left")
+        self.nav_left_btn.clicked.connect(lambda _c=False: self._scroll_nav(-1))
+        self.nav_right_btn = QPushButton("›")
+        self.nav_right_btn.setObjectName("navScrollButton")
+        self.nav_right_btn.setToolTip("Scroll tabs right")
+        self.nav_right_btn.setAccessibleName("Scroll tabs right")
+        self.nav_right_btn.clicked.connect(lambda _c=False: self._scroll_nav(1))
+
         for i in range(self.tabs.count()):
             title = self.tabs.tabText(i)
             button = QPushButton(title)
@@ -797,9 +836,17 @@ class App(QMainWindow):
             self.nav_button_group.addButton(button, i)
             self.nav_buttons[title] = button
             self.nav_order.append(title)
-            self.nav_bar.addWidget(button)
-        self.nav_bar.addStretch(1)
+            self.nav_buttons_layout.addWidget(button)
+
+        self.nav_bar.addWidget(self.nav_left_btn)
+        self.nav_bar.addWidget(self.nav_scroll, 1)
+        self.nav_bar.addWidget(self.nav_right_btn)
         self.nav_bar.addWidget(self._make_watermark())
+        hbar = self.nav_scroll.horizontalScrollBar()
+        hbar.rangeChanged.connect(lambda *_a: self._update_nav_arrow_state())
+        hbar.valueChanged.connect(lambda *_a: self._update_nav_arrow_state())
+        QTimer.singleShot(0, self._update_nav_overflow)
+
         # Compatibility handles used by the in-app tutorial spotlights and
         # automation. They point at the new nav/manager controls, not old
         # top-bar widgets.
@@ -814,10 +861,84 @@ class App(QMainWindow):
         if not hasattr(self, "nav_buttons"):
             return
         current = self.tabs.currentIndex()
+        current_button = None
         for i in range(self.tabs.count()):
             button = self.nav_buttons.get(self.tabs.tabText(i))
             if button is not None:
                 button.setChecked(i == current)
+                if i == current:
+                    current_button = button
+        if (current_button is not None and hasattr(self, "nav_scroll")
+                and self.nav_left_btn.isVisible()):
+            self.nav_scroll.ensureWidgetVisible(current_button, 8, 0)
+
+    def _nav_button_widgets(self):
+        buttons = getattr(self, "nav_buttons", {})
+        return [buttons[title] for title in getattr(self, "nav_order", [])
+                if title in buttons]
+
+    def _update_nav_overflow(self, *_a):
+        """Fit the nav strip and show scroll arrows when it overflows.
+
+        Buttons never overlap: when their natural widths do not fit, the
+        strip scrolls horizontally with left/right arrows, and the watermark
+        always keeps its own fixed area on the right.
+        """
+        if not hasattr(self, "nav_scroll") or not hasattr(self, "nav_buttons"):
+            return
+        buttons = self._nav_button_widgets()
+        if not buttons:
+            return
+        try:
+            for button in buttons:
+                ui_tables.fit_text_control(button)
+            self.nav_buttons_layout.activate()
+            widths = [max(int(b.sizeHint().width()), int(b.minimumWidth()))
+                      for b in buttons]
+            heights = [int(b.sizeHint().height()) for b in buttons]
+            heights += [int(self.nav_left_btn.sizeHint().height()),
+                        int(self.nav_right_btn.sizeHint().height())]
+            height = max(20, max(heights))
+            spacing = int(self.nav_buttons_layout.spacing())
+            content_w = sum(widths) + spacing * max(0, len(buttons) - 1)
+            self.nav_scroll_content.setFixedSize(max(1, content_w), height)
+            self.nav_scroll.setFixedHeight(height)
+            self.nav_left_btn.setFixedHeight(height)
+            self.nav_right_btn.setFixedHeight(height)
+            self.nav_buttons_layout.activate()
+
+            arrow_w = max(26, int(self.nav_left_btn.sizeHint().width()),
+                          int(self.nav_right_btn.sizeHint().width()))
+            outer_w = self.nav_bar_container.width()
+            watermark_w = (self.watermark.width()
+                           if hasattr(self, "watermark") else 0)
+            outer_spacing = int(self.nav_bar.spacing())
+            available = outer_w - watermark_w - outer_spacing * 3 - 2 * arrow_w
+            overflow = content_w > max(1, available)
+            self.nav_left_btn.setVisible(overflow)
+            self.nav_right_btn.setVisible(overflow)
+            if not overflow:
+                self.nav_scroll.horizontalScrollBar().setValue(0)
+            self._update_nav_arrow_state()
+        except Exception:
+            pass
+
+    def _update_nav_arrow_state(self):
+        if not hasattr(self, "nav_scroll"):
+            return
+        hbar = self.nav_scroll.horizontalScrollBar()
+        if not self.nav_left_btn.isVisible() and not self.nav_right_btn.isVisible():
+            return
+        self.nav_left_btn.setEnabled(hbar.value() > hbar.minimum())
+        self.nav_right_btn.setEnabled(hbar.value() < hbar.maximum())
+
+    def _scroll_nav(self, direction):
+        if not hasattr(self, "nav_scroll"):
+            return
+        hbar = self.nav_scroll.horizontalScrollBar()
+        step = max(120, int(self.nav_scroll.viewport().width() * 0.6))
+        hbar.setValue(hbar.value() + int(direction) * step)
+        self._update_nav_arrow_state()
 
     def _show_worksheets_tab(self):
         idx = self.tabs.indexOf(self.worksheets_tab)
@@ -1213,6 +1334,14 @@ class App(QMainWindow):
             if self._cloud_auto_sync:
                 self._cloud_upload_timer.start()
 
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._update_nav_overflow()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        QTimer.singleShot(0, self._update_nav_overflow)
+
     def closeEvent(self, event):
         if hasattr(self, "_cloud_upload_timer"):
             self._cloud_upload_timer.stop()
@@ -1278,6 +1407,8 @@ class App(QMainWindow):
             watermark.update()
         pad = m["page_margin"]
         for area in self.findChildren(QScrollArea):
+            if area is getattr(self, "nav_scroll", None):
+                continue
             content = area.widget()
             if content is not None and content.layout() is not None:
                 content.layout().setContentsMargins(pad, pad, pad, pad)
@@ -1288,6 +1419,7 @@ class App(QMainWindow):
         if hasattr(self, "worksheets_tab"):
             self.worksheets_tab.apply_theme()
         ui_tables.refresh_text_fits(self)
+        self._update_nav_overflow()
         overlay = getattr(self, "_tutorial_overlay", None)
         if overlay is not None:
             try:
