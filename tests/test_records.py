@@ -14,7 +14,7 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QDate, QItemSelectionModel, QSettings, Qt  # noqa: E402
-from PySide6.QtWidgets import QApplication, QPushButton  # noqa: E402
+from PySide6.QtWidgets import QApplication, QHeaderView, QLabel, QPushButton  # noqa: E402
 
 from open_ausbas import bas as bas_mod  # noqa: E402
 from open_ausbas import gui_qt, paths, theme  # noqa: E402
@@ -559,6 +559,47 @@ class TestRecordsWindow(unittest.TestCase):
         rows, _ = self._export("expenses", tsv=True)
         self.assertEqual([r[-1] for r in rows[1:-1]], visible_notes)
         self.assertEqual(visible_notes, ["paper", "phone"])
+
+    def test_notes_column_widens_to_longest_note_on_every_tab(self):
+        def button(_name, text="", size=32):
+            return QPushButton(text)
+
+        long_note = ("Office chairs, standing desk, monitor arms and a label "
+                     "printer for the store room")
+        for kind in ur.KINDS:
+            self.assertEqual(ur.HEADERS[kind][-1], "Notes")
+            view = ur.RecordsView(kind, QLabel(kind), button)
+            view.resize(760, 320)
+            view.show()
+            self.app.processEvents()
+            notes_col = view.table.columnCount() - 1
+            base = {"entry_date": "2024-07-20", "notes": "paper"}
+            view.show_rows([dict(base, id=1)])
+            self.app.processEvents()
+            short_width = view.table.columnWidth(notes_col)
+            table_width = sum(view.table.columnWidth(j)
+                              for j in range(view.table.columnCount()))
+            self.assertGreaterEqual(table_width,
+                                    view.table.viewport().width() - 2)
+            view.show_rows([dict(base, id=1),
+                            dict(base, id=2, notes=long_note)])
+            self.app.processEvents()
+            wide = view.table.columnWidth(notes_col)
+            self.assertGreater(wide, short_width)
+            note_px = view.table.fontMetrics().horizontalAdvance(long_note)
+            self.assertGreaterEqual(wide, note_px)
+            self.assertEqual(view.footer.columnWidth(notes_col), wide)
+            hdr = view.table.horizontalHeader()
+            self.assertEqual(
+                hdr.sectionResizeMode(notes_col),
+                QHeaderView.ResizeMode.Interactive)
+            # The footer follows the table when a column is resized by hand.
+            view.table.setColumnWidth(0, view.table.columnWidth(0) + 25)
+            self.app.processEvents()
+            self.assertEqual(view.footer.columnWidth(0),
+                             view.table.columnWidth(0))
+            view.close()
+            self.app.processEvents()
 
     def test_period_button_exclusive_and_export_suffix(self):
         win = self._open()

@@ -1036,22 +1036,55 @@ class RecordsView(QWidget):
             f.setItem(0, j, item)
 
     def _fit_columns(self):
-        """Size columns to their content (header and footer included)."""
+        """Size columns to their content (header and footer included).
+
+        The last column is Notes on every tab: it is made wide enough for the
+        longest note in the table (and never narrower than the leftover space,
+        so a short table still fills the view). When the longest note is wider
+        than the window the table scrolls horizontally instead of cutting it
+        off.
+        """
         t, f = self.table, self.footer
         last = t.columnCount() - 1
         hdr = t.horizontalHeader()
-        for j in range(last):
-            hdr.setSectionResizeMode(j, QHeaderView.ResizeMode.Interactive)
-            t.resizeColumnToContents(j)
-            width = max(t.columnWidth(j), f.sizeHintForColumn(j)) + 12
-            t.setColumnWidth(j, width)
-            f.setColumnWidth(j, width)
-        hdr.setSectionResizeMode(last, QHeaderView.ResizeMode.Stretch)
-        f.setColumnWidth(last, max(t.columnWidth(last), f.sizeHintForColumn(last)))
+        self._fitting = True
+        try:
+            for j in range(last):
+                hdr.setSectionResizeMode(j, QHeaderView.ResizeMode.Interactive)
+                t.resizeColumnToContents(j)
+                width = max(t.columnWidth(j), f.sizeHintForColumn(j)) + 12
+                t.setColumnWidth(j, width)
+                f.setColumnWidth(j, width)
+            hdr.setSectionResizeMode(last, QHeaderView.ResizeMode.Interactive)
+            t.resizeColumnToContents(last)
+            self._notes_width = max(t.columnWidth(last), f.sizeHintForColumn(last)) + 12
+            self._fit_notes_column()
+        finally:
+            self._fitting = False
+
+    def _fit_notes_column(self):
+        """Notes column: as wide as the longest note, at least the free space."""
+        t, f = self.table, self.footer
+        last = t.columnCount() - 1
+        if last < 0 or not hasattr(self, "_notes_width"):
+            return
+        used = sum(t.columnWidth(j) for j in range(last))
+        leftover = t.viewport().width() - used
+        width = max(int(self._notes_width), int(leftover))
+        if t.columnWidth(last) != width:
+            t.setColumnWidth(last, width)
+        if f.columnWidth(last) != width:
+            f.setColumnWidth(last, width)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._fit_notes_column()
 
     def _copy_width(self, index, _old, new):
         if index < self.footer.columnCount():
             self.footer.setColumnWidth(index, new)
+        if index != self.table.columnCount() - 1 and not getattr(self, "_fitting", False):
+            self._fit_notes_column()
 
     def selected_rows(self):
         idxs = sorted({i.row() for i in self.table.selectedIndexes()})
