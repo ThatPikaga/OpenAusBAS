@@ -104,7 +104,7 @@ install -Dm644 "$HERE/$APP_ID.desktop" "$STAGE/share/applications/$APP_ID.deskto
 mkdir -p "$STAGE/share/metainfo"
 sed -e "s/@VERSION@/$VERSION/g" -e "s/@DATE@/${OPENAUSBAS_BUILD_DATE:-$(date -u +%Y-%m-%d)}/g" \
   "$HERE/$APP_ID.metainfo.xml.in" >"$STAGE/share/metainfo/$APP_ID.metainfo.xml"
-for size in 64 128 256 512 1024; do
+for size in 64 128 256 512; do
   install -Dm644 "$ROOT/open_ausbas/assets/icon_$size.png" \
     "$STAGE/share/icons/hicolor/${size}x${size}/apps/$APP_ID.png"
 done

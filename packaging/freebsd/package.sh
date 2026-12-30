@@ -79,7 +79,7 @@ LINUX="$ROOT/packaging/linux"
 cp "$LINUX/org.openausbas.OpenAusBAS.desktop" "$STAGE/share/applications/"
 sed -e "s/@VERSION@/$VERSION/g" -e "s/@DATE@/${OPENAUSBAS_BUILD_DATE:-$(date -u +%Y-%m-%d)}/g" \
   "$LINUX/org.openausbas.OpenAusBAS.metainfo.xml.in" >"$STAGE/share/metainfo/org.openausbas.OpenAusBAS.metainfo.xml"
-for size in 64 128 256 512 1024; do
+for size in 64 128 256 512; do
   mkdir -p "$STAGE/share/icons/hicolor/${size}x${size}/apps"
   cp "$ROOT/open_ausbas/assets/icon_$size.png" "$STAGE/share/icons/hicolor/${size}x${size}/apps/org.openausbas.OpenAusBAS.png"
 done

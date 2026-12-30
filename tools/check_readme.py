@@ -96,6 +96,14 @@ def check_web(url, attempts=3):
     return False, detail
 
 
+
+def _pending_publication(url):
+    """Links that only resolve after the first matrix release or Pages deploy."""
+    return (
+        url.startswith("https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/")
+        or url.rstrip("/") == "https://thatpikaga.github.io/OpenAusBAS"
+    )
+
 def main():
     offline = "--offline" in sys.argv
     text = README.read_text(encoding="utf-8")
@@ -119,6 +127,9 @@ def main():
                 notes.append(f"{kind} {target}: skipped (offline)")
                 continue
             ok, detail = check_web(target)
+            if not ok and _pending_publication(target):
+                notes.append(f"{kind} {target}: {detail} (not published yet)")
+                continue
             (notes if ok else failures).append(f"{kind} {target}: {detail}")
             continue
 
