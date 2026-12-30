@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  OpenAusBAS MSI (WiX Toolset v5). Built by packaging/windows/package.ps1:
+
+    wix build OpenAusBAS.wxs -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext
+      -culture en-US -loc OpenAusBAS.en-us.wxl -d Version=0.10.0 -d DisplayVersion=0.10.0
+      -d BinDir=... -d IconPath=... -d BannerBmp=... -d DialogBmp=... -o out.msi
+
+  Per-user install (no UAC prompt), by default into %LOCALAPPDATA%\Programs\OpenAusBAS, with a
+  Start Menu shortcut and, when its box is ticked on the folder page, a desktop shortcut. An update
+  is a major upgrade that keeps the folder and the desktop-shortcut choice (recorded under HKCU).
+
+  Per-user packages can't use a file as a component's KeyPath (ICE38), so each component is keyed
+  on an HKCU value, and the folders we create are removed on uninstall (ICE64).
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package
+      Name="OpenAusBAS"
+      Manufacturer="ThatPikaga"
+      Version="$(var.Version)"
+      UpgradeCode="7FA71D7A-C5A5-4E4A-92EB-6BA769DE5439"
+      Scope="perUser"
+      Compressed="yes"
+      Language="1033">
+    <SummaryInformation Description="OpenAusBAS: Australian BAS calculator and .qbs editor" Manufacturer="ThatPikaga" />
+    <!-- Same-version upgrades let a re-release of one X.Y.Z replace the old build. -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+        DowngradeErrorMessage="A newer version of OpenAusBAS is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <!-- The Apps and features icon. The shortcuts use the exe's own icon instead (PyInstaller embeds
+         it), at a path every update keeps. -->
+    <Icon Id="OpenAusBASIcon.exe" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="OpenAusBASIcon.exe" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/ThatPikaga/OpenAusBAS" />
+    <Property Id="ARPURLUPDATEINFO" Value="https://github.com/ThatPikaga/OpenAusBAS/releases" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/ThatPikaga/OpenAusBAS/issues" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="LocalProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="OpenAusBAS" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <StandardDirectory Id="DesktopFolder" />
+
+    <!-- An update installs where the user put the previous version (the InstallDir value that the
+         OpenAusBASApp component writes below). -->
+    <Property Id="INSTALLFOLDER" Secure="yes" />
+    <Property Id="PREVIOUSINSTALLFOLDER" Secure="yes">
+      <RegistrySearch Id="PreviousInstallFolder" Root="HKCU" Key="Software\ThatPikaga\OpenAusBAS" Name="InstallDir" Type="raw" />
+    </Property>
+    <SetProperty Id="INSTALLFOLDER" Action="RestoreInstallFolder" Value="[PREVIOUSINSTALLFOLDER]"
+        Before="CostInitialize" Sequence="both" Condition="PREVIOUSINSTALLFOLDER AND NOT INSTALLFOLDER" />
+
+    <!-- The desktop shortcut: the folder page's box sets INSTALLDESKTOPSHORTCUT to 1. It starts ticked
+         on a first install; an update keeps the last choice. -->
+    <Property Id="PREVIOUSDESKTOPSHORTCUT">
+      <RegistrySearch Id="PreviousDesktopShortcut" Root="HKCU" Key="Software\ThatPikaga\OpenAusBAS" Name="DesktopShortcutChoice" Type="raw" />
+    </Property>
+    <SetProperty Id="INSTALLDESKTOPSHORTCUT" Value="1" After="AppSearch" Sequence="first"
+        Condition="NOT INSTALLDESKTOPSHORTCUT AND ((NOT Installed AND NOT WIX_UPGRADE_DETECTED AND NOT PREVIOUSDESKTOPSHORTCUT) OR PREVIOUSDESKTOPSHORTCUT = &quot;1&quot;)" />
+    <SetProperty Id="DESKTOPSHORTCUTCHOICE" Action="RememberNoDesktopShortcut" Value="0" Before="InstallInitialize" Sequence="execute"
+        Condition="NOT (INSTALLDESKTOPSHORTCUT = &quot;1&quot;)" />
+    <SetProperty Id="DESKTOPSHORTCUTCHOICE" Action="RememberDesktopShortcut" Value="1" Before="InstallInitialize" Sequence="execute"
+        Condition="INSTALLDESKTOPSHORTCUT = &quot;1&quot;" />
+
+    <Feature Id="Main" Title="OpenAusBAS" Level="1">
+      <ComponentGroupRef Id="OpenAusBASFiles" />
+    </Feature>
+
+    <!-- The setup wizard: WixUI_InstallDir with our folder page (the stock one plus the desktop-shortcut
+         box) and no licence page (the code is MIT, nothing to accept). A later NewDialog wins. -->
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <UI>
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="OpenAusBASInstallDirDlg" Order="2" Condition="NOT Installed" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="OpenAusBASInstallDirDlg" Order="2" Condition="NOT Installed" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchOpenAusBAS"
+          Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+
+      <Dialog Id="OpenAusBASInstallDirDlg" Width="370" Height="270" Title="!(loc.InstallDirDlg_Title)">
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)">
+          <Publish Event="SetTargetPath" Value="[WIXUI_INSTALLDIR]" Order="1" />
+          <Publish Event="DoAction" Value="WixUIValidatePath_$(sys.BUILDARCHSHORT)" Order="2" Condition="NOT WIXUI_DONTVALIDATEPATH" />
+          <Publish Event="SpawnDialog" Value="InvalidDirDlg" Order="3" Condition="NOT WIXUI_DONTVALIDATEPATH AND WIXUI_INSTALLDIR_VALID&lt;&gt;&quot;1&quot;" />
+          <Publish Event="NewDialog" Value="VerifyReadyDlg" Order="4" Condition="WIXUI_DONTVALIDATEPATH OR WIXUI_INSTALLDIR_VALID=&quot;1&quot;" />
+        </Control>
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
+          <Publish Event="NewDialog" Value="WelcomeDlg" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="!(loc.InstallDirDlgDescription)" />
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="200" Height="15" Transparent="yes" NoPrefix="yes" Text="!(loc.InstallDirDlgTitle)" />
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="!(loc.InstallDirDlgBannerBitmap)" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+
+        <Control Id="FolderLabel" Type="Text" X="20" Y="60" Width="290" Height="30" NoPrefix="yes" Text="!(loc.InstallDirDlgFolderLabel)" />
+        <Control Id="Folder" Type="PathEdit" X="20" Y="100" Width="320" Height="18" Property="WIXUI_INSTALLDIR" Indirect="yes" />
+        <Control Id="ChangeFolder" Type="PushButton" X="20" Y="120" Width="56" Height="17" Text="!(loc.InstallDirDlgChange)">
+          <Publish Property="_BrowseProperty" Value="[WIXUI_INSTALLDIR]" Order="1" />
+          <Publish Event="SpawnDialog" Value="BrowseDlg" Order="2" />
+        </Control>
+        <Control Id="PerUserNote" Type="Text" X="20" Y="146" Width="330" Height="24" NoPrefix="yes" Text="!(loc.OpenAusBASInstallDirNote)" />
+
+        <Control Id="DesktopShortcut" Type="CheckBox" X="20" Y="186" Width="330" Height="17" Property="INSTALLDESKTOPSHORTCUT" CheckBoxValue="1" Text="!(loc.OpenAusBASDesktopShortcut)" />
+      </Dialog>
+    </UI>
+    <!-- Art drawn by package.ps1 from the app icon (see that script). -->
+    <WixVariable Id="WixUIBannerBmp" Value="$(var.BannerBmp)" />
+    <WixVariable Id="WixUIDialogBmp" Value="$(var.DialogBmp)" />
+
+    <!-- The full version, pre-release tag included (Version is numeric), for the wizard's pages. -->
+    <Property Id="OpenAusBASVersion" Value="$(var.DisplayVersion)" />
+    <!-- The Finish page offers to start OpenAusBAS (ticked by default). -->
+    <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT" Value="OpenAusBAS $(var.DisplayVersion) is installed. Start it from the Start menu any time." />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch OpenAusBAS" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <Property Id="WixShellExecTarget" Value="[#OpenAusBASExe]" />
+    <!-- Runs in the wizard's own process, so the app starts as the user. -->
+    <CustomAction Id="LaunchOpenAusBAS" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixShellExec" Impersonate="yes" Return="ignore" />
+  </Package>
+
+  <Fragment>
+    <ComponentGroup Id="OpenAusBASFiles">
+      <Component Id="OpenAusBASApp" Directory="INSTALLFOLDER" Guid="68496938-6870-47DE-984B-111F81661B15">
+        <File Id="OpenAusBASLicense" Source="$(var.BinDir)\LICENSE.txt" KeyPath="no" />
+        <File Id="OpenAusBASExe" Source="$(var.BinDir)\OpenAusBAS.exe" KeyPath="no" />
+        <!-- Read back by the next version's installer. -->
+        <RegistryValue Root="HKCU" Key="Software\ThatPikaga\OpenAusBAS" Name="InstallDir" Value="[INSTALLFOLDER]" Type="string" KeyPath="yes" />
+        <RegistryValue Root="HKCU" Key="Software\ThatPikaga\OpenAusBAS" Name="DesktopShortcutChoice" Value="[DESKTOPSHORTCUTCHOICE]" Type="string" />
+        <!-- Win+R "OpenAusBAS". -->
+        <RegistryValue Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\OpenAusBAS.exe" Value="[#OpenAusBASExe]" Type="string" />
+        <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
+        <RemoveFolder Id="RemoveLocalProgramsFolder" Directory="LocalProgramsFolder" On="uninstall" />
+      </Component>
+
+      <Component Id="OpenAusBASShortcut" Directory="ProgramMenuFolder" Guid="5AE9F10B-1D6A-4159-8170-5F4801F85349">
+        <Shortcut Id="StartMenuShortcut" Name="OpenAusBAS"
+            Description="Australian BAS calculator and .qbs editor"
+            Target="[#OpenAusBASExe]" WorkingDirectory="INSTALLFOLDER">
+          <ShortcutProperty Key="System.AppUserModel.ID" Value="org.openausbas.OpenAusBAS" />
+        </Shortcut>
+        <RegistryValue Root="HKCU" Key="Software\ThatPikaga\OpenAusBAS" Name="StartMenuShortcut" Value="1" Type="integer" KeyPath="yes" />
+      </Component>
+
+      <!-- Only when the folder page's box is ticked; removed on uninstall like everything else. -->
+      <Component Id="OpenAusBASDesktopShortcut" Directory="DesktopFolder" Guid="DC14418D-AB96-49BF-96B1-9C9B25598BF2"
+          Condition="INSTALLDESKTOPSHORTCUT = &quot;1&quot;">
+        <Shortcut Id="DesktopShortcut" Name="OpenAusBAS"
+            Description="Australian BAS calculator and .qbs editor"
+            Target="[#OpenAusBASExe]" WorkingDirectory="INSTALLFOLDER">
+          <ShortcutProperty Key="System.AppUserModel.ID" Value="org.openausbas.OpenAusBAS" />
+        </Shortcut>
+        <RegistryValue Root="HKCU" Key="Software\ThatPikaga\OpenAusBAS" Name="DesktopShortcut" Value="1" Type="integer" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+</Wix>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Hardened-runtime entitlements for OpenAusBAS (a PyInstaller bundle of Python and Qt).
+     Python and Qt load their own shared libraries from inside the app, and Python may allocate
+     executable memory, which the hardened runtime blocks unless these two are granted. Nothing
+     else is requested: the app is not sandboxed and reads only its own ~/Documents folder. -->
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+  <true/>
+  <key>com.apple.security.cs.disable-library-validation</key>
+  <true/>
+</dict>
+</plist>

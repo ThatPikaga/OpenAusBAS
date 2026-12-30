@@ -14,7 +14,7 @@
 #   ./packaging/install-omarchy.sh
 #
 # Build mode:
-#   1. builds the Linux tarball with packaging/build-linux.sh
+#   1. builds the Linux release files with packaging/build-linux.sh (the tarball is used)
 #   2. installs the binary to ~/.local/opt/openausbas
 #   3. links ~/.local/bin/OpenAusBAS (plus a legacy OpenAusBAS-Desktop link)
 #   4. writes ~/.local/share/applications/openausbas.desktop with the icon, so
@@ -84,40 +84,27 @@ fi
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 "$ROOT/packaging/build-linux.sh"
-TARBALL=$(ls -t "$ROOT"/dist/OpenAusBAS-Linux-*.tar.gz "$ROOT"/dist/OpenAusBAS-Desktop-Linux-*.tar.gz 2>/dev/null | head -n 1 || true)
+TARBALL=$(ls -t "$ROOT"/dist/release/OpenAusBAS-*-linux-*.tar.gz 2>/dev/null | head -n 1 || true)
 if [ -z "${TARBALL:-}" ] || [ ! -f "$TARBALL" ]; then
-    echo "No dist/OpenAusBAS-Linux-*.tar.gz to install." >&2
+    echo "No dist/release/OpenAusBAS-*-linux-*.tar.gz to install." >&2
     exit 1
 fi
 
+# The tarball is an FHS tree under one folder: OpenAusBAS-<version>-linux-<arch>/{bin,share}.
 mkdir -p "$work/extract"
 tar -xzf "$TARBALL" -C "$work/extract"
-BINARY_NAME="OpenAusBAS"
-if [ ! -f "$work/extract/$BINARY_NAME" ]; then
-    # Keep older OpenAusBAS-Desktop archives installable too.
-    if [ -f "$work/extract/OpenAusBAS-Desktop" ]; then
-        BINARY_NAME="OpenAusBAS-Desktop"
-    else
-        echo "The tarball does not contain OpenAusBAS." >&2
-        exit 1
-    fi
+TREE=$(ls -d "$work"/extract/OpenAusBAS-*-linux-* 2>/dev/null | head -n 1 || true)
+if [ -z "${TREE:-}" ] || [ ! -f "$TREE/bin/OpenAusBAS" ]; then
+    echo "The tarball does not contain bin/OpenAusBAS." >&2
+    exit 1
 fi
 
 echo "Installing into $APP_DIR ..."
 mkdir -p "$APP_DIR" "$APPS" "$BIN"
-install -m 0755 "$work/extract/$BINARY_NAME" "$APP_DIR/.OpenAusBAS.new"
+install -m 0755 "$TREE/bin/OpenAusBAS" "$APP_DIR/.OpenAusBAS.new"
 mv -f "$APP_DIR/.OpenAusBAS.new" "$APP_DIR/OpenAusBAS"
-for f in OpenAusBAS.png OpenAusBAS-Desktop.png; do
-    if [ -f "$work/extract/$f" ]; then
-        install -m 0644 "$work/extract/$f" "$APP_DIR/OpenAusBAS.png"
-        break
-    fi
-done
-if [ -f "$work/extract/README.txt" ]; then
-    install -m 0644 "$work/extract/README.txt" "$APP_DIR/README.txt"
-fi
-if [ -f "$work/extract/install-desktop.sh" ]; then
-    install -m 0755 "$work/extract/install-desktop.sh" "$APP_DIR/install-desktop.sh"
+if [ -f "$TREE/share/icons/hicolor/256x256/apps/org.openausbas.OpenAusBAS.png" ]; then
+    install -m 0644 "$TREE/share/icons/hicolor/256x256/apps/org.openausbas.OpenAusBAS.png" "$APP_DIR/OpenAusBAS.png"
 fi
 
 ln -sf ../opt/openausbas/OpenAusBAS "$BIN/OpenAusBAS"

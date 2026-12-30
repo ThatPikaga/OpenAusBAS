@@ -1,0 +1,33 @@
+# Flatpak manifest for OpenAusBAS. packaging/linux/flatpak.sh copies this file, replaces @STAGE@
+# with the unpacked FHS tree (bin/ and share/ from the release tarball) and runs flatpak-builder.
+#
+# Flathub submissions need a build from source instead of the prebuilt bundle; this manifest is
+# the release-bundle form. Keep runtime-version and finish-args identical to the other one.
+id: org.openausbas.OpenAusBAS
+runtime: org.freedesktop.Platform
+runtime-version: '25.08'
+sdk: org.freedesktop.Sdk
+command: OpenAusBAS
+finish-args:
+  # Display: Wayland first, X11 as a fallback.
+  - --socket=wayland
+  - --socket=fallback-x11
+  # X11 shared memory (MIT-SHM); the Qt X11 backend is slow or fails without it.
+  - --share=ipc
+  # GPU access for Qt's OpenGL and Vulkan paths.
+  - --device=dri
+  # Sound for the tap, success and delete effects (QtMultimedia over PulseAudio/PipeWire).
+  - --socket=pulseaudio
+  # Rate updates from GitHub, and Google Drive sign-in and sync when the user turns them on.
+  - --share=network
+  # Data lives in ~/Documents/OpenAusBAS, and .qbs files are opened from anywhere the user picks.
+  - --filesystem=xdg-documents
+modules:
+  - name: openausbas
+    buildsystem: simple
+    build-commands:
+      - cp -a bin share /app/
+      - chmod 755 /app/bin/OpenAusBAS
+    sources:
+      - type: dir
+        path: @STAGE@

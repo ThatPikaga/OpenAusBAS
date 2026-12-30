@@ -1,0 +1,9 @@
+OpenAusBAS portable zip
+
+This zip holds OpenAusBAS.exe, the licence and the readme. Nothing is installed or registered:
+run OpenAusBAS.exe from wherever you unzipped it.
+
+Your workbooks, backups and exports are not kept beside the program. They go to
+Documents\OpenAusBAS (or the folder you choose on first run), the same as the installed version.
+
+Windows SmartScreen may warn about an unsigned build: choose "More info", then "Run anyway".

@@ -1,9 +1,10 @@
 #!/bin/sh
-# Build the OpenAusBAS Linux release and drop the tarball in ~/Downloads.
+# Build the OpenAusBAS Linux release files on this machine and copy them to ~/Downloads:
+#   OpenAusBAS-<version>-linux-<arch>.tar.gz, .AppImage, .deb, .rpm and .flatpak (Flatpak needs flatpak-builder)
 #
-# Needs python3 (with the venv module) and network access on the first run.
-# The build virtualenv lives OUTSIDE this repository, in
-# ~/.local/share/openausbas-build/venv, so the checkout stays clean.
+# Needs python3 (with the venv module) and network access on the first run. The build virtualenv
+# lives OUTSIDE this repository, in ~/.local/share/openausbas-build/venv, so the checkout stays clean.
+# The release pipeline builds the same files in CI (.github/workflows/release.yml).
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -37,32 +38,36 @@ echo "Installing build dependencies ..."
 "$VENV/bin/python" -m pip install --quiet --upgrade pip
 "$VENV/bin/python" -m pip install --quiet -r requirements.txt -r requirements-build.txt
 
-echo "Building OpenAusBAS ..."
+echo "Bundling OpenAusBAS with PyInstaller ..."
 "$VENV/bin/python" packaging/build.py
+
+echo "Packaging the Linux release files ..."
+bash packaging/linux/package.sh --formats tar,deb,rpm,appimage
+if command -v flatpak-builder >/dev/null 2>&1; then
+    bash packaging/linux/flatpak.sh
+else
+    echo "flatpak-builder not found: skipping the .flatpak bundle (apt install flatpak flatpak-builder)"
+fi
 
 mkdir -p "$DOWNLOADS"
 found=""
-for f in dist/OpenAusBAS-Linux-*.tar.gz; do
+for f in dist/release/OpenAusBAS-*-linux-*; do
     [ -f "$f" ] || continue
     cp -f "$f" "$DOWNLOADS/"
-    found="$DOWNLOADS/$(basename "$f")"
+    found="${found}${found:+
+}$DOWNLOADS/$(basename "$f")"
 done
 
 if [ -z "$found" ]; then
-    echo "The build did not produce dist/OpenAusBAS-Linux-*.tar.gz" >&2
+    echo "The build did not produce dist/release/OpenAusBAS-*-linux-*" >&2
     exit 1
 fi
 
-cat <<EOF
+cat <<EOM
 
-Built: $found
+Built:
+$found
 
-Extract it wherever you keep apps, then run the OpenAusBAS file inside:
-
-    mkdir -p ~/.local/opt/openausbas
-    tar -xzf "$found" -C ~/.local/opt/openausbas
-    ~/.local/opt/openausbas/OpenAusBAS
-
-On Omarchy, ./packaging/install-omarchy.sh does those steps for you and adds
-it to the app launcher.
-EOF
+Unpack the .tar.gz under ~/.local (its bin/ and share/ folders) or install the .deb/.rpm with
+your package manager. The .AppImage runs directly after chmod +x.
+EOM

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Overrides for the setup wizard's WixUI strings, so the pages name the version being installed
+  ([OpenAusBASVersion] is the full version set in OpenAusBAS.wxs) and say what the app is for.
+-->
+<WixLocalization Culture="en-US" xmlns="http://wixtoolset.org/schemas/v4/wxl">
+  <String Id="WelcomeDlgTitle" Value="{\WixUI_Font_Bigger}Welcome to [ProductName] [OpenAusBASVersion]" />
+  <String Id="WelcomeDlgDescription" Value="OpenAusBAS works out your Business Activity Statement, GST, PAYG withholding and wages from the records in your .qbs workbook, using the ATO's published rates. Everything stays on this computer.&#13;&#10;&#13;&#10;It installs for you only, so no administrator rights are needed. Click Next to continue." />
+  <!-- The folder page (OpenAusBASInstallDirDlg). -->
+  <String Id="InstallDirDlgTitle" Value="{\WixUI_Font_Title}Choose where to install" />
+  <String Id="InstallDirDlgDescription" Value="Click Next to install to the default folder, or click Change to pick another." />
+  <String Id="OpenAusBASInstallDirNote" Value="OpenAusBAS installs for you only, without administrator rights, so pick a folder you can write to (not Program Files). Updates install into the same folder." />
+  <String Id="OpenAusBASDesktopShortcut" Value="Create a desktop shortcut" />
+  <String Id="VerifyReadyDlgInstallTitle" Value="{\WixUI_Font_Title}Ready to install [ProductName] [OpenAusBASVersion]" />
+  <!-- Also shown after a repair or removal from the same wizard, so it doesn't say "installed". -->
+  <String Id="ExitDialogTitle" Value="{\WixUI_Font_Bigger}Completed the [ProductName] [OpenAusBASVersion] Setup Wizard" />
+</WixLocalization>

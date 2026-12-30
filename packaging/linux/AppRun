@@ -1,0 +1,6 @@
+#!/bin/sh
+# OpenAusBAS AppImage entry point. The AppImage keeps everything under its own mount, so this
+# only starts the bundled executable; the .desktop entry and icon sit beside it for integration.
+# Writable data (the .qbs file, backups and exports) goes to ~/Documents/OpenAusBAS, not here.
+HERE="$(dirname "$(readlink -f "$0")")"
+exec "$HERE/usr/bin/OpenAusBAS" "$@"

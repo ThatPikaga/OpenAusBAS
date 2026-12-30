@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata for software centres and Flathub. package.sh and flatpak.sh replace
+     @VERSION@ and @DATE@ with the release version and build date. -->
+<component type="desktop-application">
+  <id>org.openausbas.OpenAusBAS</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>OpenAusBAS</name>
+  <summary>Australian BAS calculator and .qbs editor</summary>
+  <developer id="io.github.thatpikaga">
+    <name>ThatPikaga</name>
+  </developer>
+  <description>
+    <p>
+      OpenAusBAS works out your Business Activity Statement (BAS), GST, PAYG withholding and
+      wages from the records you keep in a .qbs workbook, using the ATO's published rates.
+    </p>
+    <ul>
+      <li>Records for income, expenses, wages and withholding, with categories and repeats</li>
+      <li>BAS, monthly and GST reports, exported as PDF, HTML or CSV</li>
+      <li>Keeps your data in plain SQLite .qbs files on your own computer</li>
+      <li>Companion Android and web app that opens the same .qbs files</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">org.openausbas.OpenAusBAS.desktop</launchable>
+  <icon type="stock">org.openausbas.OpenAusBAS</icon>
+  <url type="homepage">https://github.com/ThatPikaga/OpenAusBAS</url>
+  <url type="bugtracker">https://github.com/ThatPikaga/OpenAusBAS/issues</url>
+  <url type="help">https://github.com/ThatPikaga/OpenAusBAS#readme</url>
+  <categories>
+    <category>Office</category>
+    <category>Finance</category>
+  </categories>
+  <keywords>
+    <keyword>BAS</keyword>
+    <keyword>GST</keyword>
+    <keyword>PAYG</keyword>
+    <keyword>bookkeeping</keyword>
+  </keywords>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </supports>
+  <provides>
+    <binary>OpenAusBAS</binary>
+  </provides>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>

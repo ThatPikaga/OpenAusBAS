@@ -1,75 +1,96 @@
-# OpenAusBAS 0.10.0
+# OpenAusBAS @VERSION@
 
-OpenAusBAS 0.10.0 is a source install release. There are no OS-specific
-binaries attached; the one-liners below fetch the latest source, create a
-private Python virtual environment with PySide6 and add a launcher or shortcut.
-Re-run the same one-liner to update.
+Packaged builds for every platform below, plus the companion mobile app (@MOBILE_VERSION@ for
+Android and web). All files are attached to this release and listed in `SHA256SUMS.txt`.
+The release notes for each version are in [CHANGELOG.md](https://github.com/ThatPikaga/OpenAusBAS/blob/master/CHANGELOG.md).
 
-## Install from source
+## Desktop downloads
 
-**Linux** (Omarchy/Arch, Debian/Ubuntu, Fedora and other desktops):
+| Platform | File | Notes |
+| --- | --- | --- |
+| Windows x64 | `OpenAusBAS-@VERSION@-windows-x64.msi` | Per-user installer (no admin prompt), Start menu and optional desktop shortcut |
+| Windows x64 (portable) | `OpenAusBAS-@VERSION@-windows-x64-portable.zip` | Unzip and run `OpenAusBAS.exe`; nothing is installed |
+| Windows ARM64 | `OpenAusBAS-@VERSION@-windows-arm64.msi` | Per-user installer for Windows on ARM |
+| Windows ARM64 (portable) | `OpenAusBAS-@VERSION@-windows-arm64-portable.zip` | Portable, for Windows on ARM |
+| macOS Apple silicon | `OpenAusBAS-@VERSION@-macos-aarch64.dmg` | Drag `OpenAusBAS.app` into Applications |
+| macOS Intel | `OpenAusBAS-@VERSION@-macos-x86_64.dmg` | Drag `OpenAusBAS.app` into Applications |
+| Linux x86_64 | `OpenAusBAS-@VERSION@-linux-x86_64.AppImage` | `chmod +x` and run; works on most distributions |
+| Linux x86_64 | `OpenAusBAS-@VERSION@-linux-x86_64.deb` | Debian, Ubuntu, Mint, Pop!_OS |
+| Linux x86_64 | `OpenAusBAS-@VERSION@-linux-x86_64.rpm` | Fedora, openSUSE, RHEL and derivatives |
+| Linux x86_64 | `OpenAusBAS-@VERSION@-linux-x86_64.flatpak` | `flatpak install --user ./<file>` (installs the Freedesktop runtime from Flathub) |
+| Linux x86_64 | `OpenAusBAS-@VERSION@-linux-x86_64.tar.gz` | FHS tree (`bin/`, `share/`) for `~/.local` or `/usr/local` |
+| Linux ARM64 | the same five files with `aarch64` in the name | Built on Ubuntu 24.04 ARM |
+| FreeBSD x86_64 | `OpenAusBAS-@VERSION@-freebsd-x86_64.pkg` | `pkg add` after installing the Python and Qt ports (see below) |
+| FreeBSD x86_64 | `OpenAusBAS-@VERSION@-freebsd-x86_64.tar.gz` | `/usr/local`-style tree |
+| FreeBSD ARM64 | `OpenAusBAS-@VERSION@-freebsd-aarch64.pkg` and `.tar.gz` | Same as x86_64 |
+| Demo workbook | `OpenAusBAS-demo.qbs` | Invented business data, to try the app |
+
+## Companion app (@MOBILE_VERSION@)
+
+| Platform | File | Notes |
+| --- | --- | --- |
+| Android (most phones) | `OpenAusBAS-mobile-@MOBILE_VERSION@-android-arm64.apk` | Sideload: allow installs from your browser or files app first |
+| Android (older 32-bit) | `OpenAusBAS-mobile-@MOBILE_VERSION@-android-armv7.apk` | |
+| Android (emulator, x86) | `OpenAusBAS-mobile-@MOBILE_VERSION@-android-x86_64.apk` | |
+| Web | `OpenAusBAS-@VERSION@-web.zip` | Static site: unzip and host it, see `HOSTING.md` inside. Also hosted at <https://thatpikaga.github.io/OpenAusBAS.mobile/> |
+
+## Verify your download
+
+Download `SHA256SUMS.txt` with the files, then check them in the folder you saved them to:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/packaging/install-linux.sh | sh
+sha256sum -c SHA256SUMS.txt --ignore-missing          # Linux (GNU coreutils)
+shasum -a 256 -c SHA256SUMS.txt --ignore-missing      # macOS
 ```
 
-Installs to `~/.local/opt/openausbas`, creates `~/.local/bin/OpenAusBAS` and
-adds an app-launcher entry. Needs `python3` and its `venv` module; no root
-password is required.
-
-**macOS** (Apple Silicon and Intel):
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/packaging/install-macos.sh | sh
-```
-
-Installs to `~/.local/opt/openausbas`, creates `~/.local/bin/OpenAusBAS` and
-`~/Applications/OpenAusBAS.app`. Needs `python3` (install Apple's Command Line
-Tools with `xcode-select --install` if it is missing).
-
-**Windows** (PowerShell):
+PowerShell (Windows):
 
 ```powershell
+Get-FileHash .\OpenAusBAS-@VERSION@-windows-x64.msi -Algorithm SHA256
+```
+
+Compare the hash with the matching line in `SHA256SUMS.txt`. If `SHA256SUMS.txt.asc` is attached,
+it is a detached GPG signature of that file, made with the project's Linux release key.
+
+## Signing
+
+- **Windows**: the executables and the MSI are Authenticode-signed when the release has the signing
+  secrets. Unsigned builds show a SmartScreen warning: choose *More info*, then *Run anyway*.
+- **macOS**: the app is Developer ID signed and notarized when the release has the Apple secrets.
+  Otherwise it is ad-hoc signed: right-click the app and choose *Open* the first time.
+- **Linux**: the AppImage, packages and tarball are not signed. Verify them with `SHA256SUMS.txt`.
+- **Android**: the APKs are signed with the debug key for now, so they install by sideloading but
+  cannot update a later build signed with another key.
+
+## Install from source (fallback)
+
+If no binary fits your system, these one-liners install the latest source with a private Python
+environment and add a launcher. Re-running them updates the install.
+
+```bash
+# Linux (Omarchy/Arch, Debian/Ubuntu, Fedora and other desktops)
+curl -fsSL https://raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/packaging/install-linux.sh | sh
+
+# macOS (Apple silicon and Intel)
+curl -fsSL https://raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/packaging/install-macos.sh | sh
+
+# FreeBSD (run as root; installs the native package from this release, checksum-verified)
+fetch -o install-freebsd.sh https://raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/packaging/install-freebsd.sh
+su -l root -c "sh $PWD/install-freebsd.sh"
+```
+
+```powershell
+# Windows (PowerShell)
 irm https://raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/packaging/install-windows.ps1 | iex
 ```
 
-Installs to `%LOCALAPPDATA%\Programs\OpenAusBAS`, creates `OpenAusBAS.cmd`
-(using `pythonw.exe`) and a Start Menu shortcut. Needs Python 3.9 or newer;
-the script prints a `winget` / python.org hint if it is missing.
+To install this exact release from source instead of `master`, set `OPENBAS_VERSION=v@VERSION@`
+(Linux, macOS and FreeBSD) or `$env:OPENBAS_VERSION = "v@VERSION@"` (Windows) first.
 
-To install a specific tag instead of the latest source, set
-`OPENBAS_VERSION=v0.10.0` (Linux/macOS) or `$env:OPENBAS_VERSION = "v0.10.0"`
-(Windows) before running the one-liner.
+FreeBSD packages need Python 3.12 and the Qt bindings from the ports. The installer adds them with:
+`pkg install python312 py312-pyside6 py312-google-auth-oauthlib py312-certifi`.
 
-## Demo workbook
+## Your data
 
-Try OpenAusBAS with invented data:
-
-[Download OpenAusBAS-demo.qbs](https://github.com/ThatPikaga/OpenAusBAS/releases/download/v0.10.0/OpenAusBAS-demo.qbs)
-
-## Companion mobile app
-
-[OpenAusBAS for Android / Web](https://github.com/ThatPikaga/OpenAusBAS.mobile)
-(hosted PWA: <https://thatpikaga.github.io/OpenAusBAS.mobile/>) opens the same
-`.qbs` files and can sync through optional Google Drive backup.
-
-## Key changes in 0.10.0
-
-- **Repeats dropdowns** for repeating income, expense and wage entries,
-  including interval choices and a **Repeats Until** calendar picker.
-- **Wages withheld types and W4:** PAYG Tax Withheld, Withheld No ABN and
-  Withheld Other, with no-ABN amounts flowing into W4 and W5 = W2 + W3 + W4.
-- **My BAS Form profiles** (Show All Options, Simpler BAS, Forms A/C/D/F/U/V/W/X)
-  that hide unused fields on screen and in exports and persist per worksheet.
-- **QuickBAS-style GST options:** Option 1 figures, Option 2 annual-report
-  explanation, and Option 3 G21-G24 instalments with reason-code dropdown,
-  help, Save and automatic G23 calculation.
-- **Redesigned Monthly dialog:** July-June month tabs with GST Summary and PAYG
-  Withholding cards and its own PDF.
-- **New QuickBAS-style BAS PDF** with the selected form's fields and an
-  OpenAusBAS branded footer showing version, print time and the GitHub repo.
-- **ATO rate update progress bar** with a green **Up to Date** tick on success.
-- **Data Health syringe icon**, desktop/mobile parity for the new BAS workflow,
-  and updated tutorial, screenshots and README.
-
-Full details: [CHANGELOG.md](https://github.com/ThatPikaga/OpenAusBAS/blob/master/CHANGELOG.md).
+OpenAusBAS keeps your `.qbs` workbooks, backups and exports in `~/Documents/OpenAusBAS` (on Windows,
+`Documents\OpenAusBAS`), or in the folder you choose on first run. Uninstalling the app leaves them alone.

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=OpenAusBAS
+GenericName=Business Activity Statement
+Comment=Australian BAS calculator and .qbs editor
+Exec=OpenAusBAS %f
+TryExec=OpenAusBAS
+Icon=org.openausbas.OpenAusBAS
+Terminal=false
+StartupNotify=true
+StartupWMClass=OpenAusBAS
+Categories=Office;Finance;
+Keywords=BAS;GST;PAYG;ATO;bookkeeping;qbs;

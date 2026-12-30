@@ -1,8 +1,13 @@
-name: Deploy web PWA to GitHub Pages
+name: Deploy mobile web app to GitHub Pages
 
+# The companion app's web build (mobile/) goes to GitHub Pages on every push to master that touches
+# mobile/. It was a nested workflow in the mobile/ subtree, which GitHub never ran, so it lives here.
 on:
   push:
     branches: [master]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile-pages.yml"
   workflow_dispatch:
 
 permissions:
@@ -17,17 +22,22 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
     steps:
       - uses: actions/checkout@v4
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.50.4'
+          flutter-version: "3.50.4"
           channel: stable
           cache: true
+          cache-dependency-path: mobile/pubspec.lock
 
       - name: Build web
         env:
+          # The Pages address of the companion app; the base href must match it.
           BASE_HREF: /OpenAusBAS.mobile/
         run: bash tools/build-web.sh
 
@@ -35,7 +45,7 @@ jobs:
 
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: build/web
+          path: mobile/build/web
 
   deploy:
     needs: build

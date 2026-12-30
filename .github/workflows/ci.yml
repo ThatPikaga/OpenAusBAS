@@ -5,6 +5,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ${{ matrix.os }}
@@ -36,3 +39,20 @@ jobs:
       - run: python tools/make_demo.py build/demo/OpenAusBAS.qbs
       - run: python tests/verify.py build/demo/OpenAusBAS.qbs
       - run: python tools/check_readme.py
+
+  mobile:
+    name: Mobile (Flutter tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.4"
+          channel: stable
+          cache: true
+          cache-dependency-path: mobile/pubspec.lock
+      - run: flutter pub get
+      - run: flutter test

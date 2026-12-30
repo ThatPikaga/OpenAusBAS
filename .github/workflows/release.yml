@@ -1,0 +1,418 @@
+name: Release
+
+# Pushing a tag v* builds every platform, checks the files, writes SHA256SUMS.txt and publishes
+# them all in one GitHub Release. workflow_dispatch runs the same builds and checks but publishes
+# nothing (use it to test the pipeline on a branch).
+#
+#   Windows x64 / ARM64   MSI (WiX v5) and portable zip              packaging/windows/
+#   macOS aarch64 / x86_64  DMG (signed and notarized when secrets are set)   packaging/macos/
+#   Linux x86_64 / aarch64  tar.gz, deb, rpm, AppImage, Flatpak      packaging/linux/
+#   FreeBSD x86_64 / aarch64  pkg and tar.gz (in a FreeBSD VM)        packaging/freebsd/
+#   Web                     static site zip from mobile/              packaging/web/
+#   Android                 APKs per ABI from mobile/                  packaging/android/
+#   Source                  demo workbook and one-line installers      tools/, packaging/install-*
+#   checksums               release_assets.py check, SHA256SUMS.txt   packaging/checksums.sh
+#   release                 GitHub Release, notes from RELEASE_BODY.md
+#
+# Signing is optional. Without the secrets each platform says so with a warning and still builds.
+# No job sets a timeout: a slow build finishes rather than being cut off.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A release run is never cancelled part-way: a run that stops while publishing is worse than a slow one.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  FLUTTER_VERSION: "3.50.4"
+
+jobs:
+  prepare:
+    name: Versions
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.versions.outputs.version }}
+      mobile_version: ${{ steps.versions.outputs.mobile_version }}
+      is_release: ${{ steps.versions.outputs.is_release }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve versions
+        id: versions
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -eu
+          if [ "$REF_TYPE" = tag ]; then
+            # Fails unless the tag (vX.Y.Z) matches [project] version in pyproject.toml.
+            version=$(python3 packaging/version.py --tag "$REF_NAME")
+            is_release=true
+          else
+            version=$(python3 packaging/version.py)
+            is_release=false
+          fi
+          mobile_version=$(python3 packaging/version.py --mobile)
+          {
+            echo "version=$version"
+            echo "mobile_version=$mobile_version"
+            echo "is_release=$is_release"
+          } >>"$GITHUB_OUTPUT"
+          echo "Desktop $version, mobile $mobile_version, publish: $is_release"
+
+  windows:
+    name: Windows ${{ matrix.arch }}
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            arch: x64
+            python_arch: x64
+          - os: windows-11-arm
+            arch: arm64
+            python_arch: arm64
+    runs-on: ${{ matrix.os }}
+    env:
+      OPENAUSBAS_VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          architecture: ${{ matrix.python_arch }}
+      - name: Install build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt -r requirements-build.txt
+      - name: PyInstaller bundle
+        env:
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+        run: python packaging/build.py
+      - name: Install WiX v5
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          wix extension add --global WixToolset.UI.wixext/5.0.2 WixToolset.Util.wixext/5.0.2
+      - name: Sign, MSI and portable zip
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          AZURE_CERT_PROFILE: ${{ secrets.AZURE_CERT_PROFILE }}
+        run: ./packaging/windows/package.ps1 -Arch ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows-${{ matrix.arch }}
+          path: dist/release/OpenAusBAS-*-windows-${{ matrix.arch }}*
+          if-no-files-found: error
+          retention-days: 14
+
+  macos:
+    name: macOS ${{ matrix.arch }}
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            arch: aarch64
+          - os: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.os }}
+    env:
+      OPENAUSBAS_VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install build dependencies
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install -r requirements.txt -r requirements-build.txt
+      - name: PyInstaller bundle
+        env:
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+        run: python3 packaging/build.py
+      - name: Import the Developer ID certificate (optional)
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+        run: bash packaging/macos/import-cert.sh
+      - name: Sign, notarize and build the DMG
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: bash packaging/macos/package.sh --arch ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos-${{ matrix.arch }}
+          path: dist/release/OpenAusBAS-*-macos-${{ matrix.arch }}.dmg
+          if-no-files-found: error
+          retention-days: 14
+
+  linux:
+    name: Linux ${{ matrix.arch }}
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest supported glibc: binaries built here run on newer distributions.
+          - os: ubuntu-22.04
+            arch: x86_64
+          - os: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.os }}
+    env:
+      OPENAUSBAS_VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libdbus-1-3 libegl1 libfontconfig1 libgl1 libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
+            libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 \
+            libxcb-xkb1 libxkbcommon0 libxkbcommon-x11-0 \
+            appstream desktop-file-utils flatpak flatpak-builder
+          # flatpak-builder runs bubblewrap, which Ubuntu 24.04 restricts with AppArmor unless allowed.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install build dependencies
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install -r requirements.txt -r requirements-build.txt
+      - name: PyInstaller bundle
+        env:
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+        run: python3 packaging/build.py
+      - name: Tarball, deb, rpm and AppImage
+        run: bash packaging/linux/package.sh --formats tar,deb,rpm,appimage
+      - name: Flatpak bundle
+        run: bash packaging/linux/flatpak.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux-${{ matrix.arch }}
+          path: dist/release/OpenAusBAS-*-linux-${{ matrix.arch }}.*
+          if-no-files-found: error
+          retention-days: 14
+
+  freebsd:
+    name: FreeBSD ${{ matrix.arch }}
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+    # GitHub has no FreeBSD runners: the job runs on Linux and boots a FreeBSD VM. aarch64 is
+    # emulated in that VM, which is slow but builds the same package.
+    runs-on: ubuntu-latest
+    env:
+      OPENAUSBAS_VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package in a FreeBSD VM
+        uses: vmactions/freebsd-vm@v1
+        with:
+          release: "14.5"
+          arch: ${{ matrix.arch }}
+          envs: OPENAUSBAS_VERSION
+          prepare: |
+            pkg install -y python312 py312-pyside6 py312-google-auth-oauthlib py312-certifi
+          run: |
+            sh packaging/freebsd/package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-freebsd-${{ matrix.arch }}
+          path: dist/release/OpenAusBAS-*-freebsd-${{ matrix.arch }}.*
+          if-no-files-found: error
+          retention-days: 14
+
+  web:
+    name: Web
+    needs: prepare
+    runs-on: ubuntu-latest
+    env:
+      OPENAUSBAS_VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+          cache-dependency-path: mobile/pubspec.lock
+      - name: Build and zip the web app
+        env:
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+        run: bash packaging/web/package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-web
+          path: dist/release/OpenAusBAS-*-web.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  android:
+    name: Android APKs
+    needs: prepare
+    runs-on: ubuntu-latest
+    env:
+      OPENAUSBAS_VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+          cache-dependency-path: mobile/pubspec.lock
+      - name: Accept Android SDK licences
+        run: yes | flutter doctor --android-licenses >/dev/null || true
+      - name: Build the APKs
+        env:
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+        run: bash packaging/android/package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: dist/release/OpenAusBAS-mobile-*-android-*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  source:
+    name: Demo workbook and installers
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install requirements
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install -r requirements.txt
+      - name: Build and verify the demo workbook
+        run: |
+          mkdir -p dist/release
+          python3 tools/make_demo.py dist/release/OpenAusBAS-demo.qbs
+          python3 tests/verify.py dist/release/OpenAusBAS-demo.qbs
+      - name: Collect the installers
+        run: |
+          cp packaging/install-linux.sh packaging/install-macos.sh packaging/install-windows.ps1 \
+            packaging/install-freebsd.sh dist/release/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-source
+          path: |
+            dist/release/OpenAusBAS-demo.qbs
+            dist/release/install-linux.sh
+            dist/release/install-macos.sh
+            dist/release/install-windows.ps1
+            dist/release/install-freebsd.sh
+          if-no-files-found: error
+          retention-days: 14
+
+  checksums:
+    name: Checksums
+    needs: [prepare, windows, macos, linux, freebsd, web, android, source]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: assets
+          merge-multiple: true
+      - name: Every expected file is present
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          MOBILE_VERSION: ${{ needs.prepare.outputs.mobile_version }}
+        run: python3 packaging/release_assets.py --version "$VERSION" --mobile-version "$MOBILE_VERSION" --dir assets
+      - name: Write SHA256SUMS.txt
+        run: |
+          bash packaging/checksums.sh generate assets
+          bash packaging/checksums.sh verify assets
+      - name: Sign SHA256SUMS.txt (optional)
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.LINUX_SIGNING_KEY }}
+        run: |
+          if [ -z "$GPG_PRIVATE_KEY" ]; then
+            echo "::warning::LINUX_SIGNING_KEY is not set: SHA256SUMS.txt is published without a signature"
+            exit 0
+          fi
+          # The key must be an unprotected (no passphrase) armored secret key.
+          printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --batch --import
+          gpg --batch --yes --armor --detach-sign --output assets/SHA256SUMS.txt.asc assets/SHA256SUMS.txt
+          gpg --batch --verify assets/SHA256SUMS.txt.asc assets/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-checksums
+          path: assets/SHA256SUMS.txt*
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Publish the GitHub Release
+    needs: [prepare, checksums]
+    # Only a pushed tag publishes. A manual run stops after the checksums job.
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: assets
+          merge-multiple: true
+      - name: Check the files and checksums once more
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          MOBILE_VERSION: ${{ needs.prepare.outputs.mobile_version }}
+        run: |
+          python3 packaging/release_assets.py --version "$VERSION" --mobile-version "$MOBILE_VERSION" --dir assets
+          bash packaging/checksums.sh verify assets
+      - name: Render the release notes
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          MOBILE_VERSION: ${{ needs.prepare.outputs.mobile_version }}
+        run: |
+          sed -e "s/@VERSION@/$VERSION/g" -e "s/@MOBILE_VERSION@/$MOBILE_VERSION/g" \
+            packaging/RELEASE_BODY.md >"$RUNNER_TEMP/release-notes.md"
+      - name: Publish
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: OpenAusBAS ${{ needs.prepare.outputs.version }}
+          body_path: ${{ runner.temp }}/release-notes.md
+          files: assets/*
+          fail_on_unmatched_files: true
+          generate_release_notes: false
+          prerelease: ${{ contains(github.ref_name, '-') }}

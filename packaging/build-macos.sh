@@ -1,12 +1,11 @@
 #!/bin/sh
-# Build the OpenAusBAS macOS app bundle and drop the .zip and .dmg in ~/Downloads.
+# Build the OpenAusBAS macOS app and its .dmg on this Mac, and copy the .dmg to ~/Downloads.
 #
-# Needs python3 (Xcode Command Line Tools provide it: `xcode-select --install`)
-# and network access on the first run. The build virtualenv lives OUTSIDE this
-# repository, in ~/.local/share/openausbas-build/venv.
+# Needs python3 (Xcode Command Line Tools provide it: `xcode-select --install`) and network access on
+# the first run. The build virtualenv lives OUTSIDE this repository, in ~/.local/share/openausbas-build/venv.
 #
-# Run on the Mac you want to support: an Apple Silicon Mac produces the arm64
-# artifacts, an Intel Mac the x86_64 ones. Build on both to cover both.
+# Run it on the Mac you want to support: an Apple Silicon Mac produces the aarch64 .dmg, an Intel Mac
+# the x86_64 one. Without a Developer ID certificate the app is ad-hoc signed and not notarized.
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -39,29 +38,25 @@ echo "Installing build dependencies ..."
 "$VENV/bin/python" -m pip install --quiet --upgrade pip
 "$VENV/bin/python" -m pip install --quiet -r requirements.txt -r requirements-build.txt
 
-echo "Building OpenAusBAS ..."
+echo "Bundling OpenAusBAS with PyInstaller ..."
 "$VENV/bin/python" packaging/build.py
 
+case "$(uname -m)" in
+    arm64 | aarch64) arch=aarch64 ;;
+    *) arch=x86_64 ;;
+esac
+echo "Packaging the macOS disk image ($arch) ..."
+bash packaging/macos/package.sh --arch "$arch"
+
 mkdir -p "$DOWNLOADS"
-found=""
-for f in dist/OpenAusBAS-macOS-*.zip dist/OpenAusBAS-macOS-*.dmg; do
-    [ -f "$f" ] || continue
-    cp -f "$f" "$DOWNLOADS/"
-    found="${found}${found:+
-}$DOWNLOADS/$(basename "$f")"
-done
+dmg="dist/release/OpenAusBAS-$(python3 packaging/version.py)-macos-$arch.dmg"
+[ -f "$dmg" ] || { echo "The build did not produce $dmg" >&2; exit 1; }
+cp -f "$dmg" "$DOWNLOADS/"
 
-if [ -z "$found" ]; then
-    echo "The build did not produce dist/OpenAusBAS-macOS-*.zip or .dmg" >&2
-    exit 1
-fi
+cat <<EOM
 
-cat <<EOF
+Built: $DOWNLOADS/$(basename "$dmg")
 
-Built:
-$found
-
-To use it: open the .dmg and drag OpenAusBAS.app into Applications (or unzip
-the .zip and drag OpenAusBAS.app there), then right-click the app and choose
-Open the first time (it is ad-hoc signed, not notarized).
-EOF
+Open the .dmg and drag OpenAusBAS.app into Applications, then right-click the app and choose
+Open the first time (without a Developer ID certificate it is ad-hoc signed, not notarized).
+EOM

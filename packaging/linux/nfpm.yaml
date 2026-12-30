@@ -1,0 +1,74 @@
+# .deb and .rpm packages (nfpm: https://nfpm.goreleaser.com). packaging/linux/package.sh copies
+# this file to its work directory and fills the @...@ placeholders before running nfpm.
+name: openausbas
+arch: "@NFPM_ARCH@"
+platform: linux
+version: "@VERSION@"
+# semver: a pre-release such as 0.11.0-rc1 sorts before 0.11.0 in deb and rpm.
+version_schema: semver
+release: 1
+section: utils
+priority: optional
+maintainer: "ThatPikaga <https://github.com/ThatPikaga/OpenAusBAS>"
+vendor: ThatPikaga
+homepage: https://github.com/ThatPikaga/OpenAusBAS
+license: MIT
+description: |-
+  OpenAusBAS works out your Business Activity Statement (BAS), GST, PAYG withholding
+  and wages from the records you keep in a .qbs workbook, using the ATO's published rates.
+  Everything stays in plain SQLite .qbs files on this computer.
+
+# The executable is a PyInstaller bundle that carries Python and Qt. What it still needs from the
+# system is the GL/EGL stack, the X11/Wayland client libraries the Qt platform plugins load, and
+# fontconfig and D-Bus. Listed for Debian/Ubuntu (deb) and Fedora/openSUSE (rpm).
+overrides:
+  deb:
+    depends:
+      - libc6 (>= @GLIBC_FLOOR@)
+      - libegl1
+      - libgl1
+      - libfontconfig1
+      - libdbus-1-3
+      - libxkbcommon0
+      - libxkbcommon-x11-0
+      - libxcb1
+      - libxcb-cursor0
+      - libxcb-icccm4
+      - libxcb-image0
+      - libxcb-keysyms1
+      - libxcb-randr0
+      - libxcb-render-util0
+      - libxcb-shape0
+      - libxcb-xinerama0
+      - libxcb-xkb1
+  rpm:
+    depends:
+      - glibc >= @GLIBC_FLOOR@
+      - libEGL.so.1()(64bit)
+      - libGL.so.1()(64bit)
+      - libfontconfig.so.1()(64bit)
+      - libdbus-1.so.3()(64bit)
+      - libxkbcommon.so.0()(64bit)
+      - libxkbcommon-x11.so.0()(64bit)
+      - libxcb.so.1()(64bit)
+      - libxcb-cursor.so.0()(64bit)
+      - libxcb-icccm.so.4()(64bit)
+      - libxcb-image.so.0()(64bit)
+      - libxcb-keysyms.so.1()(64bit)
+      - libxcb-randr.so.0()(64bit)
+      - libxcb-render-util.so.0()(64bit)
+      - libxcb-shape.so.0()(64bit)
+      - libxcb-xinerama.so.0()(64bit)
+      - libxcb-xkb.so.1()(64bit)
+
+contents:
+  - src: "@STAGE@/bin/OpenAusBAS"
+    dst: /usr/bin/OpenAusBAS
+    file_info: { mode: 0755 }
+  - src: "@STAGE@/share/"
+    dst: /usr/share/
+    type: tree
+
+scripts:
+  postinstall: "@POSTINSTALL@"
+  postremove: "@POSTINSTALL@"
