@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.9.1
+
+### Fixed
+
+- Switching, importing or deleting a ledger no longer overwrites the cloud copy
+  with a different set of books. The conflict prompt appears instead.
+- Edits made while a sync is running are no longer lost or left un-uploaded.
+- Ledger, backup and settings files are written atomically; restore checks the
+  backup before replacing the ledger.
+- Cloud requests time out instead of blocking sync until restart; downloaded
+  files are validated.
+- A receipt's GST correction is saved and used for 1B.
+- An explicit $0 PAYG or GST variation is honoured.
+- Recurring expected dates are DST-safe.
+
+### Security and privacy
+
+- Android Auto Backup is disabled, so cloud passwords and the ledger are not
+  copied to Google.
+- Nextcloud servers must use https://.
+
 ## 0.9.0
 
 ### Changed

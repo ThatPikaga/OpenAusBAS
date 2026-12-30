@@ -1,0 +1,1 @@
+OpenAusBAS Mobile 0.9.1 (build 11): fixes for cloud sync safety when switching ledgers, saved receipt GST corrections, explicit $0 PAYG/GST variations, atomic saves and safer restore. Nextcloud servers must use https. Android Auto Backup is disabled.
