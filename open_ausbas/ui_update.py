@@ -68,6 +68,7 @@ class UpdateInstallThread(QThread):
     """Install the update off the UI thread (packaged asset or install script)."""
 
     progress = Signal(int, int)
+    phase = Signal(str)
     done = Signal(object)
 
     def __init__(self, check: updates.UpdateCheck, os_name: Optional[str] = None,
@@ -89,6 +90,7 @@ class UpdateInstallThread(QThread):
                 progress=lambda downloaded, total: self.progress.emit(
                     int(downloaded), int(total or 0)
                 ),
+                on_status=lambda text: self.phase.emit(str(text)),
             )
         except Exception as exc:  # keep the app usable on any install error
             result = updates.InstallResult(
@@ -227,9 +229,18 @@ class UpdateDialog(QDialog):
         self.status.setText(f"Updating OpenAusBAS for {label}...")
         thread = UpdateInstallThread(self.check, os_name=os_name, parent=self)
         thread.progress.connect(self._on_progress)
+        if hasattr(thread, "phase"):
+            thread.phase.connect(self._on_phase)
         thread.done.connect(self._on_install_done)
         self._install_thread = thread
         thread.start()
+
+    def _on_phase(self, text: str):
+        if not self._busy or not text:
+            return
+        self.status.setText(text)
+        if "download" not in text.lower():
+            self.progress.setRange(0, 0)
 
     def _on_progress(self, downloaded: int, total: int):
         if total >= 1048576:
