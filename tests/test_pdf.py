@@ -5,7 +5,8 @@ import tempfile
 import unittest
 import zlib
 
-from open_ausbas import __version__, bas as bas_mod, pdf
+from open_ausbas import __version__, pdf
+from open_ausbas import bas as bas_mod
 from open_ausbas.db import Worksheet
 
 

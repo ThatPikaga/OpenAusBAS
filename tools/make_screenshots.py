@@ -41,8 +41,8 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPen  # noqa: E402
 from PySide6.QtWidgets import QApplication, QDateEdit  # noqa: E402
 
 from open_ausbas import __app_name__, gui_qt, ui_bas_sheet, ui_tutorial  # noqa: E402
-from open_ausbas import rules as rules_mod  # noqa: E402
 from open_ausbas import bas as bas_mod  # noqa: E402
+from open_ausbas import rules as rules_mod  # noqa: E402
 
 CANVAS_W, CANVAS_H = 1400, 820          # every image in the README
 FIT_W, FIT_H = 1280, 780                # largest a document may be on the canvas

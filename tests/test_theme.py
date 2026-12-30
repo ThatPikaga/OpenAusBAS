@@ -184,6 +184,7 @@ class TestTabIcons(unittest.TestCase):
 
     def test_health_icon_distinct_and_non_null(self):
         from PySide6.QtGui import QImage
+
         from open_ausbas import icons
 
         health = icons.tab_icon("health")
