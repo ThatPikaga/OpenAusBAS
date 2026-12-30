@@ -12,7 +12,7 @@
 #
 # Needs: bash, python3, curl (downloads pinned tools into build/tools when they are not on PATH),
 # nfpm for deb/rpm, and for the AppImage nothing beyond curl and a POSIX shell. CI builds on
-# Ubuntu 22.04 (x86_64) and Ubuntu 24.04 arm (aarch64), so the executable runs on glibc >= 2.35.
+# Ubuntu 24.04 (x86_64 and arm64), so the executable runs on glibc >= 2.39.
 set -euo pipefail
 # shellcheck source=../env.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../env.sh"
@@ -31,8 +31,8 @@ APPIMAGETOOL_SHA256_aarch64=f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46
 APPIMAGE_RUNTIME_VERSION=20251108
 APPIMAGE_RUNTIME_SHA256_x86_64=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
 APPIMAGE_RUNTIME_SHA256_aarch64=00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444
-# Oldest glibc the binary is built against (Ubuntu 22.04). Written into the deb and rpm depends.
-GLIBC_FLOOR=2.35
+# Oldest glibc the binary is built against (Ubuntu 24.04). Written into the deb and rpm depends.
+GLIBC_FLOOR=2.39
 
 usage() {
   sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
