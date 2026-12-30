@@ -24,7 +24,9 @@ F-Droid metadata and build recipe details see [`FDROID.md`](FDROID.md).
 
 ## Step-by-step mobile release
 
-1. **Bump the mobile version** in `mobile/pubspec.yaml` (`version: X.Y.Z+N`,
+1. **Bump the mobile version in BOTH `mobile/pubspec.yaml` and `mobile/pubspec_fdroid.yaml`**
+   (the F-Droid build copies `pubspec_fdroid.yaml` over `pubspec.yaml`; a stale
+   copy gives APKs named with the old version). `version: X.Y.Z+N`,
    where `N` is the Android versionCode base). Never reuse an `N`.
 2. **Add the F-Droid/Fastlane changelogs**. F-Droid matches the APK
    version codes produced by `VercodeOperation` (`N * 10 + 1/2/3`), so for
