@@ -142,6 +142,22 @@ class TestWorksheetsUI(unittest.TestCase):
         self.app.processEvents()
         self.assertEqual(win.tabs.currentIndex(), 0)
 
+    def test_worksheets_tab_is_inside_a_scroll_area(self):
+        from PySide6.QtWidgets import QScrollArea
+        win = self._open_app()
+        page = win.tabs.widget(0)
+        self.assertIsInstance(page, QScrollArea)
+        self.assertTrue(page.widgetResizable())
+        self.assertIsNotNone(page.widget().findChild(type(win.worksheets_tab)))
+        # The manager still fills the page when there is room.
+        self.assertIs(win.worksheets_page, page)
+        self.assertIn(win.worksheets_tab, page.findChildren(type(win.worksheets_tab)))
+        win.resize(900, 540)
+        self.app.processEvents()
+        win._update_nav_overflow()
+        self.app.processEvents()
+        self.assertGreaterEqual(page.verticalScrollBar().maximum(), 0)
+
     def test_top_nav_scrolls_when_narrow_and_keeps_watermark_visible(self):
         win = self._open_app()
         win.resize(1500, 720)

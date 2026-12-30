@@ -158,8 +158,9 @@ class WorksheetsTab(QWidget):
         self.cat_edit_id = None  # unused; kept for symmetry with other pages
 
         outer = QVBoxLayout(self)
-        pad = theme.metrics()["page_margin"]
-        outer.setContentsMargins(pad, pad, pad, pad)
+        # Page margins are supplied by the surrounding scroll page in gui_qt,
+        # matching every other tab.
+        outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(10)
 
         # ---- header row: title, filter segmented toggle, import ----------

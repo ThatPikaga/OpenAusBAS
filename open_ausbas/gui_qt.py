@@ -758,6 +758,7 @@ class App(QMainWindow):
         self.tabs.addTab(self.health_tab, icons.tab_icon("health"), "Data Health")
 
     def _build_worksheets_tab(self):
+        page, _content, v = scroll_page()
         self.worksheets_tab = WorksheetsTab(
             get_data=lambda: (self.db, self.ws),
             reload=self._worksheet_manager_reload,
@@ -765,15 +766,17 @@ class App(QMainWindow):
             data_changed=self._mark_data_changed,
             status=lambda msg: self.statusBar().showMessage(msg),
         )
+        self.worksheets_tab.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        v.addWidget(self.worksheets_tab, 1)
         self.ws_manager = self.worksheets_tab
         self.worksheet_manager = self.worksheets_tab
-        self.worksheets_page = self.worksheets_tab
-        self.tabs.addTab(self.worksheets_tab, icons.tab_icon("worksheets"),
-                         "Worksheets")
+        self.worksheets_page = page
+        self.tabs.addTab(page, icons.tab_icon("worksheets"), "Worksheets")
 
     def _build_nav(self):
         """Move Worksheets to the far left and build the single nav row."""
-        ws_idx = self.tabs.indexOf(self.worksheets_tab)
+        ws_idx = self.tabs.indexOf(self.worksheets_page)
         if ws_idx > 0:
             widget = self.tabs.widget(ws_idx)
             icon = self.tabs.tabIcon(ws_idx)
@@ -941,7 +944,7 @@ class App(QMainWindow):
         self._update_nav_arrow_state()
 
     def _show_worksheets_tab(self):
-        idx = self.tabs.indexOf(self.worksheets_tab)
+        idx = self.tabs.indexOf(self.worksheets_page)
         if idx >= 0:
             self.tabs.setCurrentIndex(idx)
 
