@@ -41,7 +41,7 @@ def _start(size):
     return pm, p
 
 
-def _star(p, cx, cy, r, inner=0.28):
+def _star(p, cx, cy, r, inner=0.28, ink=WHITE):
     pts = [(0, -r), (r * inner, -r * inner), (r, 0), (r * inner, r * inner),
            (0, r), (-r * inner, r * inner), (-r, 0), (-r * inner, -r * inner)]
     path = QPainterPath()
@@ -50,12 +50,12 @@ def _star(p, cx, cy, r, inner=0.28):
         path.lineTo(cx + x, cy + y)
     path.closeSubpath()
     p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(WHITE)
+    p.setBrush(ink)
     p.drawPath(path)
 
 
-def _tray(p, s=64):
-    pen = QPen(WHITE, s * 0.075, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+def _tray(p, s=64, ink=WHITE):
+    pen = QPen(ink, s * 0.075, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
                Qt.PenJoinStyle.RoundJoin)
     p.setPen(pen)
     p.setBrush(Qt.BrushStyle.NoBrush)
@@ -67,8 +67,8 @@ def _tray(p, s=64):
     p.drawPath(path)
 
 
-def _arrow(p, s, up=False, y0=0.22, y1=0.56):
-    pen = QPen(WHITE, s * 0.085, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+def _arrow(p, s, up=False, y0=0.22, y1=0.56, ink=WHITE):
+    pen = QPen(ink, s * 0.085, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
                Qt.PenJoinStyle.RoundJoin)
     p.setPen(pen)
     p.setBrush(Qt.BrushStyle.NoBrush)
@@ -84,8 +84,16 @@ def _arrow(p, s, up=False, y0=0.22, y1=0.56):
 
 
 def tab_icon(kind, size=64):
-    """Coloured rounded-square glyph icon used on the tab bar."""
-    color = QColor(TAB_COLORS.get(kind, "#0a5a46"))
+    """Coloured rounded-square glyph icon used on the tab bar.
+
+    Tile and glyph colours come from the active theme's per-light/dark icon
+    palette so every colour scheme gets a cohesive, readable set of icons.
+    """
+    c = theme.colors()
+    icon_palette = c.get("icons") or TAB_COLORS
+    color = QColor(icon_palette.get(kind, icon_palette.get(
+        "worksheets", "#0a5a46")))
+    glyph = QColor(c.get("icon_glyph") or "#ffffff")
     pm, p = _start(size)
     grad = QLinearGradient(0, 0, 0, size)
     grad.setColorAt(0.0, color.lighter(118))
@@ -96,20 +104,20 @@ def tab_icon(kind, size=64):
 
     s = float(size)
     if kind == "categories":
-        p.setBrush(WHITE)
+        p.setBrush(glyph)
         for i, y in enumerate((0.28, 0.50, 0.72)):
             p.drawEllipse(QPointF(s * 0.24, s * y), s * 0.055, s * 0.055)
             p.drawRoundedRect(QRectF(s * 0.36, s * (y - 0.045), s * 0.40, s * 0.09),
                               s * 0.045, s * 0.045)
     elif kind == "income":
-        _tray(p, s)
-        _arrow(p, s, up=False)
+        _tray(p, s, glyph)
+        _arrow(p, s, up=False, ink=glyph)
     elif kind == "expenses":
-        _tray(p, s)
-        _arrow(p, s, up=True, y0=0.56, y1=0.24)
+        _tray(p, s, glyph)
+        _arrow(p, s, up=True, y0=0.56, y1=0.24, ink=glyph)
     elif kind == "wages":
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(WHITE)
+        p.setBrush(glyph)
         p.drawEllipse(QPointF(s * 0.50, s * 0.32), s * 0.15, s * 0.15)
         body = QPainterPath()
         body.moveTo(s * 0.22, s * 0.80)
@@ -119,15 +127,15 @@ def tab_icon(kind, size=64):
         p.drawPath(body)
     elif kind == "bas":
         # magic wand + sparkles
-        pen = QPen(WHITE, s * 0.085, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+        pen = QPen(glyph, s * 0.085, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
         p.setPen(pen)
         p.drawLine(QPointF(s * 0.26, s * 0.74), QPointF(s * 0.60, s * 0.40))
-        _star(p, s * 0.68, s * 0.32, s * 0.17)
-        _star(p, s * 0.36, s * 0.30, s * 0.09)
-        _star(p, s * 0.74, s * 0.64, s * 0.08)
+        _star(p, s * 0.68, s * 0.32, s * 0.17, ink=glyph)
+        _star(p, s * 0.36, s * 0.30, s * 0.09, ink=glyph)
+        _star(p, s * 0.74, s * 0.64, s * 0.08, ink=glyph)
     elif kind == "reports":
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(WHITE)
+        p.setBrush(glyph)
         p.drawEllipse(QPointF(s * 0.50, s * 0.52), s * 0.28, s * 0.28)
         # cut the top-right slice out with the tile colour
         p.setBrush(color)
@@ -140,7 +148,7 @@ def tab_icon(kind, size=64):
         p.setPen(QPen(color, s * 0.035))
         p.drawLine(QPointF(s * 0.50, s * 0.52), QPointF(s * 0.76, s * 0.52))
     elif kind == "worksheets":
-        p.setPen(QPen(WHITE, s * 0.08, Qt.PenStyle.SolidLine,
+        p.setPen(QPen(glyph, s * 0.08, Qt.PenStyle.SolidLine,
                       Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
         p.setBrush(Qt.BrushStyle.NoBrush)
         roof = QPainterPath()
@@ -154,11 +162,11 @@ def tab_icon(kind, size=64):
     elif kind == "calculator":
         # A calculator: outline body, display strip and a 3x2 keypad plus a
         # wide zero key. This reads clearly even at 20 px in the tab bar.
-        p.setPen(QPen(WHITE, s * 0.07))
+        p.setPen(QPen(glyph, s * 0.07))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawRoundedRect(QRectF(s * 0.20, s * 0.12, s * 0.60, s * 0.76), s * 0.08, s * 0.08)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(WHITE)
+        p.setBrush(glyph)
         p.drawRoundedRect(QRectF(s * 0.28, s * 0.20, s * 0.44, s * 0.14), s * 0.03, s * 0.03)
         for gy in (0.43, 0.57):
             for gx in (0.29, 0.45, 0.61):
@@ -176,9 +184,9 @@ def tab_icon(kind, size=64):
         p.translate(s * 0.50, s * 0.50)
         p.rotate(45)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(WHITE)
+        p.setBrush(glyph)
         # needle
-        p.setPen(QPen(WHITE, s * 0.065, Qt.PenStyle.SolidLine,
+        p.setPen(QPen(glyph, s * 0.065, Qt.PenStyle.SolidLine,
                       Qt.PenCapStyle.RoundCap))
         p.drawLine(QPointF(0, -s * 0.36), QPointF(0, -s * 0.19))
         p.setPen(Qt.PenStyle.NoPen)
@@ -201,15 +209,15 @@ def tab_icon(kind, size=64):
                           s * 0.025, s * 0.025)
         p.restore()
     elif kind == "help":
-        p.setPen(QPen(WHITE, s * 0.08))
+        p.setPen(QPen(glyph, s * 0.08))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawEllipse(QPointF(s * 0.5, s * 0.5), s * 0.30, s * 0.30)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(WHITE)
+        p.setBrush(glyph)
         p.drawEllipse(QPointF(s * 0.5, s * 0.34), s * 0.055, s * 0.055)
         p.drawRoundedRect(QRectF(s * 0.46, s * 0.44, s * 0.08, s * 0.24), s * 0.03, s * 0.03)
     else:
-        _star(p, s * 0.5, s * 0.5, s * 0.22)
+        _star(p, s * 0.5, s * 0.5, s * 0.22, ink=glyph)
 
     p.end()
     return QIcon(pm)

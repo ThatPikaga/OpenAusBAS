@@ -1,27 +1,145 @@
-"""Application colour themes and UI layouts.
+"""Application colour themes, layouts and UI styles.
 
-The classic light theme is the original OpenAusBAS look; the classic dark
-theme keeps the same warm greens/ambers but on a navy-charcoal surface.  On
-top of that, seven independent layouts/themes are available:
+Colour themes and layouts are independent:
 
-  * classic  - the original spacing and radii (default)
-  * emerald  - modern green & gold with softer surfaces and larger radii
-  * compact  - denser controls with tighter radii and smaller text
-  * ocean    - cool blue/teal surfaces with a blue accent
-  * sunset   - warm amber/terracotta surfaces
-  * violet   - purple/slate with a gold accent
-  * contrast - accessible black/white/yellow high-contrast look
+  * Colour themes: classic (the original look), emerald, ocean, sunset,
+    violet and contrast (accessible black/white/yellow high contrast). Every
+    colour theme has a full light and dark variant.
+  * Layouts: classic (original spacing), compact (denser controls and smaller
+    text) and spacious (roomier padding, larger radii and text). A layout only
+    changes metrics, never colours.
+  * UI styles: rounded, flat, sharp and outlined overlay radii and borders on
+    top of the active layout.
 
-An independent UI style (rounded, flat, sharp, outlined) overlays radii and
-border width on top of whichever layout is active.
-
-Widgets ask this module for colours and metrics instead of hard-coding them,
-so switching theme, layout or UI style is just a restyle.
+The light/dark mode is independent of both. Widgets ask this module for
+colours and metrics instead of hard-coding them, so switching colour theme,
+layout, UI style or light/dark is just a restyle.
 """
+
+CLASSIC_ICONS = {
+    "categories": "#b87a2f",
+    "income": "#1f9d78",
+    "expenses": "#a8552b",
+    "wages": "#a67c1a",
+    "bas": "#24324a",
+    "reports": "#33486b",
+    "worksheets": "#0a5a46",
+    "calculator": "#d8974a",
+    "help": "#9c7714",
+    "health": "#2b7f8f",
+}
+
+EMERALD_LIGHT_ICONS = {
+    "categories": "#8A6410",
+    "income": "#0A6B4F",
+    "expenses": "#A8552B",
+    "wages": "#9A7314",
+    "bas": "#1F4D3C",
+    "reports": "#2E6B56",
+    "worksheets": "#084C39",
+    "calculator": "#8A6410",
+    "help": "#6B5710",
+    "health": "#2B7F8F",
+}
+
+EMERALD_DARK_ICONS = {
+    "categories": "#9A7314",
+    "income": "#1B8A63",
+    "expenses": "#B05A2E",
+    "wages": "#A67C1A",
+    "bas": "#2B4D6B",
+    "reports": "#2E7F66",
+    "worksheets": "#0A6B4F",
+    "calculator": "#9A7314",
+    "help": "#8A6D14",
+    "health": "#2B8A9A",
+}
+
+OCEAN_LIGHT_ICONS = {
+    "categories": "#3A6EA5",
+    "income": "#127a5c",
+    "expenses": "#a8552b",
+    "wages": "#9a7b1a",
+    "bas": "#16324a",
+    "reports": "#2b5f8a",
+    "worksheets": "#0c4f8c",
+    "calculator": "#2b7f8f",
+    "help": "#4f6d84",
+    "health": "#2b7f8f",
+}
+
+OCEAN_DARK_ICONS = {
+    "categories": "#3d78b5",
+    "income": "#2a9478",
+    "expenses": "#b8613f",
+    "wages": "#a88a1e",
+    "bas": "#2b4f6e",
+    "reports": "#3b78a8",
+    "worksheets": "#1b6ca8",
+    "calculator": "#2b8a9a",
+    "help": "#6f8fa8",
+    "health": "#3a9aad",
+}
+
+SUNSET_LIGHT_ICONS = {
+    "categories": "#a8552b",
+    "income": "#5a7d32",
+    "expenses": "#b4532a",
+    "wages": "#9a6f1a",
+    "bas": "#4d3225",
+    "reports": "#8a5a36",
+    "worksheets": "#8a3f1c",
+    "calculator": "#a8702a",
+    "help": "#7a5a14",
+    "health": "#2b7f8f",
+}
+
+SUNSET_DARK_ICONS = {
+    "categories": "#a85f35",
+    "income": "#6b8f3a",
+    "expenses": "#c06a45",
+    "wages": "#b08a24",
+    "bas": "#6b4a3a",
+    "reports": "#9a6a42",
+    "worksheets": "#b0532a",
+    "calculator": "#b87a2f",
+    "help": "#a0802a",
+    "health": "#3a9aad",
+}
+
+VIOLET_LIGHT_ICONS = {
+    "categories": "#8a6410",
+    "income": "#2c7a54",
+    "expenses": "#a8552b",
+    "wages": "#9a7314",
+    "bas": "#2e2a4a",
+    "reports": "#5b4a8a",
+    "worksheets": "#49318f",
+    "calculator": "#8f6f1a",
+    "help": "#625b79",
+    "health": "#2b7f8f",
+}
+
+VIOLET_DARK_ICONS = {
+    "categories": "#a88222",
+    "income": "#3f9a6f",
+    "expenses": "#b8613f",
+    "wages": "#b08a24",
+    "bas": "#4b4570",
+    "reports": "#6f5ea5",
+    "worksheets": "#6b50b8",
+    "calculator": "#9a7a1e",
+    "help": "#8f88a8",
+    "health": "#3a9aad",
+}
+
+CONTRAST_LIGHT_ICONS = {kind: "#000000" for kind in CLASSIC_ICONS}
+CONTRAST_DARK_ICONS = {kind: "#ffff00" for kind in CLASSIC_ICONS}
+
 
 CLASSIC_LIGHT = {
     "name": "light",
-    "layout": "classic",
+    "theme": "classic",
     "bg": "#efeae0",
     "surface": "#ffffff",
     "surface_alt": "#f7f2e8",
@@ -31,6 +149,9 @@ CLASSIC_LIGHT = {
     "border_soft": "#e7dfd1",
     "accent": "#1f9d78",
     "accent_dark": "#0a5a46",
+    "accent_hover": "#0e7359",
+    "accent_text": "#0a5a46",
+    "on_accent": "#ffffff",
     "button_bg": "#faf6ee",
     "button_hover": "#e9f3ed",
     "button_pressed": "#d6e9df",
@@ -38,15 +159,28 @@ CLASSIC_LIGHT = {
     "input_bg": "#fffdf8",
     "tab_bg": "#efe9dc",
     "tab_selected": "#fffdf8",
+    "selected_tab_bg": "#24324a",
+    "selected_tab_fg": "#ffffff",
     "selection_bg": "#f3dfa4",
     "selection_text": "#24324a",
     "scroll": "#ded4c3",
     "chevron": "#24324a",
     "chevron_muted": "#5f574b",
-    "ok": "#1f7d4d",
+    "ok": "#1b7044",
     "bad": "#b3261e",
     "warning_bg": "#f6e2a8",
     "warning_fg": "#5e4200",
+    "highlight_bg": "#f6d56b",
+    "highlight_fg": "#1f2a2a",
+    "danger_bg": "#b3261e",
+    "danger_fg": "#ffffff",
+    "action_open": "#2563eb",
+    "action_edit": "#b45309",
+    "watermark_start": "#0a5a46",
+    "watermark_mid": "#157a5f",
+    "watermark_end": "#9a6220",
+    "icon_glyph": "#ffffff",
+    "icons": dict(CLASSIC_ICONS),
     "palette": {
         "categories": "#f7f0e1",
         "categories_head": "#ecd9b8",
@@ -65,7 +199,7 @@ CLASSIC_LIGHT = {
 
 CLASSIC_DARK = {
     "name": "dark",
-    "layout": "classic",
+    "theme": "classic",
     "bg": "#141b22",
     "surface": "#1e2731",
     "surface_alt": "#232d38",
@@ -75,6 +209,9 @@ CLASSIC_DARK = {
     "border_soft": "#2a3644",
     "accent": "#3fbf92",
     "accent_dark": "#1f7d63",
+    "accent_hover": "#176a55",
+    "accent_text": "#3fbf92",
+    "on_accent": "#ffffff",
     "button_bg": "#232d38",
     "button_hover": "#2d3d4a",
     "button_pressed": "#1a242e",
@@ -82,6 +219,8 @@ CLASSIC_DARK = {
     "input_bg": "#121920",
     "tab_bg": "#1a232d",
     "tab_selected": "#24313d",
+    "selected_tab_bg": "#3a5067",
+    "selected_tab_fg": "#ffffff",
     "selection_bg": "#3a5067",
     "selection_text": "#ffffff",
     "scroll": "#3d4d5e",
@@ -91,6 +230,17 @@ CLASSIC_DARK = {
     "bad": "#ff8a80",
     "warning_bg": "#4b3a16",
     "warning_fg": "#ffe2a0",
+    "highlight_bg": "#6b5a1c",
+    "highlight_fg": "#fff8e0",
+    "danger_bg": "#ff8a80",
+    "danger_fg": "#141b22",
+    "action_open": "#5aa7ff",
+    "action_edit": "#f0b35a",
+    "watermark_start": "#2c8f70",
+    "watermark_mid": "#3fbf92",
+    "watermark_end": "#d8a84a",
+    "icon_glyph": "#ffffff",
+    "icons": dict(CLASSIC_ICONS),
     "palette": {
         "categories": "#2c271d",
         "categories_head": "#3b3222",
@@ -109,7 +259,7 @@ CLASSIC_DARK = {
 
 EMERALD_LIGHT = {
     "name": "light",
-    "layout": "emerald",
+    "theme": "emerald",
     "bg": "#F4F6F2",
     "surface": "#FFFFFF",
     "surface_alt": "#EEF3EC",
@@ -120,6 +270,9 @@ EMERALD_LIGHT = {
     "accent": "#0A6B4F",
     "accent_dark": "#084C39",
     "gold": "#C8962E",
+    "accent_hover": "#0A6B4F",
+    "accent_text": "#084C39",
+    "on_accent": "#ffffff",
     "button_bg": "#F7FAF6",
     "button_hover": "#E5F1EB",
     "button_pressed": "#D3E7DC",
@@ -127,6 +280,8 @@ EMERALD_LIGHT = {
     "input_bg": "#FFFFFF",
     "tab_bg": "#E8EFE9",
     "tab_selected": "#FFFFFF",
+    "selected_tab_bg": "#084C39",
+    "selected_tab_fg": "#ffffff",
     "selection_bg": "#CBE6D8",
     "selection_text": "#0C3428",
     "scroll": "#C9D7CE",
@@ -136,6 +291,17 @@ EMERALD_LIGHT = {
     "bad": "#B3261E",
     "warning_bg": "#F6E7BE",
     "warning_fg": "#5A4100",
+    "highlight_bg": "#CBE6D8",
+    "highlight_fg": "#0C3428",
+    "danger_bg": "#B3261E",
+    "danger_fg": "#ffffff",
+    "action_open": "#0A6B4F",
+    "action_edit": "#8A6410",
+    "watermark_start": "#084C39",
+    "watermark_mid": "#0A6B4F",
+    "watermark_end": "#9A6F18",
+    "icon_glyph": "#ffffff",
+    "icons": dict(EMERALD_LIGHT_ICONS),
     "palette": {
         "categories": "#F5F3E8",
         "categories_head": "#E8DDBD",
@@ -154,7 +320,7 @@ EMERALD_LIGHT = {
 
 EMERALD_DARK = {
     "name": "dark",
-    "layout": "emerald",
+    "theme": "emerald",
     "bg": "#0F1A16",
     "surface": "#16241E",
     "surface_alt": "#1C2E26",
@@ -165,6 +331,9 @@ EMERALD_DARK = {
     "accent": "#42C494",
     "accent_dark": "#0A6B4F",
     "gold": "#E0B654",
+    "accent_hover": "#085A42",
+    "accent_text": "#42C494",
+    "on_accent": "#ffffff",
     "button_bg": "#1B2B24",
     "button_hover": "#243A30",
     "button_pressed": "#132119",
@@ -172,6 +341,8 @@ EMERALD_DARK = {
     "input_bg": "#0C1612",
     "tab_bg": "#14231C",
     "tab_selected": "#1D3128",
+    "selected_tab_bg": "#0A6B4F",
+    "selected_tab_fg": "#ffffff",
     "selection_bg": "#2F5B48",
     "selection_text": "#FFFFFF",
     "scroll": "#375347",
@@ -181,6 +352,17 @@ EMERALD_DARK = {
     "bad": "#FF8A80",
     "warning_bg": "#463A15",
     "warning_fg": "#FFE2A0",
+    "highlight_bg": "#2F5B48",
+    "highlight_fg": "#FFFFFF",
+    "danger_bg": "#FF8A80",
+    "danger_fg": "#1A1110",
+    "action_open": "#42C494",
+    "action_edit": "#E0B654",
+    "watermark_start": "#2f9a74",
+    "watermark_mid": "#42C494",
+    "watermark_end": "#E0B654",
+    "icon_glyph": "#ffffff",
+    "icons": dict(EMERALD_DARK_ICONS),
     "palette": {
         "categories": "#24251C",
         "categories_head": "#333323",
@@ -197,31 +379,9 @@ EMERALD_DARK = {
     },
 }
 
-COMPACT_LIGHT = dict(
-    EMERALD_LIGHT,
-    layout="compact",
-    surface_alt="#F0F4EF",
-    button_bg="#FFFFFF",
-    button_hover="#E8F1EC",
-    button_pressed="#D8E8DF",
-    tab_bg="#EAF0EB",
-    palette=dict(EMERALD_LIGHT["palette"]),
-)
-
-COMPACT_DARK = dict(
-    EMERALD_DARK,
-    layout="compact",
-    surface_alt="#18261F",
-    button_bg="#16241E",
-    button_hover="#1F3329",
-    button_pressed="#111D17",
-    tab_bg="#101C17",
-    palette=dict(EMERALD_DARK["palette"]),
-)
-
 OCEAN_LIGHT = {
     "name": "light",
-    "layout": "ocean",
+    "theme": "ocean",
     "bg": "#eaf2f6",
     "surface": "#ffffff",
     "surface_alt": "#f1f7fa",
@@ -231,6 +391,9 @@ OCEAN_LIGHT = {
     "border_soft": "#d9e6ef",
     "accent": "#1677c8",
     "accent_dark": "#0c4f8c",
+    "accent_hover": "#1563a8",
+    "accent_text": "#0c4f8c",
+    "on_accent": "#ffffff",
     "button_bg": "#f4f9fc",
     "button_hover": "#e2f0f8",
     "button_pressed": "#cfe4f2",
@@ -238,6 +401,8 @@ OCEAN_LIGHT = {
     "input_bg": "#ffffff",
     "tab_bg": "#e2edf4",
     "tab_selected": "#ffffff",
+    "selected_tab_bg": "#0c4f8c",
+    "selected_tab_fg": "#ffffff",
     "selection_bg": "#c4e3f5",
     "selection_text": "#0d2f47",
     "scroll": "#b8d0df",
@@ -247,6 +412,17 @@ OCEAN_LIGHT = {
     "bad": "#b3261e",
     "warning_bg": "#f6e7b0",
     "warning_fg": "#5a4100",
+    "highlight_bg": "#c4e3f5",
+    "highlight_fg": "#0d2f47",
+    "danger_bg": "#b3261e",
+    "danger_fg": "#ffffff",
+    "action_open": "#0c4f8c",
+    "action_edit": "#8a5a10",
+    "watermark_start": "#0c4f8c",
+    "watermark_mid": "#1563a8",
+    "watermark_end": "#2b7f8f",
+    "icon_glyph": "#ffffff",
+    "icons": dict(OCEAN_LIGHT_ICONS),
     "palette": {
         "categories": "#eef5f8",
         "categories_head": "#d3e4ee",
@@ -265,7 +441,7 @@ OCEAN_LIGHT = {
 
 OCEAN_DARK = {
     "name": "dark",
-    "layout": "ocean",
+    "theme": "ocean",
     "bg": "#0d1a24",
     "surface": "#142532",
     "surface_alt": "#1a2e3d",
@@ -275,6 +451,9 @@ OCEAN_DARK = {
     "border_soft": "#213848",
     "accent": "#4da8e8",
     "accent_dark": "#1b6ca8",
+    "accent_hover": "#165a8c",
+    "accent_text": "#4da8e8",
+    "on_accent": "#ffffff",
     "button_bg": "#193040",
     "button_hover": "#234156",
     "button_pressed": "#102431",
@@ -282,6 +461,8 @@ OCEAN_DARK = {
     "input_bg": "#0a151d",
     "tab_bg": "#122430",
     "tab_selected": "#1b3242",
+    "selected_tab_bg": "#1b6ca8",
+    "selected_tab_fg": "#ffffff",
     "selection_bg": "#245a7d",
     "selection_text": "#ffffff",
     "scroll": "#31536a",
@@ -291,6 +472,17 @@ OCEAN_DARK = {
     "bad": "#ff8a80",
     "warning_bg": "#483b17",
     "warning_fg": "#ffe3a0",
+    "highlight_bg": "#245a7d",
+    "highlight_fg": "#ffffff",
+    "danger_bg": "#ff8a80",
+    "danger_fg": "#141b22",
+    "action_open": "#4da8e8",
+    "action_edit": "#e6b450",
+    "watermark_start": "#2f86c8",
+    "watermark_mid": "#4da8e8",
+    "watermark_end": "#63b8c9",
+    "icon_glyph": "#ffffff",
+    "icons": dict(OCEAN_DARK_ICONS),
     "palette": {
         "categories": "#1c2a34",
         "categories_head": "#283c49",
@@ -309,7 +501,7 @@ OCEAN_DARK = {
 
 SUNSET_LIGHT = {
     "name": "light",
-    "layout": "sunset",
+    "theme": "sunset",
     "bg": "#f7eee4",
     "surface": "#fffaf4",
     "surface_alt": "#fbf2e7",
@@ -319,6 +511,9 @@ SUNSET_LIGHT = {
     "border_soft": "#efdccb",
     "accent": "#b4532a",
     "accent_dark": "#7c3518",
+    "accent_hover": "#9c4520",
+    "accent_text": "#7c3518",
+    "on_accent": "#ffffff",
     "button_bg": "#fdf5ec",
     "button_hover": "#f6e2d1",
     "button_pressed": "#edcfb6",
@@ -326,15 +521,28 @@ SUNSET_LIGHT = {
     "input_bg": "#fffdf9",
     "tab_bg": "#f0e3d5",
     "tab_selected": "#fffaf4",
+    "selected_tab_bg": "#7c3518",
+    "selected_tab_fg": "#ffffff",
     "selection_bg": "#f2cfa4",
     "selection_text": "#3b2318",
     "scroll": "#dfc6ae",
     "chevron": "#3b2318",
     "chevron_muted": "#765845",
-    "ok": "#5a7d32",
+    "ok": "#4f6f2b",
     "bad": "#a82a1c",
     "warning_bg": "#f6dca0",
     "warning_fg": "#5a3b00",
+    "highlight_bg": "#f2cfa4",
+    "highlight_fg": "#3b2318",
+    "danger_bg": "#a82a1c",
+    "danger_fg": "#ffffff",
+    "action_open": "#7c3518",
+    "action_edit": "#8a5a10",
+    "watermark_start": "#7c3518",
+    "watermark_mid": "#9c4520",
+    "watermark_end": "#9a6a1f",
+    "icon_glyph": "#ffffff",
+    "icons": dict(SUNSET_LIGHT_ICONS),
     "palette": {
         "categories": "#f7ead9",
         "categories_head": "#efd5b8",
@@ -353,7 +561,7 @@ SUNSET_LIGHT = {
 
 SUNSET_DARK = {
     "name": "dark",
-    "layout": "sunset",
+    "theme": "sunset",
     "bg": "#1d1411",
     "surface": "#2a1d18",
     "surface_alt": "#33241d",
@@ -363,6 +571,9 @@ SUNSET_DARK = {
     "border_soft": "#3d2c23",
     "accent": "#e08a54",
     "accent_dark": "#9c5228",
+    "accent_hover": "#7f421f",
+    "accent_text": "#e08a54",
+    "on_accent": "#ffffff",
     "button_bg": "#33241d",
     "button_hover": "#453026",
     "button_pressed": "#221713",
@@ -370,6 +581,8 @@ SUNSET_DARK = {
     "input_bg": "#17100d",
     "tab_bg": "#281c16",
     "tab_selected": "#3a2921",
+    "selected_tab_bg": "#9c5228",
+    "selected_tab_fg": "#ffffff",
     "selection_bg": "#7a4a31",
     "selection_text": "#ffffff",
     "scroll": "#5c4133",
@@ -379,6 +592,17 @@ SUNSET_DARK = {
     "bad": "#ff8f7a",
     "warning_bg": "#4b3515",
     "warning_fg": "#ffe0a0",
+    "highlight_bg": "#7a4a31",
+    "highlight_fg": "#ffffff",
+    "danger_bg": "#ff8f7a",
+    "danger_fg": "#1d1411",
+    "action_open": "#e08a54",
+    "action_edit": "#f0c060",
+    "watermark_start": "#b4582c",
+    "watermark_mid": "#e08a54",
+    "watermark_end": "#e0b654",
+    "icon_glyph": "#ffffff",
+    "icons": dict(SUNSET_DARK_ICONS),
     "palette": {
         "categories": "#30231a",
         "categories_head": "#423023",
@@ -397,7 +621,7 @@ SUNSET_DARK = {
 
 VIOLET_LIGHT = {
     "name": "light",
-    "layout": "violet",
+    "theme": "violet",
     "bg": "#eeecf6",
     "surface": "#ffffff",
     "surface_alt": "#f5f3fb",
@@ -408,6 +632,9 @@ VIOLET_LIGHT = {
     "accent": "#6b4bc4",
     "accent_dark": "#49318f",
     "gold": "#b88a1e",
+    "accent_hover": "#5b3db0",
+    "accent_text": "#49318f",
+    "on_accent": "#ffffff",
     "button_bg": "#f7f5fc",
     "button_hover": "#ebe6f8",
     "button_pressed": "#ddd5f2",
@@ -415,15 +642,28 @@ VIOLET_LIGHT = {
     "input_bg": "#fdfcff",
     "tab_bg": "#e7e2f2",
     "tab_selected": "#ffffff",
+    "selected_tab_bg": "#49318f",
+    "selected_tab_fg": "#ffffff",
     "selection_bg": "#d9cdf4",
     "selection_text": "#231b3f",
     "scroll": "#c9c0dd",
     "chevron": "#262238",
     "chevron_muted": "#625b79",
-    "ok": "#2c7a54",
+    "ok": "#276e4b",
     "bad": "#b3261e",
     "warning_bg": "#f4e3ae",
     "warning_fg": "#5a4000",
+    "highlight_bg": "#d9cdf4",
+    "highlight_fg": "#231b3f",
+    "danger_bg": "#b3261e",
+    "danger_fg": "#ffffff",
+    "action_open": "#49318f",
+    "action_edit": "#8a6410",
+    "watermark_start": "#49318f",
+    "watermark_mid": "#6b4bc4",
+    "watermark_end": "#9a7318",
+    "icon_glyph": "#ffffff",
+    "icons": dict(VIOLET_LIGHT_ICONS),
     "palette": {
         "categories": "#f1eef8",
         "categories_head": "#dfd8ef",
@@ -442,7 +682,7 @@ VIOLET_LIGHT = {
 
 VIOLET_DARK = {
     "name": "dark",
-    "layout": "violet",
+    "theme": "violet",
     "bg": "#15131f",
     "surface": "#1f1c2d",
     "surface_alt": "#272336",
@@ -453,6 +693,9 @@ VIOLET_DARK = {
     "accent": "#9d80eb",
     "accent_dark": "#5d44a8",
     "gold": "#e0b64c",
+    "accent_hover": "#4d368f",
+    "accent_text": "#9d80eb",
+    "on_accent": "#ffffff",
     "button_bg": "#282438",
     "button_hover": "#35304a",
     "button_pressed": "#1a1726",
@@ -460,6 +703,8 @@ VIOLET_DARK = {
     "input_bg": "#12101a",
     "tab_bg": "#1c1929",
     "tab_selected": "#2b263d",
+    "selected_tab_bg": "#5d44a8",
+    "selected_tab_fg": "#ffffff",
     "selection_bg": "#4b3f78",
     "selection_text": "#ffffff",
     "scroll": "#453e5d",
@@ -469,6 +714,17 @@ VIOLET_DARK = {
     "bad": "#ff8a80",
     "warning_bg": "#473a17",
     "warning_fg": "#ffe2a0",
+    "highlight_bg": "#4b3f78",
+    "highlight_fg": "#ffffff",
+    "danger_bg": "#ff8a80",
+    "danger_fg": "#15131f",
+    "action_open": "#9d80eb",
+    "action_edit": "#e0b64c",
+    "watermark_start": "#7a5fd0",
+    "watermark_mid": "#9d80eb",
+    "watermark_end": "#e0b64c",
+    "icon_glyph": "#ffffff",
+    "icons": dict(VIOLET_DARK_ICONS),
     "palette": {
         "categories": "#262232",
         "categories_head": "#363044",
@@ -487,7 +743,7 @@ VIOLET_DARK = {
 
 CONTRAST_LIGHT = {
     "name": "light",
-    "layout": "contrast",
+    "theme": "contrast",
     "bg": "#ffffff",
     "surface": "#ffffff",
     "surface_alt": "#fffbe0",
@@ -497,6 +753,9 @@ CONTRAST_LIGHT = {
     "border_soft": "#000000",
     "accent": "#000000",
     "accent_dark": "#000000",
+    "accent_hover": "#222222",
+    "accent_text": "#000000",
+    "on_accent": "#ffffff",
     "button_bg": "#ffffff",
     "button_hover": "#ffff00",
     "button_pressed": "#ffd800",
@@ -504,6 +763,8 @@ CONTRAST_LIGHT = {
     "input_bg": "#ffffff",
     "tab_bg": "#ffffff",
     "tab_selected": "#ffff00",
+    "selected_tab_bg": "#000000",
+    "selected_tab_fg": "#ffffff",
     "selection_bg": "#ffff00",
     "selection_text": "#000000",
     "scroll": "#000000",
@@ -513,6 +774,17 @@ CONTRAST_LIGHT = {
     "bad": "#b00000",
     "warning_bg": "#ffff00",
     "warning_fg": "#000000",
+    "highlight_bg": "#ffff00",
+    "highlight_fg": "#000000",
+    "danger_bg": "#b00000",
+    "danger_fg": "#ffffff",
+    "action_open": "#000000",
+    "action_edit": "#000000",
+    "watermark_start": "#000000",
+    "watermark_mid": "#000000",
+    "watermark_end": "#333333",
+    "icon_glyph": "#ffffff",
+    "icons": dict(CONTRAST_LIGHT_ICONS),
     "palette": {
         "categories": "#ffffff",
         "categories_head": "#ffff00",
@@ -531,7 +803,7 @@ CONTRAST_LIGHT = {
 
 CONTRAST_DARK = {
     "name": "dark",
-    "layout": "contrast",
+    "theme": "contrast",
     "bg": "#000000",
     "surface": "#000000",
     "surface_alt": "#141400",
@@ -541,6 +813,9 @@ CONTRAST_DARK = {
     "border_soft": "#ffffff",
     "accent": "#ffff00",
     "accent_dark": "#ffff00",
+    "accent_hover": "#e6e600",
+    "accent_text": "#ffff00",
+    "on_accent": "#000000",
     "button_bg": "#000000",
     "button_hover": "#333300",
     "button_pressed": "#555500",
@@ -548,6 +823,8 @@ CONTRAST_DARK = {
     "input_bg": "#000000",
     "tab_bg": "#000000",
     "tab_selected": "#333300",
+    "selected_tab_bg": "#ffff00",
+    "selected_tab_fg": "#000000",
     "selection_bg": "#ffff00",
     "selection_text": "#000000",
     "scroll": "#ffffff",
@@ -557,6 +834,17 @@ CONTRAST_DARK = {
     "bad": "#ff6666",
     "warning_bg": "#ffff00",
     "warning_fg": "#000000",
+    "highlight_bg": "#ffff00",
+    "highlight_fg": "#000000",
+    "danger_bg": "#ff6666",
+    "danger_fg": "#000000",
+    "action_open": "#ffff00",
+    "action_edit": "#ffff00",
+    "watermark_start": "#ffffff",
+    "watermark_mid": "#ffff00",
+    "watermark_end": "#ffff00",
+    "icon_glyph": "#000000",
+    "icons": dict(CONTRAST_DARK_ICONS),
     "palette": {
         "categories": "#000000",
         "categories_head": "#333300",
@@ -577,14 +865,35 @@ LIGHT = CLASSIC_LIGHT
 DARK = CLASSIC_DARK
 THEMES = {"light": LIGHT, "dark": DARK}
 
-LAYOUT_THEMES = {
+COLOR_THEMES = {
     "classic": {"light": CLASSIC_LIGHT, "dark": CLASSIC_DARK},
     "emerald": {"light": EMERALD_LIGHT, "dark": EMERALD_DARK},
-    "compact": {"light": COMPACT_LIGHT, "dark": COMPACT_DARK},
     "ocean": {"light": OCEAN_LIGHT, "dark": OCEAN_DARK},
     "sunset": {"light": SUNSET_LIGHT, "dark": SUNSET_DARK},
     "violet": {"light": VIOLET_LIGHT, "dark": VIOLET_DARK},
     "contrast": {"light": CONTRAST_LIGHT, "dark": CONTRAST_DARK},
+}
+# Older code/tests may refer to combined colour palettes by this name.
+THEME_PALETTES = COLOR_THEMES
+
+THEME_LABELS = {
+    "classic": "Classic (default)",
+    "emerald": "Emerald \u2014 green & gold",
+    "ocean": "Ocean \u2014 blue & teal",
+    "sunset": "Sunset \u2014 warm amber & terracotta",
+    "violet": "Violet \u2014 purple & slate with gold",
+    "contrast": "High Contrast \u2014 black, white & yellow",
+}
+
+# Older combined `layout` settings values and how they map to the split
+# colour theme + layout metrics.
+LEGACY_LAYOUT_THEMES = {
+    "emerald": ("emerald", "classic"),
+    "ocean": ("ocean", "classic"),
+    "sunset": ("sunset", "classic"),
+    "violet": ("violet", "classic"),
+    "contrast": ("contrast", "classic"),
+    "compact": ("classic", "compact"),
 }
 
 LAYOUT_METRICS = {
@@ -622,40 +931,6 @@ LAYOUT_METRICS = {
         "calc_value_px": 14,
         "border_width": 1,
     },
-    "emerald": {
-        "layout": "emerald",
-        "radius": 14,
-        "radius_small": 10,
-        "radius_large": 16,
-        "pad": 8,
-        "pad_h": 16,
-        "page_margin": 14,
-        "button_padding": "8px 16px",
-        "tab_padding": "9px 18px",
-        "input_padding": "6px 10px",
-        "combo_padding": "7px 30px 7px 14px",
-        "combo_min_height": 22,
-        "table_padding": "8px 10px",
-        "banner_padding": "11px 16px",
-        "banner_radius": 10,
-        "warning_padding": "10px 14px",
-        "banner_font": 16,
-        "banner_small_font": 14,
-        "card_pad_h": 18,
-        "card_pad_v": 16,
-        "card_spacing": 11,
-        "card_radius": 16,
-        "tab_icon": 22,
-        "font_scale": 1.07,
-        "base_font_px": 14,
-        "section_title_px": 15,
-        "calc_heading_px": 22,
-        "calc_title_px": 14,
-        "calc_section_px": 15,
-        "calc_big_px": 24,
-        "calc_value_px": 15,
-        "border_width": 1,
-    },
     "compact": {
         "layout": "compact",
         "radius": 5,
@@ -690,99 +965,31 @@ LAYOUT_METRICS = {
         "calc_value_px": 12,
         "border_width": 1,
     },
-    "ocean": {
-        "layout": "ocean",
-        "radius": 12,
-        "radius_small": 8,
-        "radius_large": 14,
-        "pad": 6,
-        "pad_h": 14,
-        "page_margin": 11,
-        "button_padding": "6px 14px",
-        "tab_padding": "7px 16px",
-        "input_padding": "5px 8px",
-        "combo_padding": "6px 28px 6px 12px",
-        "combo_min_height": 21,
-        "table_padding": "6px 8px",
-        "banner_padding": "9px 14px",
-        "banner_radius": 8,
-        "warning_padding": "8px 12px",
-        "banner_font": 15,
-        "banner_small_font": 13,
-        "card_pad_h": 16,
-        "card_pad_v": 14,
-        "card_spacing": 9,
-        "card_radius": 14,
-        "tab_icon": 21,
-        "font_scale": 1.03,
-        "base_font_px": None,
-        "section_title_px": 14,
-        "calc_heading_px": 21,
-        "calc_title_px": 13,
-        "calc_section_px": 14,
-        "calc_big_px": 23,
-        "calc_value_px": 14,
-        "border_width": 1,
-    },
-    "sunset": {
-        "layout": "sunset",
-        "radius": 11,
-        "radius_small": 7,
-        "radius_large": 13,
-        "pad": 6,
-        "pad_h": 13,
-        "page_margin": 10,
-        "button_padding": "6px 13px",
-        "tab_padding": "7px 15px",
-        "input_padding": "4px 8px",
-        "combo_padding": "5px 27px 5px 11px",
-        "combo_min_height": 20,
-        "table_padding": "6px 7px",
-        "banner_padding": "9px 13px",
-        "banner_radius": 8,
-        "warning_padding": "8px 11px",
-        "banner_font": 15,
-        "banner_small_font": 13,
-        "card_pad_h": 15,
-        "card_pad_v": 13,
-        "card_spacing": 8,
-        "card_radius": 13,
-        "tab_icon": 20,
-        "font_scale": 1.02,
-        "base_font_px": None,
-        "section_title_px": 14,
-        "calc_heading_px": 21,
-        "calc_title_px": 13,
-        "calc_section_px": 14,
-        "calc_big_px": 22,
-        "calc_value_px": 14,
-        "border_width": 1,
-    },
-    "violet": {
-        "layout": "violet",
-        "radius": 13,
-        "radius_small": 9,
-        "radius_large": 15,
-        "pad": 7,
-        "pad_h": 15,
-        "page_margin": 12,
-        "button_padding": "7px 15px",
-        "tab_padding": "8px 17px",
-        "input_padding": "5px 9px",
-        "combo_padding": "6px 29px 6px 13px",
-        "combo_min_height": 21,
-        "table_padding": "7px 9px",
-        "banner_padding": "10px 15px",
-        "banner_radius": 9,
-        "warning_padding": "9px 13px",
+    "spacious": {
+        "layout": "spacious",
+        "radius": 14,
+        "radius_small": 10,
+        "radius_large": 16,
+        "pad": 8,
+        "pad_h": 16,
+        "page_margin": 14,
+        "button_padding": "8px 16px",
+        "tab_padding": "9px 18px",
+        "input_padding": "6px 10px",
+        "combo_padding": "7px 30px 7px 14px",
+        "combo_min_height": 22,
+        "table_padding": "8px 10px",
+        "banner_padding": "11px 16px",
+        "banner_radius": 10,
+        "warning_padding": "10px 14px",
         "banner_font": 16,
-        "banner_small_font": 13,
-        "card_pad_h": 17,
-        "card_pad_v": 15,
-        "card_spacing": 10,
-        "card_radius": 15,
-        "tab_icon": 21,
-        "font_scale": 1.04,
+        "banner_small_font": 14,
+        "card_pad_h": 18,
+        "card_pad_v": 16,
+        "card_spacing": 11,
+        "card_radius": 16,
+        "tab_icon": 22,
+        "font_scale": 1.07,
         "base_font_px": 14,
         "section_title_px": 15,
         "calc_heading_px": 22,
@@ -792,40 +999,12 @@ LAYOUT_METRICS = {
         "calc_value_px": 15,
         "border_width": 1,
     },
-    "contrast": {
-        "layout": "contrast",
-        "radius": 2,
-        "radius_small": 2,
-        "radius_large": 2,
-        "pad": 6,
-        "pad_h": 14,
-        "page_margin": 10,
-        "button_padding": "7px 14px",
-        "tab_padding": "8px 16px",
-        "input_padding": "4px 6px",
-        "combo_padding": "5px 26px 5px 10px",
-        "combo_min_height": 20,
-        "table_padding": "6px 7px",
-        "banner_padding": "9px 12px",
-        "banner_radius": 2,
-        "warning_padding": "8px 11px",
-        "banner_font": 15,
-        "banner_small_font": 13,
-        "card_pad_h": 14,
-        "card_pad_v": 12,
-        "card_spacing": 8,
-        "card_radius": 2,
-        "tab_icon": 20,
-        "font_scale": 1.0,
-        "base_font_px": 13,
-        "section_title_px": 15,
-        "calc_heading_px": 21,
-        "calc_title_px": 14,
-        "calc_section_px": 15,
-        "calc_big_px": 23,
-        "calc_value_px": 14,
-        "border_width": 2,
-    },
+}
+
+LAYOUT_LABELS = {
+    "classic": "Classic (default)",
+    "compact": "Compact \u2014 denser, smaller text",
+    "spacious": "Spacious \u2014 roomier padding and larger text",
 }
 
 UI_STYLES = {
@@ -848,24 +1027,46 @@ UI_STYLES = {
 }
 
 CURRENT = "light"
+CURRENT_THEME = "classic"
 CURRENT_LAYOUT = "classic"
 CURRENT_UI_STYLE = "rounded"
 
 
 def set_theme(name):
+    """Set the light/dark mode (kept for backwards compatibility)."""
     global CURRENT
     CURRENT = name if name in THEMES else "light"
     return CURRENT
 
 
+def set_color_theme(name):
+    """Choose the colour scheme independently of layout and mode."""
+    global CURRENT_THEME
+    CURRENT_THEME = name if name in COLOR_THEMES else "classic"
+    return CURRENT_THEME
+
+
+def color_theme_name():
+    return CURRENT_THEME
+
+
+def color_theme_names():
+    return list(COLOR_THEMES.keys())
+
+
 def set_layout(name):
+    """Choose layout metrics independently of the colour scheme."""
     global CURRENT_LAYOUT
-    CURRENT_LAYOUT = name if name in LAYOUT_THEMES else "classic"
+    CURRENT_LAYOUT = name if name in LAYOUT_METRICS else "classic"
     return CURRENT_LAYOUT
 
 
 def layout_name():
     return CURRENT_LAYOUT
+
+
+def layout_names():
+    return list(LAYOUT_METRICS.keys())
 
 
 def set_ui_style(name):
@@ -922,10 +1123,15 @@ def metrics(layout=None):
 
 
 def colors(name=None):
+    """Current palette, or the classic light/dark palette by explicit mode.
+
+    Passing ``"light"`` or ``"dark"`` returns the classic palette for that
+    mode, matching the long-standing file-dialog behaviour.
+    """
     if name in THEMES:
         return THEMES[name]
-    return LAYOUT_THEMES.get(CURRENT_LAYOUT, LAYOUT_THEMES["classic"]).get(
-        CURRENT, CLASSIC_LIGHT)
+    scheme = COLOR_THEMES.get(CURRENT_THEME, COLOR_THEMES["classic"])
+    return scheme.get(CURRENT, CLASSIC_LIGHT)
 
 
 def palette(name=None):
@@ -938,6 +1144,25 @@ def is_dark(name=None):
 
 def toggle_name(name=None):
     return "light" if is_dark(name) else "dark"
+
+
+def migrate_legacy_layout(saved_layout, saved_theme=None):
+    """Map older combined layout settings to (colour_theme, layout).
+
+    Older builds stored emerald/ocean/sunset/violet/contrast in the single
+    ``layout`` setting along with the light/dark mode in ``theme``. This keeps
+    the user's colour preference while moving density to the layout setting.
+    """
+    layout = str(saved_layout or "classic").strip().lower()
+    if layout in COLOR_THEMES and layout != "classic":
+        # New split settings never write these values into layout, so seeing
+        # one means it came from an older combined setting.
+        return LEGACY_LAYOUT_THEMES.get(layout, (layout, "classic"))
+    if layout == "compact":
+        return "classic", "compact"
+    if layout in LAYOUT_METRICS:
+        return (saved_theme if saved_theme in COLOR_THEMES else "classic"), layout
+    return (saved_theme if saved_theme in COLOR_THEMES else "classic"), "classic"
 
 
 def table_style(palette_key="reports"):

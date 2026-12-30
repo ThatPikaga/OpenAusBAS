@@ -43,7 +43,6 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSizePolicy,
     QSpinBox,
-    QStyleFactory,
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
@@ -132,36 +131,6 @@ def _cloud_state_path():
     return os.path.join(config_dir, "sync_state.json")
 
 
-def available_qt_styles():
-    """Return the Qt base widget styles this installation exposes."""
-    try:
-        return sorted({str(k) for k in QStyleFactory.keys() if str(k).strip()})
-    except Exception:
-        return []
-
-
-def apply_qt_style(name):
-    """Apply a Qt widget style by name; return the applied key or ''."""
-    name = str(name or "").strip()
-    if not name:
-        return ""
-    try:
-        app = QApplication.instance()
-        if app is None:
-            return ""
-        match = next((k for k in available_qt_styles()
-                      if k.lower() == name.lower()), None)
-        if match is None:
-            return ""
-        style = QStyleFactory.create(match)
-        if style is None:
-            return ""
-        app.setStyle(style)
-        return match
-    except Exception:
-        return ""
-
-
 TAB_TITLES = [("income", "Income"), ("expenses", "Expenses"), ("wages", "Wages")]
 
 # Colour palette for the BAS screens lives in theme.py so the whole window
@@ -194,13 +163,16 @@ class FancyText(QWidget):
         fm = QFontMetrics(self._font)
         x = (self.width() - fm.horizontalAdvance(self._text)) // 2
         y = (self.height() + fm.ascent() - fm.descent()) // 2
+        c = theme.colors()
         p.setFont(self._font)
-        p.setPen(QColor(0, 0, 0, 35))
+        shadow = QColor(c["text"])
+        shadow.setAlpha(35)
+        p.setPen(shadow)
         p.drawText(x + 1, y + 1, self._text)
         grad = QLinearGradient(0, 0, self.width(), 0)
-        grad.setColorAt(0.0, QColor("#0a5a46"))
-        grad.setColorAt(0.5, QColor("#1f9d78"))
-        grad.setColorAt(1.0, QColor("#b87a2f"))
+        grad.setColorAt(0.0, QColor(c["watermark_start"]))
+        grad.setColorAt(0.5, QColor(c["watermark_mid"]))
+        grad.setColorAt(1.0, QColor(c["watermark_end"]))
         p.setPen(QPen(QBrush(grad), 1))
         p.drawText(x, y, self._text)
         p.end()
@@ -259,15 +231,16 @@ QPushButton {{ color: {c['text']}; padding: {m['button_padding']};
 QPushButton:hover {{ background-color: {c['button_hover']}; border-color: {c['accent']}; }}
 QPushButton:pressed {{ background-color: {c['button_pressed']}; }}
 QPushButton:disabled {{ color: {c['muted']}; background-color: {c['disabled_bg']}; }}
-QPushButton:checked {{ background-color: {c['accent_dark']}; color: #ffffff;
-    border: {m['border_width']}px solid {c['accent_dark']}; }}
+QPushButton:checked {{ background-color: {c['selected_tab_bg']};
+    color: {c['selected_tab_fg']};
+    border: {m['border_width']}px solid {c['selected_tab_bg']}; }}
 QPushButton#navButton {{ padding: 6px 10px; border-radius: {m['radius']}px;
     border: {m['border_width']}px solid transparent; background-color: transparent;
     color: {c['muted']}; font-weight: 600; }}
 QPushButton#navButton:hover {{ background-color: {c['button_hover']};
     border-color: {c['border_soft']}; color: {c['text']}; }}
-QPushButton#navButton:checked {{ background-color: {c['accent_dark']};
-    border-color: {c['accent_dark']}; color: #ffffff; }}
+QPushButton#navButton:checked {{ background-color: {c['selected_tab_bg']};
+    border-color: {c['selected_tab_bg']}; color: {c['selected_tab_fg']}; }}
 QPushButton#themeSwitch, QPushButton#settingsSwitch {{ border-radius: 15px; padding: 2px;
     background-color: {c['button_bg']}; }}
 QPushButton#themeSwitch:hover, QPushButton#settingsSwitch:hover {{
@@ -276,8 +249,8 @@ QTabWidget::pane {{ border: {m['border_width']}px solid {c['border']}; backgroun
 QTabBar::tab {{ padding: {m['tab_padding']};
     border-top-left-radius: {m['radius']}px; border-top-right-radius: {m['radius']}px;
     margin-right: 2px; color: {c['muted']}; background-color: {c['tab_bg']}; }}
-QTabBar::tab:selected {{ background-color: {c['tab_selected']};
-    color: {c['text']}; font-weight: 600; }}
+QTabBar::tab:selected {{ background-color: {c['selected_tab_bg']};
+    color: {c['selected_tab_fg']}; font-weight: 600; }}
 QLineEdit, QDateEdit, QSpinBox, QDoubleSpinBox {{
     color: {c['text']}; background-color: {c['input_bg']};
     border: {m['border_width']}px solid {c['border']}; border-radius: {m['radius_small']}px;
@@ -343,9 +316,9 @@ QLabel#ok {{ color: {c['ok']}; font-weight: 600; }}
 QLabel#bad {{ color: {c['bad']}; font-weight: 600; }}
 QFrame#basCard, QFrame#basSidebar, QFrame#basTips {{ background-color: {c['surface']};
     border: {m['border_width']}px solid {c['border']}; border-radius: {m['card_radius']}px; }}
-QLabel#basSection {{ color: {c['accent_dark']}; font-weight: 800;
+QLabel#basSection {{ color: {c['accent_text']}; font-weight: 800;
     font-size: {m['calc_section_px']}px; }}
-QLabel#basSideTitle {{ color: {c['accent_dark']}; font-weight: 800;
+QLabel#basSideTitle {{ color: {c['accent_text']}; font-weight: 800;
     font-size: {m['calc_title_px']}px; }}
 QLabel#basSideSub {{ color: {c['bad']}; font-weight: 600; }}
 QLabel#basBig {{ color: {c['text']}; font-weight: 700;
@@ -585,17 +558,7 @@ class App(QMainWindow):
         self.resize(1180, 760)
         self.setMinimumSize(860, 540)
         self.settings = _make_settings()
-        saved = str(self.settings.value("theme", "light") or "light")
-        theme.set_theme(saved if saved in ("light", "dark") else "light")
-        saved_layout = str(self.settings.value("layout", "classic") or "classic")
-        theme.set_layout(saved_layout)
-        saved_ui_style = str(self.settings.value("ui_style", "rounded") or "rounded")
-        theme.set_ui_style(saved_ui_style)
-        saved_qt_style = str(self.settings.value("qt_style", "") or "")
-        app_instance = QApplication.instance()
-        self._base_qt_style = app_instance.style() if app_instance is not None else None
-        self._qt_style = ""
-        self._apply_qt_style(saved_qt_style)
+        self._load_appearance_settings()
         sound_enabled = _setting_bool(
             self.settings.value("sound_effects", True), True)
         self._cloud_auto_sync = _setting_bool(
@@ -622,6 +585,69 @@ class App(QMainWindow):
             self.statusBar().showMessage(str(startup_cloud_message), 8000)
         QTimer.singleShot(1500, self._start_rules_check)
         QTimer.singleShot(4000, self._start_update_check)
+
+    def _load_appearance_settings(self):
+        """Load split colour theme, layout, UI style and light/dark settings.
+
+        Older builds stored the combined palette/layout name in ``layout`` and
+        the light/dark mode in ``theme``. Migrate those values in place, and
+        drop the retired ``qt_style`` preference so Qt uses its system style.
+        """
+        settings = self.settings
+        saved_layout = str(settings.value("layout", "") or "").strip().lower()
+        raw_theme = str(settings.value("theme", "") or "").strip().lower()
+        raw_color = str(settings.value("color_theme", "") or "").strip().lower()
+        raw_mode = str(settings.value("mode", "") or "").strip().lower()
+
+        mode = "light"
+        if raw_mode in ("light", "dark"):
+            mode = raw_mode
+        elif raw_theme in ("light", "dark"):
+            mode = raw_theme
+
+        color = None
+        if raw_color in theme.COLOR_THEMES:
+            color = raw_color
+        elif raw_theme in theme.COLOR_THEMES:
+            color = raw_theme
+
+        migrated = False
+        if saved_layout in ("emerald", "ocean", "sunset", "violet",
+                            "contrast") or saved_layout == "compact":
+            mapped_color, mapped_layout = theme.migrate_legacy_layout(
+                saved_layout, color)
+            if color is None or saved_layout == "compact":
+                color = mapped_color if color is None else color
+            if saved_layout in ("emerald", "ocean", "sunset", "violet",
+                                "contrast") and raw_color not in theme.COLOR_THEMES:
+                color = mapped_color
+                migrated = True
+            layout = mapped_layout
+            if saved_layout == "compact" and raw_color not in theme.COLOR_THEMES:
+                migrated = True
+        elif saved_layout in theme.LAYOUT_METRICS:
+            layout = saved_layout
+        else:
+            layout = "classic"
+        if color is None:
+            color = "classic"
+
+        saved_ui_style = str(settings.value("ui_style", "rounded") or "rounded")
+        had_qt_style = settings.contains("qt_style")
+        theme.set_theme(mode)
+        theme.set_color_theme(color)
+        theme.set_layout(layout)
+        theme.set_ui_style(saved_ui_style)
+        # Persist the split settings and clean the removed Qt style preference.
+        if had_qt_style:
+            settings.remove("qt_style")
+        settings.setValue("mode", mode)
+        settings.setValue("theme", theme.color_theme_name())
+        settings.setValue("color_theme", theme.color_theme_name())
+        settings.setValue("layout", theme.layout_name())
+        settings.setValue("ui_style", theme.ui_style_name())
+        if migrated or had_qt_style:
+            settings.sync()
 
     # ---- chrome ---------------------------------------------------------
     def _build(self):
@@ -922,6 +948,10 @@ class App(QMainWindow):
             QMessageBox.StandardButton.No)
         return answer == QMessageBox.StandardButton.Yes
 
+    def preview_theme(self, name):
+        theme.set_color_theme(name)
+        self._apply_theme()
+
     def preview_layout(self, name):
         theme.set_layout(name)
         self._apply_theme()
@@ -930,38 +960,15 @@ class App(QMainWindow):
         theme.set_ui_style(name)
         self._apply_theme()
 
-    def qt_style_name(self):
-        return getattr(self, "_qt_style", "")
-
-    def _apply_qt_style(self, name):
-        name = str(name or "").strip()
-        if not name:
-            try:
-                app = QApplication.instance()
-                if app is not None and getattr(self, "_base_qt_style", None) is not None:
-                    app.setStyle(self._base_qt_style)
-            except Exception:
-                pass
-            self._qt_style = ""
-            return ""
-        applied = apply_qt_style(name)
-        if not applied:
-            try:
-                app = QApplication.instance()
-                if app is not None and getattr(self, "_base_qt_style", None) is not None:
-                    app.setStyle(self._base_qt_style)
-            except Exception:
-                pass
-        self._qt_style = applied
-        return applied
-
-    def apply_settings(self, layout, ui_style, qt_style, sound_enabled, cloud_auto):
+    def apply_settings(self, theme_name, layout, ui_style, sound_enabled,
+                       cloud_auto):
+        theme.set_color_theme(theme_name)
         theme.set_layout(layout)
         theme.set_ui_style(ui_style)
+        self.settings.setValue("theme", theme.color_theme_name())
+        self.settings.setValue("color_theme", theme.color_theme_name())
         self.settings.setValue("layout", theme.layout_name())
         self.settings.setValue("ui_style", theme.ui_style_name())
-        self._apply_qt_style(qt_style)
-        self.settings.setValue("qt_style", getattr(self, "_qt_style", ""))
         self._set_sound_enabled(sound_enabled)
         self._set_cloud_auto_sync(cloud_auto, persist=False)
         self.settings.setValue("cloud_auto_sync", bool(cloud_auto))
@@ -1243,7 +1250,9 @@ class App(QMainWindow):
     def _toggle_theme(self):
         name = theme.toggle_name()
         theme.set_theme(name)
-        self.settings.setValue("theme", name)
+        self.settings.setValue("mode", name)
+        self.settings.setValue("theme", theme.color_theme_name())
+        self.settings.setValue("color_theme", theme.color_theme_name())
         self.settings.sync()
         self._apply_theme()
 
@@ -1253,6 +1262,22 @@ class App(QMainWindow):
         self.setStyleSheet(app_stylesheet())
         self.tabs.setIconSize(QSize(m["tab_icon"], m["tab_icon"]))
         icon_size = max(16, int(m["tab_icon"]))
+        tab_icon_kinds = {
+            "Worksheets": "worksheets", "Categories": "categories",
+            "Income": "income", "Expenses": "expenses", "Wages": "wages",
+            "BAS": "bas", "Data Health": "health", "Reports": "reports",
+        }
+        for i in range(self.tabs.count()):
+            title = self.tabs.tabText(i)
+            kind = tab_icon_kinds.get(title)
+            if kind is None:
+                continue
+            icon = icons.tab_icon(kind)
+            self.tabs.setTabIcon(i, icon)
+            button = getattr(self, "nav_buttons", {}).get(title)
+            if button is not None:
+                button.setIcon(icon)
+                button.setIconSize(QSize(icon_size, icon_size))
         for button in getattr(self, "nav_buttons", {}).values():
             button.setIconSize(QSize(icon_size, icon_size))
         for view in self.records.values():
@@ -1271,6 +1296,9 @@ class App(QMainWindow):
         self.theme_btn.setIcon(icons.theme_toggle_icon(c["text"]))
         self.theme_btn.setToolTip(
             "Switch to light mode" if theme.is_dark() else "Switch to dark mode")
+        watermark = getattr(self, "watermark", None)
+        if watermark is not None:
+            watermark.update()
         pad = m["page_margin"]
         for area in self.findChildren(QScrollArea):
             content = area.widget()
@@ -1292,7 +1320,8 @@ class App(QMainWindow):
         self.update()
 
     def _make_watermark(self):
-        return FancyText(__app_name__)
+        self.watermark = FancyText(__app_name__)
+        return self.watermark
 
     # ---- categories tab --------------------------------------------------
     def _build_categories_tab(self):

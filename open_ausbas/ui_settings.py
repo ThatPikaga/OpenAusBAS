@@ -1,5 +1,6 @@
-"""Settings dialog: UI layout, sound effects, tutorial and Google Drive backup."""
-from PySide6.QtCore import QThread, QTimer, Signal
+"""Settings dialog: appearance, sound effects, cloud backup and About."""
+from PySide6.QtCore import Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -11,23 +12,23 @@ from PySide6.QtWidgets import (
     QLabel,
     QMessageBox,
     QPushButton,
-    QStyleFactory,
     QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
-from . import __app_name__, paths, theme
+from . import __app_name__, __version__, paths, theme
 
-LAYOUT_CHOICES = [
-    ("classic", "Classic (default)"),
-    ("emerald", "Emerald \u2014 modern green & gold"),
-    ("compact", "Compact \u2014 denser, smaller text"),
-    ("ocean", "Ocean \u2014 cool blue & teal"),
-    ("sunset", "Sunset \u2014 warm amber & terracotta"),
-    ("violet", "Violet \u2014 purple & slate with gold"),
-    ("contrast", "High Contrast \u2014 black, white & yellow"),
-]
+GITHUB_URL = "https://github.com/ThatPikaga/OpenAusBAS"
+ATO_BAS_URL = (
+    "https://www.ato.gov.au/businesses-and-organisations/"
+    "preparing-lodging-and-paying/business-activity-statements-bas"
+)
+
+THEME_CHOICES = [(key, theme.THEME_LABELS[key])
+                 for key in theme.color_theme_names()]
+LAYOUT_CHOICES = [(key, theme.LAYOUT_LABELS[key])
+                  for key in theme.layout_names()]
 
 
 class CloudConnectThread(QThread):
@@ -54,20 +55,23 @@ class SettingsDialog(QDialog):
     def __init__(self, app):
         super().__init__(app)
         self.app = app
+        self._original_theme = theme.color_theme_name()
         self._original_layout = theme.layout_name()
         self._original_ui_style = theme.ui_style_name()
         self._original_sound = bool(app.sound.enabled)
         self._original_cloud_auto = bool(getattr(app, "_cloud_auto_sync", True))
         self._connect_thread = None
+        self.github_url = GITHUB_URL
+        self.ato_url = ATO_BAS_URL
         self.setWindowTitle("Settings - " + __app_name__)
         self.setMinimumSize(580, 480)
 
         root = QVBoxLayout(self)
-        tabs = QTabWidget()
-        tabs.addTab(self._appearance_tab(), "Appearance")
-        tabs.addTab(self._sound_tab(), "Sound")
-        tabs.addTab(self._cloud_tab(), "Cloud Backup")
-        root.addWidget(tabs)
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self._appearance_tab(), "Appearance")
+        self.tabs.addTab(self._cloud_tab(), "Cloud Backup")
+        self.tabs.addTab(self._about_tab(), "About")
+        root.addWidget(self.tabs)
 
         footer = QHBoxLayout()
         self.tutorial_btn = QPushButton("Tutorial")
@@ -84,12 +88,23 @@ class SettingsDialog(QDialog):
         root.addLayout(footer)
         self.tutorial_requested = False
         self._refresh_cloud_status()
+        self._refresh_about_links()
 
     # ---- tabs ------------------------------------------------------------
     def _appearance_tab(self):
         page = QWidget()
         v = QVBoxLayout(page)
         form = QFormLayout()
+
+        self.theme_combo = QComboBox()
+        for key, label in THEME_CHOICES:
+            self.theme_combo.addItem(label, key)
+        idx = self.theme_combo.findData(theme.color_theme_name())
+        if idx >= 0:
+            self.theme_combo.setCurrentIndex(idx)
+        self.theme_combo.currentIndexChanged.connect(self._preview_theme)
+        form.addRow("Theme", self.theme_combo)
+
         self.layout_combo = QComboBox()
         for key, label in LAYOUT_CHOICES:
             self.layout_combo.addItem(label, key)
@@ -97,7 +112,7 @@ class SettingsDialog(QDialog):
         if idx >= 0:
             self.layout_combo.setCurrentIndex(idx)
         self.layout_combo.currentIndexChanged.connect(self._preview_layout)
-        form.addRow("Theme / layout", self.layout_combo)
+        form.addRow("Layout", self.layout_combo)
 
         self.ui_style_combo = QComboBox()
         for key, spec in theme.UI_STYLES.items():
@@ -109,55 +124,87 @@ class SettingsDialog(QDialog):
         self.ui_style_combo.currentIndexChanged.connect(self._preview_ui_style)
         form.addRow("UI style", self.ui_style_combo)
 
-        self.qt_style_combo = QComboBox()
-        self.qt_style_combo.addItem("System default", "")
-        try:
-            qt_styles = sorted({str(k) for k in QStyleFactory.keys() if str(k).strip()})
-        except Exception:
-            qt_styles = []
-        seen = {""}
-        for key in qt_styles:
-            if key.lower() in seen:
-                continue
-            seen.add(key.lower())
-            self.qt_style_combo.addItem(key, key)
-        current_qt = str(getattr(self.app, "_qt_style", "") or "")
-        if current_qt:
-            idx = self.qt_style_combo.findData(current_qt)
-            if idx < 0:
-                idx = next((i for i in range(self.qt_style_combo.count())
-                            if str(self.qt_style_combo.itemData(i)).lower()
-                            == current_qt.lower()), 0)
-            self.qt_style_combo.setCurrentIndex(max(0, idx))
-        form.addRow("Qt widget style", self.qt_style_combo)
-
-        v.addLayout(form)
-        hint = QLabel(
-            "Choose one of seven themes/layouts (Classic, Emerald, Compact, "
-            "Ocean, Sunset, Violet or High Contrast), an independent UI style "
-            "(Rounded, Flat, Sharp or Outlined) and an optional Qt widget style "
-            "such as Fusion. The light/dark switch stays in the bottom bar.")
-        hint.setWordWrap(True)
-        hint.setObjectName("muted")
-        v.addWidget(hint)
-        v.addStretch(1)
-        return page
-
-    def _sound_tab(self):
-        page = QWidget()
-        v = QVBoxLayout(page)
         self.sound_check = QCheckBox("Sound effects")
         self.sound_check.setChecked(self.app.sound.enabled)
         self.sound_check.toggled.connect(self._toggle_sound)
-        v.addWidget(self.sound_check)
+        form.addRow("", self.sound_check)
+
+        v.addLayout(form)
         hint = QLabel(
-            "Subtle click, success and delete sounds after actions. Turn this "
-            "off for silent operation.")
+            "Theme chooses the colour scheme (Classic, Emerald, Ocean, Sunset, "
+            "Violet or High Contrast), independent of Layout (Classic, Compact "
+            "or Spacious) and UI style (Rounded, Flat, Sharp or Outlined). "
+            "Theme and layout preview immediately; Cancel restores the "
+            "previous look. The light/dark switch stays in the bottom bar. "
+            "Sound effects play subtle click, success and delete sounds and "
+            "stay silent when no audio device is available.")
         hint.setWordWrap(True)
         hint.setObjectName("muted")
         v.addWidget(hint)
         v.addStretch(1)
         return page
+
+    def _about_tab(self):
+        page = QWidget()
+        v = QVBoxLayout(page)
+        self.about_version = QLabel(f"{__app_name__} {__version__}")
+        self.about_version.setObjectName("sectionTitle")
+        v.addWidget(self.about_version)
+
+        self.github_link = QLabel("")
+        self.github_link.setWordWrap(True)
+        self.github_link.setTextFormat(Qt.TextFormat.RichText)
+        self.github_link.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextBrowserInteraction)
+        self.github_link.setOpenExternalLinks(False)
+        self.github_link.linkActivated.connect(self._open_url)
+        v.addWidget(self.github_link)
+
+        self.ato_link = QLabel("")
+        self.ato_link.setWordWrap(True)
+        self.ato_link.setTextFormat(Qt.TextFormat.RichText)
+        self.ato_link.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextBrowserInteraction)
+        self.ato_link.setOpenExternalLinks(False)
+        self.ato_link.linkActivated.connect(self._open_url)
+        v.addWidget(self.ato_link)
+
+        self.about_legal = QLabel(
+            "Not tax advice, does not lodge. OpenAusBAS reads and edits your "
+            "own .qbs workbook and applies ATO rules to calculate figures. It "
+            "does not lodge your BAS, does not give tax advice and does not "
+            "send your data anywhere. A stale rate table, wrong GST treatment "
+            "or wrong quarter can mean an amended BAS and penalties, so check "
+            "every figure with the ATO or your accountant. MIT licensed; not "
+            "affiliated with the ATO or any BAS software vendor.")
+        self.about_legal.setWordWrap(True)
+        self.about_legal.setObjectName("muted")
+        v.addWidget(self.about_legal)
+
+        self.about_data = QLabel(
+            "Your data stays on this device. OpenAusBAS works offline and has "
+            "no OpenAusBAS server or telemetry; nothing is uploaded unless you "
+            "choose to enable Google Drive sync.")
+        self.about_data.setWordWrap(True)
+        self.about_data.setObjectName("muted")
+        v.addWidget(self.about_data)
+        v.addStretch(1)
+        return page
+
+    def _refresh_about_links(self):
+        c = theme.colors()
+        link = c.get("accent_text", c["accent"])
+        self.github_link.setText(
+            "Open source under the MIT License. GitHub: "
+            f'<a href="{GITHUB_URL}" style="color: {link};">{GITHUB_URL}</a>')
+        self.ato_link.setText(
+            "ATO BAS guidance: "
+            f'<a href="{ATO_BAS_URL}" style="color: {link};">'
+            "ato.gov.au \u2014 Business activity statements (BAS)</a>")
+
+    @staticmethod
+    def _open_url(url):
+        QDesktopServices.openUrl(QUrl(str(url)))
 
     def _cloud_tab(self):
         page = QWidget()
@@ -201,6 +248,12 @@ class SettingsDialog(QDialog):
         return page
 
     # ---- appearance ------------------------------------------------------
+    def _preview_theme(self, *args):
+        key = self.theme_combo.currentData()
+        if key:
+            self.app.preview_theme(key)
+            self._refresh_about_links()
+
     def _preview_layout(self, *args):
         key = self.layout_combo.currentData()
         if key:
@@ -315,9 +368,9 @@ class SettingsDialog(QDialog):
                 "first.")
             return
         self.app.apply_settings(
+            theme_name=self.theme_combo.currentData() or "classic",
             layout=self.layout_combo.currentData() or "classic",
             ui_style=self.ui_style_combo.currentData() or "rounded",
-            qt_style=self.qt_style_combo.currentData() or "",
             sound_enabled=self.sound_check.isChecked(),
             cloud_auto=self.cloud_auto.isChecked(),
         )
@@ -330,6 +383,7 @@ class SettingsDialog(QDialog):
                 "Google sign-in is still in progress. Finish it in your browser "
                 "first.")
             return
+        self.app.preview_theme(self._original_theme)
         self.app.preview_layout(self._original_layout)
         self.app.preview_ui_style(self._original_ui_style)
         self.app._set_sound_enabled(self._original_sound, persist=True)

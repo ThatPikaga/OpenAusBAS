@@ -154,8 +154,12 @@ class TestTutorial(unittest.TestCase):
                 "Up to Date", "Export BAS PDF", "OpenAusBAS footer",
                 "HTML", "backups/", "exports/", "openausbas-sync.qbs",
                 "Sync now", "Disconnect", "conflict", "no OpenAusBAS server",
-                "Classic", "Qt widget style", "Sound", "Update now", "Later",
-                "GitHub", "Tutorial", "single top navigation row",
+                "Classic", "Theme", "Layout", "Spacious", "Compact",
+                "Rounded", "High Contrast", "Sound effects", "About",
+                "MIT", "GitHub", "ATO", "not tax advice", "does not lodge",
+                "stays on this device", "offline", "system default",
+                "Update now", "Later",
+                "Tutorial", "single top navigation row",
                 "far top-left", "Categories", "Income", "Expenses", "Wages",
                 "BAS", "Data Health", "Reports",
                 "OpenAusBAS watermark", "status bar", "WORKSHEET MANAGER",
@@ -173,7 +177,9 @@ class TestTutorial(unittest.TestCase):
             self.assertIn(term, combined, f"tutorial missing {term!r}")
         for stale in ("Manage worksheets", "Worksheet** selector",
                       "New worksheet** card", "stacked", "Calculator",
-                      "Full export", "scratchpad", "no Edit button"):
+                      "Full export", "scratchpad", "no Edit button",
+                      "Qt widget style", "seven themes/layouts",
+                      "Qt widget style applies on OK"):
             self.assertNotIn(stale, combined, f"tutorial still mentions {stale!r}")
         chapters = {step.get("chapter") for step in overlay.steps}
         self.assertGreaterEqual(len(chapters), 8)

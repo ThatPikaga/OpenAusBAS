@@ -82,8 +82,10 @@ NOUN = {"income": "income", "expenses": "expense", "wages": "wage"}
 # Sentinel dates and spin values that mean "blank" in the entry panel.
 BLANK_DATE = QDate(1900, 1, 1)
 BLANK_BUSE = -1
-HIGHLIGHT_LIGHT = ("#f6d56b", "#1f2a2a")   # background, text for search matches
-HIGHLIGHT_DARK = ("#6b5a1c", "#fff8e0")
+HIGHLIGHT_LIGHT = (theme.CLASSIC_LIGHT["highlight_bg"],
+                   theme.CLASSIC_LIGHT["highlight_fg"])
+HIGHLIGHT_DARK = (theme.CLASSIC_DARK["highlight_bg"],
+                  theme.CLASSIC_DARK["highlight_fg"])
 
 
 # ---------------------------------------------------------------------------
@@ -518,10 +520,7 @@ class EntryPanel(QWidget):
         v.addLayout(btns)
 
         self.delete_btn = QPushButton("Delete This Entry")
-        bad = theme.colors()["bad"]
-        self.delete_btn.setStyleSheet(
-            f"QPushButton {{ background-color: {bad}; color: #ffffff; border-color: {bad}; }}"
-            f"QPushButton:hover {{ background-color: {bad}; }}")
+        self._style_delete_button()
         v.addWidget(self.delete_btn)
         v.addStretch(1)
 
@@ -582,6 +581,19 @@ class EntryPanel(QWidget):
         """No worksheet: empty the category/employee list entirely."""
         self._cat_defaults = {}
         self.fields["category"].clear()
+
+    def _style_delete_button(self):
+        c = theme.colors()
+        bg, fg = c["danger_bg"], c["danger_fg"]
+        self.delete_btn.setStyleSheet(
+            f"QPushButton {{ background-color: {bg}; color: {fg};"
+            f" border-color: {bg}; }}"
+            f"QPushButton:hover {{ background-color: {bg}; color: {fg};"
+            f" border-color: {bg}; }}"
+            f"QPushButton:pressed {{ background-color: {bg}; color: {fg}; }}")
+
+    def restyle(self):
+        self._style_delete_button()
 
     def reset(self):
         """New-entry state: today, the first category, no total."""
@@ -998,8 +1010,8 @@ class RecordsView(QWidget):
         self.shown = list(rows)
         needle = (needle or "").strip()
         highlight = needle and not hiding
-        dark = theme.is_dark()
-        hl_bg, hl_fg = HIGHLIGHT_DARK if dark else HIGHLIGHT_LIGHT
+        c = theme.colors()
+        hl_bg, hl_fg = c["highlight_bg"], c["highlight_fg"]
         right = RIGHT_COLS[self.kind]
         t = self.table
         t.blockSignals(True)
@@ -1114,3 +1126,6 @@ class RecordsView(QWidget):
         self.period.restyle()
         ui_tables.refresh_text_fits(self)
         self._fit_columns()
+        panel = getattr(self, "panel", None)
+        if panel is not None and hasattr(panel, "restyle"):
+            panel.restyle()

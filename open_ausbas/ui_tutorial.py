@@ -789,8 +789,9 @@ def build_steps(win):
                 "%APPDATA%\\OpenAusBAS (Windows) or "
                 "~/Library/Application Support/OpenAusBAS (macOS) holds "
                 "config.json, google_token.json and sync_state.json. "
-                "Preferences such as theme, sound and tutorial_seen live in "
-                "the OS settings store. The .qbs is ordinary SQLite and is "
+                "Preferences such as colour theme, layout, UI style, "
+                "light/dark mode, sound and tutorial_seen live in the OS "
+                "settings store. The .qbs is ordinary SQLite and is "
                 "never written inside the app bundle."
             ),
             "tab": None,
@@ -837,26 +838,30 @@ def build_steps(win):
         {
             "key": "settings",
             "chapter": "Chapter 8 \u00b7 Settings and updates",
-            "title": "Settings, appearance and sound",
+            "title": "Settings, appearance and About",
             "body": (
                 "## Make the window yours\n"
                 "The **gear** button next to the light/dark switch opens "
                 "Settings:\n"
-                "- **Appearance:** choose one of seven themes/layouts \u2014 "
-                "Classic (default), Emerald, Compact, Ocean, Sunset, Violet "
-                "or High Contrast \u2014 plus an independent UI style "
-                "(Rounded, Flat, Sharp, Outlined) and an optional Qt widget "
-                "style such as System default or Fusion. Theme and UI style "
-                "preview immediately; the Qt widget style applies on OK; "
-                "Cancel restores the previous look.\n"
-                "- **Sound:** toggle subtle click, success and delete sounds. "
-                "Sound is silent when no audio device is available.\n"
+                "- **Appearance:** choose a **Theme** colour scheme \u2014 "
+                "Classic (default), Emerald, Ocean, Sunset, Violet or High "
+                "Contrast \u2014 independently of **Layout** (Classic, "
+                "Compact or Spacious) and **UI style** (Rounded, Flat, Sharp, "
+                "Outlined). Theme, layout and UI style preview immediately; "
+                "Cancel restores the previous look. The **Sound effects** "
+                "checkbox toggles subtle click, success and delete sounds; "
+                "sound is silent when no audio device is available.\n"
                 "- **Cloud Backup:** Google Drive status, automatic sync, "
                 "Sign in with Google, Sync now and Disconnect.\n"
+                "- **About:** the version, open-source MIT licence with a "
+                "clickable GitHub link, clickable ATO BAS guidance, the "
+                "not tax advice / does not lodge legal note and the reminder "
+                "that your data stays on this device and works offline.\n"
                 "- **Tutorial:** the footer button replays this guided tour "
                 "at any time, even after tutorial_seen is stored. The "
                 "bottom-right half-moon/sun button toggles light and dark "
-                "mode and remembers it between launches."
+                "mode and remembers it between launches. Qt styling follows "
+                "the system default."
             ),
             "tab": None,
             "target": lambda w: [
@@ -1057,7 +1062,7 @@ class TutorialOverlay(QWidget):
             f" border: {border + 1}px solid {c['accent']};"
             f" border-radius: {radius}px; }}"
             f"QLabel {{ background: transparent; color: {c['text']}; }}"
-            f"QLabel#tutorialChapter {{ color: {c['accent_dark']};"
+            f"QLabel#tutorialChapter {{ color: {c['accent_text']};"
             f" font-weight: 700; }}"
             f"QLabel#tutorialStep {{ color: {c['muted']}; font-weight: 600; }}"
             f"QLabel#tutorialTitle {{ color: {c['text']}; font-weight: 700;"
@@ -1081,10 +1086,11 @@ class TutorialOverlay(QWidget):
             f"QPushButton:disabled {{ color: {c['muted']};"
             f" background-color: {c['disabled_bg']}; }}"
             f"QPushButton#tutorialPrimary {{ background-color: {c['accent_dark']};"
-            f" color: #ffffff; border-color: {c['accent_dark']};"
+            f" color: {c['on_accent']}; border-color: {c['accent_dark']};"
             f" font-weight: 600; }}"
-            f"QPushButton#tutorialPrimary:hover {{ background-color: {c['accent']};"
-            f" border-color: {c['accent']}; }}"
+            f"QPushButton#tutorialPrimary:hover {{"
+            f" background-color: {c['accent_hover']};"
+            f" border-color: {c['accent_hover']}; }}"
         )
         self.update()
 

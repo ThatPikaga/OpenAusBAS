@@ -90,9 +90,9 @@ QPushButton[segment="true"]:hover {{
     border-color: {c['accent']};
 }}
 QPushButton[segment="true"]:checked {{
-    background-color: {c['accent_dark']};
-    border-color: {c['accent_dark']};
-    color: #ffffff;
+    background-color: {c['selected_tab_bg']};
+    border-color: {c['selected_tab_bg']};
+    color: {c['selected_tab_fg']};
     font-weight: 600;
 }}
 QPushButton[segment="true"]:disabled {{
@@ -103,12 +103,12 @@ QPushButton[segment="true"]:disabled {{
 QPushButton#primaryButton {{
     background-color: {c['accent_dark']};
     border-color: {c['accent_dark']};
-    color: #ffffff;
+    color: {c['on_accent']};
     font-weight: 600;
 }}
 QPushButton#primaryButton:hover {{
-    background-color: {c['accent']};
-    border-color: {c['accent']};
+    background-color: {c['accent_hover']};
+    border-color: {c['accent_hover']};
 }}
 QPushButton#primaryButton:disabled {{
     background-color: {c['disabled_bg']};
@@ -132,11 +132,10 @@ QPushButton#rowActionButton:pressed {{
 
 def _action_colors():
     c = theme.colors()
-    dark = theme.is_dark()
     return {
-        "open": "#5aa7ff" if dark else "#2563eb",
+        "open": c["action_open"],
         "done": c["ok"],
-        "edit": "#f0b35a" if dark else "#d97706",
+        "edit": c["action_edit"],
         "delete": c["bad"],
     }
 

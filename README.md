@@ -181,9 +181,9 @@ flowchart LR
 
 - **Complete desktop workflow** — a single top navigation row (**Worksheets** first, then Categories, Income, Expenses, Wages, BAS, Data Health and Reports), a full-page Worksheet Manager, categories, income, expenses, wages, repeating entries, duplicate confirmation, Data Health checks, a paper-style BAS sheet, reports and exports, all on one `.qbs` file.
 - **First-run guided walkthrough and built-in help** — a 23-step, chapter-based tutorial with rich scrollable text, keyboard controls and real-widget spotlights on the navigation row, Worksheet Manager and every data page. It shows once on first launch, remembers `tutorial_seen`, and can be replayed from **Settings → Tutorial**.
-- **Light and dark themes, seven layouts, UI styles and Qt styles** — Classic (default), Emerald, Compact, Ocean, Sunset, Violet and High Contrast, plus independent Rounded, Flat, Sharp and Outlined UI styles and a selectable Qt widget style (System default, Fusion, Windows, etc.). Switched from the half-moon/sun button or Settings, and remembered per user.
+- **Light and dark themes, colour schemes, layouts and UI styles** — six colour themes (Classic, Emerald, Ocean, Sunset, Violet and High Contrast) each with full light and dark variants, independent layouts (Classic, Compact and Spacious) and UI styles (Rounded, Flat, Sharp and Outlined). Any colour theme combines with any layout, UI style and light/dark mode. Switched from the half-moon/sun button or Settings, and remembered per user. Qt styling follows the system default.
 - **Duplicate confirmation** — adding or editing an income, expense, wage or category that matches an existing entry shows the existing date, name and amount and asks whether to keep the duplicate anyway, including inline and repeating entries.
-- **Subtle sound effects** — optional click, success and delete sounds, toggled in Settings and silent on headless/audio-less machines.
+- **Subtle sound effects** — optional click, success and delete sounds, toggled in Settings → Appearance and silent on headless/audio-less machines.
 - **BAS sheet** — a paper-style layout with a period bar (Annual, Q1–Q4, Monthly), a per-worksheet **My BAS Form** picker (Show All Options, Simpler BAS, Form A/C/D/F/U/V/W/X) that hides unused fields on screen and in exports while still counting them, QuickBAS-style GST option cards (Option 1 figures, Option 2 annual-report explanation, Option 3 G21–G24 instalment amounts with auto-worked G23, help and Save), GST and PAYG cards, owe and owed summaries, **Edit** buttons for the extras (including PAYG instalment settings), a payment-or-refund strip, copy summary, a month-tab Monthly dialog with its own PDF, PDF/HTML/CSV export and an ATO rate check with progress bar and green ✓ Up to Date status.
 - **Full-page Worksheet Manager** — one worksheet per business per financial year, managed only from the opening **Worksheets** page at the far top-left of the single navigation row. The header shows **WORKSHEET MANAGER** with a **Show All** / **Hide Completed** segmented toggle and **Import .qbs**; the sidebar switches between **New**, **Duplicate** and **Edit** modes (New business, Tax year, A.B.N. with live checksum, GST %, Cancel/Save; duplicate source, New Tax Year and **Copy Income and Expense Categories**; edit business details). The right table lists **Created**, **Business Name**, **Tax Year**, **ABN** and **GST** with icon actions: **Open** (blue folder, activates the worksheet and switches to the BAS tab), **Done** (green check to mark completed or reopen), **Edit** (orange pencil) and **Delete** (red bin, with row counts, confirmation, a timestamped backup and clearing the active view when needed). Double-clicking a row opens it, **Hide Completed** filters the list, and the status bar always names the active worksheet. New worksheets clone table columns so the file stays compatible with other BAS software.
 - **Categories** — income, expense and employee lists with GST, business-use %, capital and super defaults. Renaming a category updates every matching transaction in that worksheet; deleting a category leaves transactions intact.
@@ -235,7 +235,7 @@ All screenshots use invented demo data for **Kangaroo Coast Coffee Roasters** an
     <td width="50%"><img src="docs/screenshots/dialog-category.png" alt="Add category dialog"><br><sub><b>Add category</b> — defaults for GST and business use</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/dialog-settings.png" alt="Settings dialog with theme, UI style and Qt widget style choices"><br><sub><b>Settings</b> — themes, UI styles and Qt widget style</sub></td>
+    <td width="50%"><img src="docs/screenshots/dialog-settings.png" alt="Settings dialog with theme, layout, UI style and sound choices"><br><sub><b>Settings</b> — theme, layout, UI style and sound</sub></td>
     <td width="50%"><img src="docs/screenshots/dialog-cloud.png" alt="Settings Cloud Backup tab with optional Google Drive controls"><br><sub><b>Cloud backup</b> — optional Google Drive sync with Sign in with Google</sub></td>
   </tr>
 </table>
@@ -432,7 +432,7 @@ The OS config folder is:
 - Windows: `%APPDATA%\OpenAusBAS\`
 - macOS: `~/Library/Application Support/OpenAusBAS/`
 
-It holds `config.json` (saved data-folder choice), `google_token.json` (user-only permissions when signed in) and `sync_state.json` (last synced remote timestamp/local hash). User preferences such as theme, layout, UI style, Qt style, sound, cloud auto-sync, cloud email and `tutorial_seen` live in the OS settings store (`QSettings`).
+It holds `config.json` (saved data-folder choice), `google_token.json` (user-only permissions when signed in) and `sync_state.json` (last synced remote timestamp/local hash). User preferences such as the colour theme, layout, UI style, light/dark mode, sound, cloud auto-sync, cloud email and `tutorial_seen` live in the OS settings store (`QSettings`). Older combined `layout` values (Emerald, Ocean, Sunset, Violet, High Contrast, Compact) are migrated automatically to the matching colour theme and layout, and the retired `qt_style` preference is ignored and removed.
 
 - The first write to an existing `.qbs` makes a timestamped SQLite snapshot in `backups/` using SQLite's online backup API; destructive edits such as deleting a worksheet also snapshot first.
 - Imported `.qbs` files are copied into `data/`; existing records never get moved into the app bundle.
@@ -476,12 +476,12 @@ If no credentials are present the app shows a clear "Sign in with Google is not 
 
 The gear button next to the light/dark switch opens **Settings**:
 
-- **Appearance** — **Theme / layout**: Classic (default), Emerald (modern green & gold), Compact (denser, smaller text), Ocean (cool blue/teal), Sunset (warm amber/terracotta), Violet (purple/slate with gold) or High Contrast (black/white/yellow with stronger borders). **UI style**: Rounded (default), Flat, Sharp or Outlined — independent of the layout and light/dark. **Qt widget style**: System default or any style Qt exposes via `QStyleFactory` (such as Fusion or Windows). Layout and UI style preview immediately; Qt widget style applies on OK; Cancel restores the previous look.
-- **Sound** — toggle subtle tap/success/delete sound effects. Sound is silent and safe when no audio device is available.
+- **Appearance** — **Theme** (colour scheme): Classic (default), Emerald (green & gold), Ocean (blue & teal), Sunset (warm amber & terracotta), Violet (purple & slate with gold) or High Contrast (black, white & yellow). **Layout** (spacing and metrics): Classic (default), Compact (denser, smaller text) or Spacious (roomier padding and larger text). **UI style**: Rounded (default), Flat, Sharp or Outlined. Theme, layout and UI style are independent of each other and of the light/dark mode, preview immediately, and Cancel restores the previous look. The **Sound effects** checkbox toggles subtle tap/success/delete sounds; sound is silent and safe when no audio device is available.
 - **Cloud Backup** — Google Drive status, **Sync automatically**, **Sign in with Google**, **Sync now** and **Disconnect**.
+- **About** — version (`OpenAusBAS <version>`), open-source MIT licence with a clickable GitHub link, clickable ATO BAS guidance, the not-tax-advice / does-not-lodge legal note and the reminder that your data stays on this device and works offline.
 - **Tutorial** — footer button that closes Settings and replays the full guided walkthrough/help tour, even after `tutorial_seen` is stored.
 
-The bottom-right half-moon/half-sun button toggles light and dark mode and remembers it between launches. Older OpenAusBAS-Desktop settings are migrated automatically on first run.
+Qt styling follows the system default. The bottom-right half-moon/half-sun button toggles light and dark mode and remembers it between launches. Older OpenAusBAS-Desktop settings are migrated automatically on first run, including older combined layout choices.
 
 ### Updates and the ATO rate table
 
@@ -598,13 +598,13 @@ open_ausbas/
   ui_tutorial.py    in-app guided walkthrough/help overlay (23 rich steps targeting the nav row, Worksheet Manager and every data page)
   ui_worksheets.py  full-page Worksheet Manager (single nav page: New/Duplicate/Edit sidebar, Show All/Hide Completed, Import .qbs, Open/Done/Edit/Delete row actions)
   ui_health.py      Data Health tab
-  ui_settings.py    Settings dialog (themes, UI style, Qt style, sound, cloud, tutorial)
+  ui_settings.py    Settings dialog (theme, layout, UI style, sound, cloud, About, tutorial)
   ui_update.py      non-blocking update prompt, download/install threads
   updates.py        GitHub release check, asset selection, self-installer (no Qt)
   cloud_sync.py     Google Drive appdata OAuth client and sync engine
   certs.py          certifi-backed TLS context for HTTPS
   sound.py          subtle QSoundEffect sounds with headless fallback
-  theme.py          light/dark themes, 7 layouts, UI styles and metrics
+  theme.py          light/dark modes, 6 colour themes, 3 layouts, UI styles, metrics and icon palettes
   icons.py          runtime-drawn icons and QSS chevrons
   abn.py            ABN modulus-89 checksum
   rules.py          rules.json loading and optional update checks
@@ -637,8 +637,8 @@ The demo workbook uses ABN 51 824 753 556, the ATO's checksum-valid sample, beca
 - **A non-SQLite file renamed to `.qbs` is rejected.** The app validates the file and shows a warning instead of a traceback; import a genuine `.qbs` SQLite database.
 - **ABN shows an invalid checksum.** The field uses the modulus-89 checksum, so a typo or wrong digit is flagged. A valid checksum still does not prove the ABN is registered — use ABN Lookup for that.
 - **BAS figures look out of date.** Check the `checked_on` date in `rules.json` and the amber BAS banner; use **Check now** or update the file and verify against the ATO links in its `sources`.
-- **Upgrading from OpenAusBAS-Desktop or older OpenAusBAS builds.** Your `~/Documents/OpenAusBAS` data, saved folder choice, theme/layout preferences and Google token path are preserved. Older `~/.local/opt/openausbas-desktop` installs and the `OpenAusBAS-Desktop` command continue to work.
-- **No sound?** Sound effects are optional and silently skip when no audio device or Qt multimedia backend is available; check Settings → Sound.
+- **Upgrading from OpenAusBAS-Desktop or older OpenAusBAS builds.** Your `~/Documents/OpenAusBAS` data, saved folder choice, colour theme/layout/UI style preferences and Google token path are preserved: older combined layout values (Emerald, Ocean, Sunset, Violet, High Contrast, Compact) are migrated to the matching colour theme and layout, and the old Qt style preference is retired. Older `~/.local/opt/openausbas-desktop` installs and the `OpenAusBAS-Desktop` command continue to work.
+- **No sound?** Sound effects are optional and silently skip when no audio device or Qt multimedia backend is available; check Settings → Appearance.
 
 ## FAQ
 

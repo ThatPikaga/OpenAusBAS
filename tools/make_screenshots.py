@@ -147,15 +147,17 @@ def gui_shots(app):
     _disable_background_network()
     win = gui_qt.App(ensure_demo())
     # README screenshots are always the light theme, whatever this machine uses.
-    win.settings.setValue("theme", "light")
+    win.settings.setValue("mode", "light")
+    win.settings.setValue("theme", "classic")
+    win.settings.setValue("color_theme", "classic")
     win.settings.setValue("layout", "classic")
     win.settings.setValue("ui_style", "rounded")
-    win.settings.setValue("qt_style", "")
     # Normal screenshots represent a returning user who already saw the tour;
     # tutorial.png shows the real overlay explicitly below.
     win.settings.setValue(ui_tutorial.TUTORIAL_SEEN_KEY, True)
     win.settings.sync()
     gui_qt.theme.set_theme("light")
+    gui_qt.theme.set_color_theme("classic")
     gui_qt.theme.set_layout("classic")
     gui_qt.theme.set_ui_style("rounded")
     win._apply_theme()
@@ -298,9 +300,12 @@ def gui_shots(app):
     settings.show()
     app.processEvents()
     save_overlay(shots["bas-sheet.png"], settings, "dialog-settings.png")
-    settings_tabs = settings.findChild(gui_qt.QTabWidget)
-    if settings_tabs is not None and settings_tabs.count() > 2:
-        settings_tabs.setCurrentIndex(settings_tabs.count() - 1)   # Cloud Backup
+    settings_tabs = getattr(settings, "tabs", None)
+    if settings_tabs is not None:
+        cloud_idx = next((i for i in range(settings_tabs.count())
+                          if settings_tabs.tabText(i) == "Cloud Backup"), -1)
+        if cloud_idx >= 0:
+            settings_tabs.setCurrentIndex(cloud_idx)
         app.processEvents()
         settings.adjustSize()
         app.processEvents()
