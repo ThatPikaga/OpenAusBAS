@@ -2,7 +2,6 @@
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QHBoxLayout,
-    QHeaderView,
     QLabel,
     QPushButton,
     QTableWidget,
@@ -12,7 +11,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import bas as bas_mod
-from . import theme
+from . import theme, ui_tables
 
 
 class DataHealthTab(QWidget):
@@ -41,12 +40,11 @@ class DataHealthTab(QWidget):
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setAlternatingRowColors(True)
         self.table.verticalHeader().setVisible(False)
-        self.table.horizontalHeader().setSectionResizeMode(
-            0, QHeaderView.ResizeMode.ResizeToContents)
-        self.table.horizontalHeader().setSectionResizeMode(
-            1, QHeaderView.ResizeMode.Stretch)
+        self.table.horizontalHeader().setStretchLastSection(False)
+        ui_tables.attach_table_autofit(self.table, mode="even")
         outer.addWidget(self.table, 1)
 
+        ui_tables.install_text_autofit(self)
         self.refresh()
 
     def _apply_metrics(self):
@@ -57,6 +55,8 @@ class DataHealthTab(QWidget):
     def apply_theme(self):
         self._apply_metrics()
         self.table.setStyleSheet(theme.table_style("reports"))
+        ui_tables.refresh_text_fits(self)
+        ui_tables.fit_table(self.table, mode="even")
         self.refresh()
 
     def refresh(self):
@@ -66,6 +66,7 @@ class DataHealthTab(QWidget):
             self.summary.setText("No worksheet open")
             self.summary.setStyleSheet(
                 f"color:{theme.colors()['muted']}; font-weight:700")
+            ui_tables.fit_table(self.table, mode="even")
             return
 
         income = db.transactions(ws, "income")
@@ -97,3 +98,4 @@ class DataHealthTab(QWidget):
             self.table.setItem(i, 0, QTableWidgetItem(icon))
             self.table.setItem(i, 1, QTableWidgetItem(warning))
         self.table.resizeRowsToContents()
+        ui_tables.fit_table(self.table, mode="even")

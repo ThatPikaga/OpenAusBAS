@@ -51,7 +51,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import __app_name__, file_dialog, icons, paths, reports, theme, ui_tutorial
+from . import __app_name__, file_dialog, icons, paths, reports, theme, ui_tables, ui_tutorial
 from . import abn as abn_mod
 from . import bas as bas_mod
 from . import pdf as pdf_mod
@@ -722,6 +722,7 @@ class App(QMainWindow):
         self.theme_btn.clicked.connect(self._toggle_theme)
         bottom.addWidget(self.theme_btn)
         lay.addLayout(bottom)
+        ui_tables.install_text_autofit(self)
 
     def _build_bas_tab(self):
         page, _content, v = scroll_page()
@@ -850,6 +851,7 @@ class App(QMainWindow):
 
     def _open_settings(self):
         dlg = SettingsDialog(self)
+        ui_tables.install_text_autofit(dlg)
         dlg.exec()
 
     def show_tutorial(self):
@@ -1257,7 +1259,9 @@ class App(QMainWindow):
             view.restyle()
         for ctype, table in self.cat_tables.items():
             table.setStyleSheet(table_style(self.cat_palette[ctype]))
+            self._fit_category_table(table)
         self.report_table.setStyleSheet(table_style("reports"))
+        ui_tables.fit_table(self.report_table, mode="even")
         for label, key in self.banners:
             label.setStyleSheet(banner_style(key, size=13 if key in
                                              ("income_head", "expenses_head",
@@ -1278,6 +1282,7 @@ class App(QMainWindow):
             self.health_tab.apply_theme()
         if hasattr(self, "worksheets_tab"):
             self.worksheets_tab.apply_theme()
+        ui_tables.refresh_text_fits(self)
         overlay = getattr(self, "_tutorial_overlay", None)
         if overlay is not None:
             try:
@@ -1379,6 +1384,7 @@ class App(QMainWindow):
             t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
             t.installEventFilter(self)
             t.itemSelectionChanged.connect(lambda c=ctype: self._cat_selected(c))
+            ui_tables.attach_table_autofit(t, mode="even")
             col.addWidget(t, 1)
             body.addLayout(col, 1)
             self.cat_tables[ctype] = t
@@ -1401,26 +1407,10 @@ class App(QMainWindow):
         return super().eventFilter(obj, event)
 
     def _fit_category_table(self, t):
-        """Name column takes the remaining width; Yes/No columns stay compact."""
-        if t is None or t.columnCount() < 2:
+        """Fit every column to its heading/content and share spare evenly."""
+        if t is None or t.columnCount() < 1:
             return
-        hdr = t.horizontalHeader()
-        compact = []
-        for ci in range(1, t.columnCount()):
-            try:
-                head_w = hdr.sectionSizeHint(ci)
-            except Exception:
-                head_w = 0
-            compact.append(max(t.sizeHintForColumn(ci), head_w) + 12)
-        try:
-            head0 = hdr.sectionSizeHint(0)
-        except Exception:
-            head0 = 0
-        first_min = max(t.sizeHintForColumn(0), head0) + 16
-        avail = t.viewport().width() - sum(compact) - 2
-        for i, ci in enumerate(range(1, t.columnCount())):
-            t.setColumnWidth(ci, compact[i])
-        t.setColumnWidth(0, max(first_min, avail))
+        ui_tables.fit_table(t, mode="even")
 
     def _cat_ctype(self):
         return {"Income": "INCOME", "Expense": "EXPENSE",
@@ -1582,6 +1572,7 @@ class App(QMainWindow):
                 t.clearSelection()
                 t.setCurrentItem(None)
                 t.blockSignals(False)
+                self._fit_category_table(t)
             return
         rows = self.db.transactions(self.ws, "categories")
         for ct, t in self.cat_tables.items():
@@ -1693,7 +1684,8 @@ class App(QMainWindow):
         self.report_table.setAlternatingRowColors(True)
         self.report_table.setStyleSheet(table_style("reports"))
         self.report_table.verticalHeader().setVisible(False)
-        self.report_table.horizontalHeader().setStretchLastSection(True)
+        self.report_table.horizontalHeader().setStretchLastSection(False)
+        ui_tables.attach_table_autofit(self.report_table, mode="even")
         right.addWidget(self.report_table, 1)
         body.addLayout(right, 1)
         v.addLayout(body)
@@ -1727,6 +1719,7 @@ class App(QMainWindow):
             labels = {"inc": "Inc. Tax", "ex": "Ex. Tax", "gst": "Tax"}
         for k, b in self.report_mode_buttons.items():
             b.setText(labels[k])
+            ui_tables.fit_text_control(b)
             b.setChecked(k == self.report_mode)
             b.setEnabled(self.report_kind != "super")
         is_pl = self.report_kind == "pl"
@@ -1798,18 +1791,7 @@ class App(QMainWindow):
                     f.setBold(True)
                     it.setFont(f)
                 t.setItem(ri, ci, it)
-        if t.columnCount() > 1:
-            if rep.get("detail"):
-                for ci in range(t.columnCount()):
-                    t.horizontalHeader().setSectionResizeMode(
-                        ci, QHeaderView.ResizeMode.ResizeToContents)
-                t.horizontalHeader().setSectionResizeMode(
-                    t.columnCount() - 1, QHeaderView.ResizeMode.Stretch)
-            else:
-                t.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-                for ci in range(1, t.columnCount()):
-                    t.horizontalHeader().setSectionResizeMode(
-                        ci, QHeaderView.ResizeMode.ResizeToContents)
+        ui_tables.fit_table(t, mode="even")
 
     def _report_export_menu(self):
         if not self.ws or not hasattr(self, "report_data"):

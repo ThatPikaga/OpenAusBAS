@@ -20,7 +20,6 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QFrame,
     QHBoxLayout,
-    QHeaderView,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -34,7 +33,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import abn as abn_mod
-from . import icons, theme
+from . import icons, theme, ui_tables
 
 COL_CREATED = 0
 COL_BUSINESS = 1
@@ -438,14 +437,8 @@ class WorksheetsTab(QWidget):
         self.table.verticalHeader().setVisible(False)
         self.table.verticalHeader().setDefaultSectionSize(38)
         hdr = self.table.horizontalHeader()
-        hdr.setSectionResizeMode(COL_CREATED, QHeaderView.ResizeMode.ResizeToContents)
-        hdr.setSectionResizeMode(COL_BUSINESS, QHeaderView.ResizeMode.Stretch)
-        hdr.setSectionResizeMode(COL_TAX_YEAR, QHeaderView.ResizeMode.ResizeToContents)
-        hdr.setSectionResizeMode(COL_ABN, QHeaderView.ResizeMode.ResizeToContents)
-        hdr.setSectionResizeMode(COL_GST, QHeaderView.ResizeMode.ResizeToContents)
-        for col in ACTION_COLUMNS.values():
-            hdr.setSectionResizeMode(col, QHeaderView.ResizeMode.Fixed)
-            self.table.setColumnWidth(col, 44)
+        hdr.setStretchLastSection(False)
+        ui_tables.attach_table_autofit(self.table, mode="even")
         self.table.itemSelectionChanged.connect(self._selection_changed)
         self.table.doubleClicked.connect(lambda _i: self.open_selected())
         self.table.setMinimumHeight(160)
@@ -480,6 +473,7 @@ class WorksheetsTab(QWidget):
         self.banner.setAccessibleName("Worksheet Manager")
         self.table.setAccessibleName("Worksheets")
 
+        ui_tables.install_text_autofit(self)
         self.set_mode("new")
         self.refresh()
 
@@ -506,6 +500,7 @@ class WorksheetsTab(QWidget):
             "import", 18, theme.colors()["text"]))
         self._update_abn_status(self.edit_abn, self.edit_abn_status)
         self._update_abn_status(self.new_abn, self.new_abn_status)
+        ui_tables.refresh_text_fits(self)
         self.refresh()
 
     # ---- sidebar mode ----------------------------------------------------
@@ -728,8 +723,8 @@ class WorksheetsTab(QWidget):
                         item.setToolTip(f"Created {raw}")
                 self.table.setItem(row, col, item)
             for action, col in ACTION_COLUMNS.items():
-                self.table.setCellWidget(
-                    row, col, self._make_row_button(action, w, colors))
+                self._set_row_button(
+                    row, col, action, self._make_row_button(action, w, colors))
             if w.complete:
                 status_tip = "Completed"
             else:
@@ -759,8 +754,23 @@ class WorksheetsTab(QWidget):
         else:
             self.empty_label.hide()
 
+        fitter = getattr(self.table, "_auto_fitter", None)
+        if fitter is not None:
+            fitter.fit()
+        else:
+            ui_tables.fit_table(self.table, mode="even")
+
         self._dup_year_from_selection()
         self._selection_changed()
+
+    def _set_row_button(self, row, col, action, button):
+        """Put a fixed-size icon button centred inside its table cell."""
+        cell = QWidget()
+        cell.setProperty("rowAction", action)
+        lay = QHBoxLayout(cell)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(button, 0, Qt.AlignmentFlag.AlignCenter)
+        self.table.setCellWidget(row, col, cell)
 
     def _make_row_button(self, action, ws, colors):
         button = QPushButton()
@@ -806,7 +816,12 @@ class WorksheetsTab(QWidget):
         col = ACTION_COLUMNS.get(action)
         if col is None:
             return None
-        return self.table.cellWidget(row, col)
+        cell = self.table.cellWidget(row, col)
+        if cell is None:
+            return None
+        if isinstance(cell, QPushButton):
+            return cell
+        return cell.findChild(QPushButton)
 
     def _select_name(self, bas_name):
         if bas_name in self._visible_names:

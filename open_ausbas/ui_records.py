@@ -23,7 +23,6 @@ from PySide6.QtWidgets import (
     QDoubleSpinBox,
     QFormLayout,
     QHBoxLayout,
-    QHeaderView,
     QLabel,
     QLineEdit,
     QPushButton,
@@ -36,7 +35,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import bas as bas_mod
-from . import reports, theme
+from . import reports, theme, ui_tables
 from .db import DataFile
 
 KINDS = ("income", "expenses", "wages")
@@ -355,13 +354,17 @@ class PeriodBar(QWidget):
         for i, label in enumerate(PERIOD_LABELS):
             b = QPushButton(label)
             b.setCheckable(True)
-            b.setMinimumWidth(40)
             b.setToolTip("Whole financial year" if i == 0 else bas_mod.QUARTERS[i])
             b.clicked.connect(lambda _c=False, n=i: self.setCurrentIndex(n))
             self._group.addButton(b, i)
             h.addWidget(b)
             self._buttons.append(b)
         self._buttons[0].setChecked(True)
+        ui_tables.install_text_autofit(self)
+
+    def restyle(self):
+        """Re-fit the period buttons after a style/theme change."""
+        ui_tables.refresh_text_fits(self)
 
     def currentIndex(self):
         return self._index
@@ -952,6 +955,7 @@ class RecordsView(QWidget):
         self.table.horizontalScrollBar().valueChanged.connect(
             self.footer.horizontalScrollBar().setValue)
         self.table.horizontalHeader().sectionResized.connect(self._copy_width)
+        ui_tables.install_text_autofit(self)
 
     # ---- filter state ----------------------------------------------------
     def quarter(self):
@@ -1038,27 +1042,22 @@ class RecordsView(QWidget):
     def _fit_columns(self):
         """Size columns to their content (header and footer included).
 
-        The last column is Notes on every tab: it is made wide enough for the
-        longest note in the table (and never narrower than the leftover space,
-        so a short table still fills the view). When the longest note is wider
-        than the window the table scrolls horizontally instead of cutting it
-        off.
+        Uses the shared table fitter. The last column is Notes on every tab:
+        it is kept as wide as the longest note/header and also takes any
+        leftover viewport space, so a short table still fills the view. When
+        the longest note is wider than the window the table scrolls
+        horizontally instead of cutting it off.
         """
         t, f = self.table, self.footer
         last = t.columnCount() - 1
-        hdr = t.horizontalHeader()
+        natural = ui_tables.natural_widths(t, f)
+        if natural:
+            self._notes_width = natural[last]
         self._fitting = True
         try:
-            for j in range(last):
-                hdr.setSectionResizeMode(j, QHeaderView.ResizeMode.Interactive)
-                t.resizeColumnToContents(j)
-                width = max(t.columnWidth(j), f.sizeHintForColumn(j)) + 12
-                t.setColumnWidth(j, width)
-                f.setColumnWidth(j, width)
-            hdr.setSectionResizeMode(last, QHeaderView.ResizeMode.Interactive)
-            t.resizeColumnToContents(last)
-            self._notes_width = max(t.columnWidth(last), f.sizeHintForColumn(last)) + 12
-            self._fit_notes_column()
+            ui_tables.fit_table(
+                t, footer=f, mode="flex_last", flex_col=last,
+                natural=natural)
         finally:
             self._fitting = False
 
@@ -1112,3 +1111,6 @@ class RecordsView(QWidget):
     def restyle(self):
         self.table.setStyleSheet(theme.table_style(self.kind))
         self.footer.setStyleSheet(theme.table_style(self.kind))
+        self.period.restyle()
+        ui_tables.refresh_text_fits(self)
+        self._fit_columns()

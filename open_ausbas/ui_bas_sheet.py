@@ -39,7 +39,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import bas as bas_mod
-from . import file_dialog, icons, paths, theme
+from . import file_dialog, icons, paths, theme, ui_tables
 from . import pdf as pdf_mod
 
 PERIOD_LABELS = ["Annual", "Q1 Jul-Sep", "Q2 Oct-Dec", "Q3 Jan-Mar", "Q4 Apr-Jun"]
@@ -335,6 +335,7 @@ class MonthlyDialog(QDialog):
         v.addLayout(bar2)
 
         self.select_month(0)
+        ui_tables.install_text_autofit(self)
 
     @staticmethod
     def _month_card():
@@ -534,6 +535,7 @@ class BasSheet(QWidget):
         outer.addLayout(body, 1)
         self._apply_metrics()
         self._apply_rules_styles()
+        ui_tables.install_text_autofit(self)
 
     def _button(self, text, icon_name, callback):
         button = QPushButton(text)
@@ -648,7 +650,6 @@ class BasSheet(QWidget):
         if editable:
             button = QPushButton("Edit")
             button.setObjectName("basEdit")
-            button.setMaximumWidth(60)
             button.setToolTip(f"Edit {code} for the selected quarter")
             button.clicked.connect(lambda _c=False, k=key: self._edit_key(k))
             grid.addWidget(button, row, 3)
@@ -727,7 +728,6 @@ class BasSheet(QWidget):
             self.opt3_reason.addItem(text, code)
         self.opt3_reason.setToolTip("Choose a reason code for varying the GST amount.")
         self.opt3_help = QPushButton("?")
-        self.opt3_help.setMaximumWidth(28)
         self.opt3_help.setToolTip("How G23 is worked out")
         self.opt3_help.clicked.connect(self._show_option3_help)
         self.opt3_save = QPushButton("Save")
@@ -1040,6 +1040,7 @@ class BasSheet(QWidget):
         self._apply_rules_styles()
         for button, name, size in self._icon_buttons:
             button.setIcon(icons.action_icon(name, size, theme.colors()["text"]))
+        ui_tables.refresh_text_fits(self)
         self.refresh()
 
     def _apply_rules_styles(self):
