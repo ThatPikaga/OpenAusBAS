@@ -104,7 +104,7 @@ setup for whoever builds and distributes OpenAusBAS (or the desktop companion).
 Create **two** OAuth clients in the same Google Cloud project:
 
 1. **Android** client:
-   - Package name: `au.basmate.app`
+   - Package name: `au.openausbas.app`
    - SHA-1 certificate fingerprint: the fingerprint of the keystore that signs
      the APK. For a debug build:
 
@@ -154,6 +154,9 @@ Create an OAuth client ID of type **Web application**:
 
 Supply that same Web client ID via `assets/google_auth.json`
 (`web_client_id`) or `--dart-define=GOOGLE_OAUTH_CLIENT_ID=...`.
+In GitHub release builds, the optional repository secret `GOOGLE_WEB_CLIENT_ID`
+overrides this for the web and Android jobs (the desktop jobs keep using
+`GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` for the Desktop client).
 `tools/build-web.sh` passes the environment variable `GOOGLE_OAUTH_CLIENT_ID`
 through to Flutter automatically:
 
@@ -276,7 +279,7 @@ the old Client ID field has been removed from Settings.
 | "Google Sign-In is not configured in this build." | The build was made without app-owned OAuth credentials | Use a release build configured with `assets/google_auth.json` or `--dart-define=GOOGLE_OAUTH_CLIENT_ID=...`; see the publisher setup above. |
 | "Google hasn't verified this app" warning | The app's OAuth consent screen is unverified | Click **Advanced → Go to OpenAusBAS** (or "Continue"). This is expected for an app-owned client. |
 | `redirect_uri_mismatch` / `invalid_client` on the web PWA | Origin or redirect URI in the Web OAuth client does not exactly match the URL in the browser | Publisher: add the exact scheme + host + port to **Authorised JavaScript origins** and the same URL with `/` to **Authorised redirect URIs**. `localhost` is not the same as `127.0.0.1`, and `:8443` must match. |
-| Android sign-in fails with `ApiException: 10` / `DEVELOPER_ERROR` | Package name or SHA-1 does not match the Android OAuth client | Publisher: confirm package name `au.basmate.app` and add the SHA-1 of the exact keystore that signed the installed APK (debug vs release keys differ). Wait a few minutes after saving the client. |
+| Android sign-in fails with `ApiException: 10` / `DEVELOPER_ERROR` | Package name or SHA-1 does not match the Android OAuth client | Publisher: confirm package name `au.openausbas.app` and add the SHA-1 of the exact keystore that signed the installed APK (debug vs release keys differ). Wait a few minutes after saving the client. |
 | `access_denied` / account cannot consent | The Google account is not a test user on a Testing-mode consent screen | Publisher: add the account under **OAuth consent screen → Test users**, or publish the app. |
 | Sync works for a week, then asks to reconnect | Refresh token expired because the OAuth app stayed in **Testing** | Sign in again, or (publisher) set the consent screen publishing status to **Production**. |
 | `403` / "Google Drive API has not been used in project..." | Drive API not enabled, or wrong project selected | Publisher: enable **Google Drive API** in the same Cloud project that owns the OAuth client. |

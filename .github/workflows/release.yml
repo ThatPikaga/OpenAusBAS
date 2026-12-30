@@ -265,7 +265,8 @@ jobs:
           cache-dependency-path: mobile/pubspec.lock
       - name: Build and zip the web app
         env:
-          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+          # Web client ID (not the Desktop client). Empty falls back to assets/google_auth.json.
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
         run: bash packaging/web/package.sh
       - uses: actions/upload-artifact@v4
         with:
@@ -294,10 +295,27 @@ jobs:
           cache-dependency-path: mobile/pubspec.lock
       - name: Accept Android SDK licences
         run: yes | flutter doctor --android-licenses >/dev/null || true
+      - name: Prepare release keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/openausbas-release.jks"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/openausbas-release.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 is not set; Android APKs will be debug-signed"
+          fi
       - name: Build the APKs
         env:
-          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+          # Web client ID used as Android's serverClientId; empty falls back to assets/google_auth.json.
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: bash packaging/android/package.sh
+      - name: Remove release keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/openausbas-release.jks"
       - uses: actions/upload-artifact@v4
         with:
           name: release-android

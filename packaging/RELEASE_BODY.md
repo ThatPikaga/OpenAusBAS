@@ -59,8 +59,8 @@ it is a detached GPG signature of that file, made with the project's Linux relea
 - **macOS**: the app is Developer ID signed and notarized when the release has the Apple secrets.
   Otherwise it is ad-hoc signed: right-click the app and choose *Open* the first time.
 - **Linux**: the AppImage, packages and tarball are not signed. Verify them with `SHA256SUMS.txt`.
-- **Android**: the APKs are signed with the debug key for now, so they install by sideloading but
-  cannot update a later build signed with another key.
+- **Android**: the APKs are signed with the OpenAusBAS release key when the Android signing
+  secrets are configured (otherwise they fall back to the debug key for testing only).
 
 ## Install from source (fallback)
 

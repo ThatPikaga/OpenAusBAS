@@ -1,4 +1,4 @@
-package au.basmate.bas_mate
+package au.openausbas.app
 
 import io.flutter.embedding.android.FlutterActivity
 

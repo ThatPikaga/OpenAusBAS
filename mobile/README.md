@@ -20,8 +20,10 @@
   older 32-bit ARM devices and `x86_64` for emulators). To build locally from `mobile/`
   with Flutter and the Android SDK:
   `flutter build apk --release --split-per-abi`. The application ID is
-  `au.basmate.app`; Android bundles ML Kit text recognition so receipt scanning
-  works offline.
+  `au.openausbas.app`; Android bundles ML Kit text recognition so receipt scanning
+  works offline. Release signing reads `ANDROID_KEYSTORE_PATH`, `ANDROID_KEYSTORE_PASSWORD`,
+  `ANDROID_KEY_ALIAS` and optional `ANDROID_KEY_PASSWORD` from the environment or Gradle
+  properties; without them builds fall back to the debug key.
 - **Companion desktop app:** [OpenAusBAS Desktop](../README.md) (Python/PySide6)
   for Windows, macOS, Linux and FreeBSD lives in the same repository and opens
   the same `.qbs` files; it can share the optional Google Drive sync.
@@ -291,7 +293,7 @@ OpenAusBAS server or account sits in the middle.
   `drive.appdata`, `userinfo.email` and `openid`, and add **Test users** while
   the consent screen is in Testing mode (testing tokens may expire after about
   seven days; publishing the app avoids weekly sign-outs). Create Android
-  (`au.basmate.app` + signing SHA-1), Web (exact JavaScript origins and redirect
+  (`au.openausbas.app` + signing SHA-1), Web (exact JavaScript origins and redirect
   URIs including the GitHub Pages origin) and Desktop (loopback) clients as
   needed.
 

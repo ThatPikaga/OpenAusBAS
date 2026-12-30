@@ -1,11 +1,45 @@
+import java.io.File
+import org.gradle.api.GradleException
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val releaseKeystorePath: String? =
+    System.getenv("ANDROID_KEYSTORE_PATH")
+        ?: (project.findProperty("ANDROID_KEYSTORE_PATH") as String?)
+val releaseKeystorePassword: String? =
+    System.getenv("ANDROID_KEYSTORE_PASSWORD")
+        ?: (project.findProperty("ANDROID_KEYSTORE_PASSWORD") as String?)
+val releaseKeyAlias: String? =
+    System.getenv("ANDROID_KEY_ALIAS")
+        ?: (project.findProperty("ANDROID_KEY_ALIAS") as String?)
+val releaseKeyPassword: String? =
+    System.getenv("ANDROID_KEY_PASSWORD")
+        ?: (project.findProperty("ANDROID_KEY_PASSWORD") as String?)
+val releaseSigningRequested = listOf(
+    releaseKeystorePath,
+    releaseKeystorePassword,
+    releaseKeyAlias,
+).any { !it.isNullOrBlank() }
+val releaseKeystoreFile = releaseKeystorePath
+    ?.takeIf { it.isNotBlank() }
+    ?.let { File(it) }
+val releaseSigningReady = releaseKeystoreFile?.isFile == true &&
+    !releaseKeystorePassword.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank()
+if (releaseSigningRequested && !releaseSigningReady) {
+    throw GradleException(
+        "Incomplete Android release signing config: set ANDROID_KEYSTORE_PATH, " +
+            "ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS (and optionally " +
+            "ANDROID_KEY_PASSWORD) as environment variables or Gradle properties.",
+    )
+}
+
 android {
-    namespace = "au.basmate.bas_mate"
+    namespace = "au.openausbas.app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -15,8 +49,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "au.basmate.app"
+        applicationId = "au.openausbas.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -38,11 +71,27 @@ android {
         abortOnError = false
     }
 
+    signingConfigs {
+        if (releaseSigningReady) {
+            create("release") {
+                storeFile = releaseKeystoreFile
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+                    ?.takeIf { it.isNotBlank() }
+                    ?: releaseKeystorePassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Signed with the release keystore when configured; debug key fallback is for local tests.
+            signingConfig = if (releaseSigningReady) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             // Shrink the APK, with the ML Kit keep rules in proguard-rules.pro.
             isMinifyEnabled = true
             isShrinkResources = true

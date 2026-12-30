@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="OpenAusBAS privacy policy: local-first bookkeeping, no tracking, optional Google Drive backup in your own Drive.">
+  <meta name="theme-color" content="#0A5A46">
+  <title>OpenAusBAS Privacy Policy</title>
+  <style>
+    :root {
+      --green: #0A5A46;
+      --accent: #2E7D5B;
+      --surface: #EEF5F4;
+      --ink: #0E1F1A;
+      --card: #ffffff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--surface);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+                   "Helvetica Neue", Arial, sans-serif;
+      line-height: 1.65;
+    }
+    main {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 32px 20px 64px;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    header img {
+      width: 56px;
+      height: 56px;
+      border-radius: 12px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.8rem;
+      letter-spacing: -0.02em;
+    }
+    .updated { color: var(--green); opacity: 0.8; margin-top: 4px; }
+    section {
+      background: var(--card);
+      border-radius: 16px;
+      padding: 22px 24px;
+      margin: 16px 0;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+    }
+    h2 {
+      margin: 0 0 10px;
+      font-size: 1.15rem;
+      color: var(--green);
+    }
+    ul { padding-left: 22px; }
+    li { margin: 6px 0; }
+    a { color: var(--accent); }
+    footer { margin-top: 24px; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="icons/Icon-192.png" alt="OpenAusBAS icon">
+    <div>
+      <h1>OpenAusBAS Privacy Policy</h1>
+      <div class="updated">Last updated: 30 December 2026</div>
+    </div>
+  </header>
+
+  <section>
+    <h2>Summary</h2>
+    <ul>
+      <li>OpenAusBAS has <strong>no account system, no developer-operated server, no analytics, no tracking and no telemetry</strong>.</li>
+      <li>Your books stay on your device unless you choose to export them or turn on optional Google Drive backup/sync.</li>
+      <li>If you use Google Drive backup/sync, your data goes directly between your device and <strong>your own Google Drive</strong>. The developer cannot read it.</li>
+      <li>We do not sell, rent or share personal information, and we do not use Google user data for advertising or AI model training.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Data stored by the app</h2>
+    <p>OpenAusBAS stores your worksheets, records, categories, settings, backups and any attached receipt photos locally on your device (or in your browser's local storage on the web). Clearing app data, clearing browser site data or uninstalling the app removes that local data.</p>
+    <p>Exports (PDF, CSV, TSV, <code>.qbs</code> backups) are created only when you ask for them and are saved or shared only to the location you choose.</p>
+  </section>
+
+  <section>
+    <h2>Optional Google Drive backup and sync</h2>
+    <p>Google Drive sync is off by default and only runs after you explicitly choose <strong>Sign in with Google</strong>. When connected, OpenAusBAS requests these Google OAuth scopes:</p>
+    <ul>
+      <li><code>https://www.googleapis.com/auth/drive.appdata</code> — create, read and update OpenAusBAS's own hidden backup file in your Google Drive's private <code>appDataFolder</code>.</li>
+      <li><code>https://www.googleapis.com/auth/userinfo.email</code> and <code>openid</code> — show which Google account is connected.</li>
+    </ul>
+    <p>The synced workbook is stored as a single hidden file named <code>openausbas-sync.qbs</code> in your Drive's private <code>appDataFolder</code>. It is not visible to other Drive apps and is not sent to the developer. OpenAusBAS talks directly to Google Drive from your device; there is no OpenAusBAS sync server.</p>
+    <p>Your Google sign-in token is stored locally on your device by the platform Google Sign-In library (Android/web) or in an owner-only local file on desktop. You can disconnect at any time in Settings, or revoke access from your Google Account's third-party permissions page.</p>
+    <p>OpenAusBAS's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+  </section>
+
+  <section>
+    <h2>Other network use</h2>
+    <ul>
+      <li><strong>ATO rate table checks</strong> — downloads the public <code>rules.json</code> rate table from the OpenAusBAS GitHub repository; no personal data is sent.</li>
+      <li><strong>Update/version checks</strong> — downloads public version/release information from GitHub or the hosted web app; no personal data is sent.</li>
+      <li><strong>Google Drive sync</strong> — only when you turn it on as described above.</li>
+    </ul>
+    <p>Like any internet request, these requests are visible to the hosting provider (GitHub/Google) in the ordinary way.</p>
+  </section>
+
+  <section>
+    <h2>Receipt photos and OCR</h2>
+    <p>Receipt text recognition runs on your device (ML Kit on Android, Tesseract in the browser). Photos are stored locally with your books unless you export or sync them. OpenAusBAS does not upload receipt photos to a developer service.</p>
+  </section>
+
+  <section>
+    <h2>Contact</h2>
+    <p>Questions or privacy requests: <a href="mailto:openausbas@gmail.com">openausbas@gmail.com</a> or open an issue at <a href="https://github.com/ThatPikaga/OpenAusBAS">github.com/ThatPikaga/OpenAusBAS</a>.</p>
+  </section>
+
+  <footer>
+    <a href="./">← Back to OpenAusBAS</a>
+  </footer>
+</main>
+</body>
+</html>
