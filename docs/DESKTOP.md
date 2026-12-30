@@ -127,7 +127,7 @@ The mobile app now lives in the same repository under [`mobile/`](../mobile/READ
 the same `.qbs` files and can sync with the desktop app through optional Google Drive backup
 using the same hidden Drive file.
 
-- **Hosted mobile web app (PWA):** <https://thatpikaga.github.io/OpenAusBAS.mobile/>
+- **Hosted mobile web app (PWA):** <https://thatpikaga.github.io/OpenAusBAS/>
 - **Mobile releases and downloads:** [OpenAusBAS releases](https://github.com/ThatPikaga/OpenAusBAS/releases/latest)
 - **Mobile source and docs:** [`mobile/README.md`](../mobile/README.md)
 

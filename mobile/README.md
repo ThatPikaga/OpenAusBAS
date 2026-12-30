@@ -5,7 +5,7 @@
 
 ## Download and install
 
-- **Hosted PWA (phone and computer):** **https://thatpikaga.github.io/OpenAusBAS.mobile/**
+- **Hosted PWA (phone and computer):** **https://thatpikaga.github.io/OpenAusBAS/**
   Open it in Chrome on Android (menu → **Install app**) or Safari on iPhone/iPad
   (**Share → Add to Home Screen**). It works offline after the first visit and
   updates automatically when a new build is deployed.
@@ -16,8 +16,8 @@
   `bash tools/build-web.sh` also produces the same `build/web/` output from
   source.
 - **Android build:** there is no Play Store listing. Prebuilt APKs are attached
-  to releases (split per ABI: `arm64-v8a` for modern phones, `armeabi-v7a` for
-  older ARM devices and `x86_64` for emulators). To build locally from `mobile/`
+  to releases (split per ABI: `arm64` for modern phones, `armv7` for
+  older 32-bit ARM devices and `x86_64` for emulators). To build locally from `mobile/`
   with Flutter and the Android SDK:
   `flutter build apk --release --split-per-abi`. The application ID is
   `au.basmate.app`; Android bundles ML Kit text recognition so receipt scanning
@@ -344,10 +344,10 @@ Each rate should cite its ATO source in the same commit when updated.
 
 ### Automatic GitHub Pages deployment
 
-The hosted PWA at **https://thatpikaga.github.io/OpenAusBAS.mobile/** is built
+The hosted PWA at **https://thatpikaga.github.io/OpenAusBAS/** is built
 and deployed by the repository's GitHub Pages workflow on every push to
 `master` (or a manual workflow dispatch). It runs
-`BASE_HREF=/OpenAusBAS.mobile/ bash tools/build-web.sh` from `mobile/`, uploads
+`BASE_HREF=/OpenAusBAS/ bash tools/build-web.sh` from `mobile/`, uploads
 `build/web` and deploys to Pages. `version.json` is written from `pubspec.yaml`
 so running installs can detect a newer deployment and show the update prompt.
 
@@ -392,7 +392,7 @@ flutter analyze
 flutter test
 bash tools/test-web.sh
 bash tools/build-web.sh
-BASE_HREF=/OpenAusBAS.mobile/ bash tools/build-web.sh
+BASE_HREF=/OpenAusBAS/ bash tools/build-web.sh
 ```
 
 Requirements: Flutter SDK with Dart 3.14+ (the Pages workflow uses Flutter

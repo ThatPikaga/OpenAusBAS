@@ -32,7 +32,7 @@ The release notes for each version are in [CHANGELOG.md](https://github.com/That
 | Android (most phones) | `OpenAusBAS-mobile-@MOBILE_VERSION@-android-arm64.apk` | Sideload: allow installs from your browser or files app first |
 | Android (older 32-bit) | `OpenAusBAS-mobile-@MOBILE_VERSION@-android-armv7.apk` | |
 | Android (emulator, x86) | `OpenAusBAS-mobile-@MOBILE_VERSION@-android-x86_64.apk` | |
-| Web | `OpenAusBAS-@VERSION@-web.zip` | Static site: unzip and host it, see `HOSTING.md` inside. Also hosted at <https://thatpikaga.github.io/OpenAusBAS.mobile/> |
+| Web | `OpenAusBAS-@VERSION@-web.zip` | Static site: unzip and host it, see `HOSTING.md` inside. Also hosted at <https://thatpikaga.github.io/OpenAusBAS/> |
 
 ## Verify your download
 

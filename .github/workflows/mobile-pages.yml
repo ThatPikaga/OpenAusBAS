@@ -38,7 +38,7 @@ jobs:
       - name: Build web
         env:
           # The Pages address of the companion app; the base href must match it.
-          BASE_HREF: /OpenAusBAS.mobile/
+          BASE_HREF: /OpenAusBAS/
         run: bash tools/build-web.sh
 
       - uses: actions/configure-pages@v5

@@ -22,7 +22,7 @@
 #                         --dart-define; when unset the app reads
 #                         assets/google_auth.json (or reports not configured).
 #   BASE_HREF             optional --base-href for sub-path hosting, e.g.
-#                         BASE_HREF=/OpenAusBAS.mobile/ for GitHub Pages.
+#                         BASE_HREF=/OpenAusBAS/ for GitHub Pages.
 
 set -euo pipefail
 

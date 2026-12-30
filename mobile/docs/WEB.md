@@ -7,7 +7,7 @@
 This guide is for running OpenAusBAS as a **web app**: the same bookkeeping app you
 have on your phone, opened in a browser and installed to the phone's home screen
 so it looks and behaves like an app. A hosted copy is available at
-**https://thatpikaga.github.io/OpenAusBAS.mobile/**; the rest of this guide also
+**https://thatpikaga.github.io/OpenAusBAS/**; the rest of this guide also
 covers hosting it yourself on a computer you own.
 
 It assumes no technical background beyond "open a terminal and type a command".

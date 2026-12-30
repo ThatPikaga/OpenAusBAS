@@ -1,5 +1,5 @@
 /// Browser build: fetch `version.json` relative to the page (so a sub-path
-/// deployment like `/OpenAusBAS.mobile/` works), bypassing every cache.
+/// deployment like `/OpenAusBAS/` works), bypassing every cache.
 library;
 
 import 'dart:js_interop';

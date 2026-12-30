@@ -138,8 +138,8 @@ source installers.
 
 | System | File / link | Install / notes |
 |---|---|---|
-| **Android** | `OpenAusBAS-mobile-<ver>-android-arm64-v8a.apk`<br>`OpenAusBAS-mobile-<ver>-android-armeabi-v7a.apk`<br>`OpenAusBAS-mobile-<ver>-android-x86_64.apk` | No Play Store listing. Download from the [latest release](https://github.com/ThatPikaga/OpenAusBAS/releases/latest) and allow installing from your browser/file manager. The `arm64-v8a` APK is for modern phones |
-| **Android** | [Hosted PWA](https://thatpikaga.github.io/OpenAusBAS.mobile/) | Open in Chrome on Android (menu → **Install app**) or Safari on iPhone/iPad (**Share → Add to Home Screen**); works offline after the first visit |
+| **Android** | `OpenAusBAS-mobile-<ver>-android-arm64.apk`<br>`OpenAusBAS-mobile-<ver>-android-armv7.apk`<br>`OpenAusBAS-mobile-<ver>-android-x86_64.apk` | No Play Store listing. Download from the [latest release](https://github.com/ThatPikaga/OpenAusBAS/releases/latest) and allow installing from your browser/file manager. The `arm64` APK is for modern phones (arm64-v8a) |
+| **Android** | [Hosted PWA](https://thatpikaga.github.io/OpenAusBAS/) | Open in Chrome on Android (menu → **Install app**) or Safari on iPhone/iPad (**Share → Add to Home Screen**); works offline after the first visit |
 | **Web / PWA** | `OpenAusBAS-<ver>-web.zip` | Static web bundle: unzip and serve the folder over HTTPS, or host it anywhere; also available from the [latest release](https://github.com/ThatPikaga/OpenAusBAS/releases/latest) |
 
 ### One-line source installers (desktop fallback)
@@ -305,7 +305,7 @@ OpenAusBAS Mobile is the Flutter app for Android and the web/PWA. It opens the s
 workbooks and carries the BAS, Records, Reports and Settings workflow on a phone or in a browser,
 with on-device receipt OCR and a 21-step guided tutorial.
 
-**Platforms:** Android (APK: `arm64-v8a` for modern phones, plus `armeabi-v7a` and `x86_64`) and
+**Platforms:** Android (APK: `arm64` for modern phones, plus `armv7` for older 32-bit phones and `x86_64` for emulators) and
 any modern browser as an installable offline-first PWA.
 
 **Install:**
@@ -313,7 +313,7 @@ any modern browser as an installable offline-first PWA.
 1. **Android:** download `OpenAusBAS-mobile-<ver>-android-<abi>.apk` from the
    [latest release](https://github.com/ThatPikaga/OpenAusBAS/releases/latest), open it and allow
    installation. There is no Play Store listing.
-2. **Web/PWA:** open **<https://thatpikaga.github.io/OpenAusBAS.mobile/>** and install it from
+2. **Web/PWA:** open **<https://thatpikaga.github.io/OpenAusBAS/>** and install it from
    Chrome (Android) or Safari (iPhone/iPad), or unzip `OpenAusBAS-<ver>-web.zip` from the latest
    release onto any static HTTPS host.
 3. **Build locally:** see [Build from source](#build-from-source) and the
@@ -431,7 +431,7 @@ flutter pub get
 flutter analyze
 flutter test
 bash tools/test-web.sh
-BASE_HREF=/OpenAusBAS.mobile/ bash tools/build-web.sh
+BASE_HREF=/OpenAusBAS/ bash tools/build-web.sh
 flutter build apk --release --split-per-abi
 ```
 
