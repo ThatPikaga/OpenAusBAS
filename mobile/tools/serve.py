@@ -875,7 +875,7 @@ def print_cert_steps(cert_dir: Path, lan_url: str | None):
     say(f"  The file is: {ca_file}")
     if lan_url:
         parsed = urllib.parse.urlsplit(lan_url)
-        say(f"  Or download it on the phone from this server (accept the warning once):")
+        say("  Or download it on the phone from this server (accept the warning once):")
         say(f"    {parsed.scheme}://{parsed.netloc}/bas-mate-ca.crt")
     say()
     say("  Android")
