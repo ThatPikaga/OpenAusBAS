@@ -145,6 +145,23 @@ class TestSummaryReportFiltering(unittest.TestCase):
         self.assertNotIn("Q2 Only", q1_text)
         self.assertNotIn("Unused Income", q1_text)
 
+    def test_pl_expense_counts_only_the_business_use_share(self):
+        # $220 incl. GST at 50% business use: $200 ex GST, so $100 in the P&L.
+        expenses = [{"entry_date": "2024-08-16", "expense_category": "Office",
+                     "amount": 220.0, "business_use": 50, "nett_gst": 200.0,
+                     "gst": 20.0, "business_amount": 110.0,
+                     "expense_type": "Non-capital"}]
+        rep = reports.build_report("pl", "ex", "annual", 2025, [], expenses,
+                                   [], self.categories)
+        rows = {row[0]: row for row in rep["rows"]}
+        self.assertEqual(rows["Office"][1], "$100.00")
+        self.assertEqual(rows["Total Expenses"][1], "$100.00")
+
+        cat = reports.build_report("expenses", "ex", "annual", 2025, [], expenses,
+                                   [], self.categories)
+        cat_rows = {row[0]: row for row in cat["rows"]}
+        self.assertEqual(cat_rows["Office"][1], "$100.00")
+
     def test_monthly_bucket_reads_day_first_dates(self):
         # 16/08/2024 is an ISO-incompatible dd/mm/yyyy date; it must still
         # land in August, not be dropped.

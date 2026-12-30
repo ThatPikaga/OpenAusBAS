@@ -291,6 +291,21 @@ def _cols_for(period_type, pl_period=None):
     return QUARTERS + ["Annual"]
 
 
+def _business_share(r, key):
+    """An expense amount (amount, nett_gst or gst) for the business-use share only.
+
+    Business use % (default 100) applies to the GST-exclusive amount and to the
+    GST credit alike, so a 50% business expense of $220 counts as $100 in the
+    P&L, consistent with the BAS 1B/G10/G11 business-use figures.
+    """
+    use = r.get("business_use")
+    try:
+        pct = 100.0 if use in (None, "") else float(use)
+    except (TypeError, ValueError):
+        pct = 100.0
+    return _f(r.get(key)) * pct / 100.0
+
+
 def _assemble(names, rows, name_fn, value_fn, period_type, fy_end, cols, pl_period=None):
     idx = {c: i for i, c in enumerate(cols)}
     grid = {n: [0.0] * len(cols) for n in names}
@@ -395,9 +410,9 @@ def build_report(kind, mode, period_type, fy_end, income, expenses, wages,
 
     if kind == "expenses":
         names = _cat_names(categories, "EXPENSE")
-        vf = {"inc": lambda r: _f(r.get("amount")),
-              "ex": lambda r: _f(r.get("nett_gst")),
-              "gst": lambda r: _f(r.get("gst"))}[mode]
+        vf = {"inc": lambda r: _business_share(r, "amount"),
+              "ex": lambda r: _business_share(r, "nett_gst"),
+              "gst": lambda r: _business_share(r, "gst")}[mode]
         grid = _assemble(names, expenses, lambda r: r.get("expense_category") or "[ no category set ]",
                          vf, period_type, fy_end, cols, pl_period)
         title = f"Expense Categories {pword} {GST_WORD[mode]}"
@@ -434,7 +449,7 @@ def build_report(kind, mode, period_type, fy_end, income, expenses, wages,
                          lambda r: _f(r.get("nett_gst")), period_type, fy_end, cols, pl_period)
     exp_grid = _assemble(exp_names, expenses,
                          lambda r: r.get("expense_category") or "[ no category set ]",
-                         lambda r: _f(r.get("nett_gst")), period_type, fy_end, cols, pl_period)
+                         lambda r: _business_share(r, "nett_gst"), period_type, fy_end, cols, pl_period)
     n = len(cols)
     tot_i = [sum(inc_grid[k][i] for k in inc_names) for i in range(n)]
     tot_e = [sum(exp_grid[k][i] for k in exp_names) for i in range(n)]
