@@ -9,7 +9,8 @@ import re
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime
-from decimal import ROUND_HALF_UP, Decimal
+
+from .util import round_money as _r2
 
 DEFAULT_SCHEMAS = {
     "income": ('CREATE TABLE "{name}" (id INTEGER PRIMARY KEY AUTOINCREMENT, '
@@ -40,14 +41,6 @@ PREFERENCES_SCHEMA = (
     'CREATE TABLE IF NOT EXISTS "preferences" (id INTEGER PRIMARY KEY AUTOINCREMENT, '
     'name TEXT, field1 TEXT, field2 TEXT, field3 INTEGER, field4 INTEGER)'
 )
-
-
-def _r2(x):
-    try:
-        return float(Decimal(str(x)).quantize(Decimal("0.01"),
-                                              rounding=ROUND_HALF_UP))
-    except Exception:
-        return 0.0
 
 
 _IDENT = re.compile(r"^[A-Za-z0-9_]+$")

@@ -45,9 +45,7 @@ def cmd_bas(args):
         if opts:
             print("Options:", opts)
         print("-" * 56)
-        for k in ["G1", "G2", "G3", "G10", "G11", "1A", "1B", "W1", "W2", "W3", "W4", "W5",
-                  "5A", "5B", "6A", "6B", "7", "1C", "1D", "1E", "1F", "7C", "7D",
-                  "8A", "8B", "9"]:
+        for k in bas_mod.BAS_ORDER:
             if abs(v[k]) > 1e-9 or k in ("8A", "8B", "9"):
                 print(f"{bas_mod.BAS_LABELS[k]:<40} {v[k]:>12,.2f}")
         sup = bas_mod.super_estimate(db.transactions(w, "wages"), w.tax_year)

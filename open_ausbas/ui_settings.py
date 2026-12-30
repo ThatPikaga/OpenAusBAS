@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import __app_name__, __version__, paths, theme
+from . import __app_name__, __version__, paths, theme, ui_common
 
 GITHUB_URL = "https://github.com/ThatPikaga/OpenAusBAS"
 ATO_BAS_URL = (
@@ -29,6 +29,18 @@ THEME_CHOICES = [(key, theme.THEME_LABELS[key])
                  for key in theme.color_theme_names()]
 LAYOUT_CHOICES = [(key, theme.LAYOUT_LABELS[key])
                   for key in theme.layout_names()]
+
+
+def _link_label(handler):
+    """A word-wrapped rich-text label that sends clicked links to handler."""
+    label = QLabel("")
+    label.setWordWrap(True)
+    label.setTextFormat(Qt.TextFormat.RichText)
+    label.setTextInteractionFlags(
+        Qt.TextInteractionFlag.TextBrowserInteraction)
+    label.setOpenExternalLinks(False)
+    label.linkActivated.connect(handler)
+    return label
 
 
 class CloudConnectThread(QThread):
@@ -130,7 +142,7 @@ class SettingsDialog(QDialog):
         form.addRow("", self.sound_check)
 
         v.addLayout(form)
-        hint = QLabel(
+        hint = ui_common.muted_label(
             "Theme chooses the colour scheme (Classic, Emerald, Ocean, Sunset, "
             "Violet or High Contrast), independent of Layout (Classic, Compact "
             "or Spacious) and UI style (Rounded, Flat, Sharp or Outlined). "
@@ -138,8 +150,6 @@ class SettingsDialog(QDialog):
             "previous look. The light/dark switch stays in the bottom bar. "
             "Sound effects play subtle click, success and delete sounds and "
             "stay silent when no audio device is available.")
-        hint.setWordWrap(True)
-        hint.setObjectName("muted")
         v.addWidget(hint)
         v.addStretch(1)
         return page
@@ -151,25 +161,13 @@ class SettingsDialog(QDialog):
         self.about_version.setObjectName("sectionTitle")
         v.addWidget(self.about_version)
 
-        self.github_link = QLabel("")
-        self.github_link.setWordWrap(True)
-        self.github_link.setTextFormat(Qt.TextFormat.RichText)
-        self.github_link.setTextInteractionFlags(
-            Qt.TextInteractionFlag.TextBrowserInteraction)
-        self.github_link.setOpenExternalLinks(False)
-        self.github_link.linkActivated.connect(self._open_url)
+        self.github_link = _link_label(self._open_url)
         v.addWidget(self.github_link)
 
-        self.ato_link = QLabel("")
-        self.ato_link.setWordWrap(True)
-        self.ato_link.setTextFormat(Qt.TextFormat.RichText)
-        self.ato_link.setTextInteractionFlags(
-            Qt.TextInteractionFlag.TextBrowserInteraction)
-        self.ato_link.setOpenExternalLinks(False)
-        self.ato_link.linkActivated.connect(self._open_url)
+        self.ato_link = _link_label(self._open_url)
         v.addWidget(self.ato_link)
 
-        self.about_legal = QLabel(
+        self.about_legal = ui_common.muted_label(
             "Not tax advice, does not lodge. OpenAusBAS reads and edits your "
             "own .qbs workbook and applies ATO rules to calculate figures. It "
             "does not lodge your BAS, does not give tax advice and does not "
@@ -177,16 +175,12 @@ class SettingsDialog(QDialog):
             "or wrong quarter can mean an amended BAS and penalties, so check "
             "every figure with the ATO or your accountant. MIT licensed; not "
             "affiliated with the ATO or any BAS software vendor.")
-        self.about_legal.setWordWrap(True)
-        self.about_legal.setObjectName("muted")
         v.addWidget(self.about_legal)
 
-        self.about_data = QLabel(
+        self.about_data = ui_common.muted_label(
             "Your data stays on this device. OpenAusBAS works offline and has "
             "no OpenAusBAS server or telemetry; nothing is uploaded unless you "
             "choose to enable Google Drive sync.")
-        self.about_data.setWordWrap(True)
-        self.about_data.setObjectName("muted")
         v.addWidget(self.about_data)
         v.addStretch(1)
         return page
@@ -232,7 +226,7 @@ class SettingsDialog(QDialog):
         row.addStretch(1)
         v.addLayout(row)
 
-        hint = QLabel(
+        hint = ui_common.muted_label(
             "Click Sign in with Google to open Google sign-in and the account "
             "chooser in your browser, then approve Drive app data access. "
             "Your records are stored in your own Google Drive appdata folder; "
@@ -241,8 +235,6 @@ class SettingsDialog(QDialog):
             "sync on, the desktop app checks Google Drive at launch and "
             "uploads after changes. Conflicts keep timestamped copies in the "
             "backups folder.")
-        hint.setWordWrap(True)
-        hint.setObjectName("muted")
         v.addWidget(hint)
         v.addStretch(1)
         return page

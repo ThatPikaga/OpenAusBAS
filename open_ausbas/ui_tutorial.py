@@ -25,26 +25,12 @@ from PySide6.QtWidgets import (
 )
 
 from . import theme
+from .util import as_bool as _as_bool
 
 TUTORIAL_SEEN_KEY = "tutorial_seen"
 
 _BOLD_RE = re.compile(r"\*\*(.+?)\*\*")
 _CODE_RE = re.compile(r"`([^`]+)`")
-
-
-def _as_bool(value, default=False):
-    if value is None:
-        return default
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, (int, float)):
-        return bool(value)
-    text = str(value).strip().lower()
-    if text in ("1", "true", "yes", "on"):
-        return True
-    if text in ("0", "false", "no", "off"):
-        return False
-    return default
 
 
 def tutorial_seen(settings):

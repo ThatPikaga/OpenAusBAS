@@ -32,8 +32,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import abn as abn_mod
-from . import icons, theme, ui_tables
+from . import icons, theme, ui_common, ui_tables
+from .util import format_fy
 
 COL_CREATED = 0
 COL_BUSINESS = 1
@@ -58,13 +58,8 @@ def _next_fy_year():
 
 
 def _banner_style(size=15):
-    c = theme.colors()
-    m = theme.metrics()
-    bg = theme.palette().get("bas_head", c["surface_alt"])
-    scaled = max(8, int(round(size * m["font_scale"])))
-    return (f"QLabel {{ background-color: {bg}; color: {c['text']};"
-            f" font-size: {scaled}px; font-weight: 600; padding: {m['banner_padding']};"
-            f" border-radius: {m['banner_radius']}px; }}")
+    return theme.banner_style(
+        "bas_head", size=size, fallback=theme.colors()["surface_alt"])
 
 
 def _manager_style():
@@ -131,13 +126,7 @@ QPushButton#rowActionButton:pressed {{
 
 
 def _action_colors():
-    c = theme.colors()
-    return {
-        "open": c["action_open"],
-        "done": c["ok"],
-        "edit": c["action_edit"],
-        "delete": c["bad"],
-    }
+    return theme.action_colors()
 
 
 def _created_display(ws):
@@ -148,7 +137,7 @@ def _created_display(ws):
 
 
 def _fy_display(ws):
-    return f"{ws.tax_year - 1} - {ws.tax_year}"
+    return format_fy(ws.tax_year)
 
 
 class WorksheetsTab(QWidget):
@@ -294,9 +283,7 @@ class WorksheetsTab(QWidget):
         self.new_abn.setPlaceholderText("e.g. 51 824 753 556")
         self.new_abn_status = QLabel("")
         self.new_abn_status.setWordWrap(True)
-        self.new_abn_status.setToolTip(
-            "Checksum validates format only - it does not confirm the business "
-            "is registered.")
+        self.new_abn_status.setToolTip(ui_common.ABN_STATUS_TOOLTIP)
         new_form.addRow("A.B.N.", self.new_abn)
         new_form.addRow("", self.new_abn_status)
         self.new_gst = QDoubleSpinBox()
@@ -386,9 +373,7 @@ class WorksheetsTab(QWidget):
         self.edit_abn.setPlaceholderText("e.g. 51 824 753 556")
         self.edit_abn_status = QLabel("")
         self.edit_abn_status.setWordWrap(True)
-        self.edit_abn_status.setToolTip(
-            "Checksum validates format only - it does not confirm the business "
-            "is registered.")
+        self.edit_abn_status.setToolTip(ui_common.ABN_STATUS_TOOLTIP)
         edit_form.addRow("A.B.N.", self.edit_abn)
         edit_form.addRow("", self.edit_abn_status)
         self.edit_gst = QDoubleSpinBox()
@@ -478,18 +463,7 @@ class WorksheetsTab(QWidget):
 
     # ---- construction/theme helpers -------------------------------------
     def _update_abn_status(self, edit, label):
-        text = edit.text().strip()
-        if not text:
-            label.setText("")
-            return
-        if abn_mod.valid_abn(text):
-            label.setText("\u2713 ABN checksum valid")
-            label.setStyleSheet(
-                f"color:{theme.colors()['ok']}; font-weight:600")
-        else:
-            label.setText("\u2717 ABN checksum invalid")
-            label.setStyleSheet(
-                f"color:{theme.colors()['bad']}; font-weight:600")
+        ui_common.update_abn_status(edit.text(), label)
 
     def apply_theme(self):
         self.setStyleSheet(_manager_style())

@@ -14,7 +14,9 @@ import zlib
 from datetime import datetime
 
 from . import __app_name__, __version__, paths
+from . import abn as abn_mod
 from . import bas as bas_mod
+from .util import format_currency, format_fy
 
 PAGE_W, PAGE_H = 595.0, 842.0  # A4 points
 M_LEFT, M_RIGHT, M_TOP, M_BOTTOM = 42.0, 42.0, 48.0, 86.0  # M_BOTTOM: keep clear of the footer
@@ -543,20 +545,16 @@ _OWED_ROWS = [("1B", "GST on purchases"), ("1D", "WET Refundable"),
 
 
 def _money(v):
-    v = round(float(v or 0.0), 2)
-    return f"-${abs(v):,.2f}" if v < 0 else f"${v:,.2f}"
+    return format_currency(v, round_dp=2)
 
 
 def _abn_text(value):
     """'51 824 753 556' for an 11-digit ABN, as the examples print it."""
-    digits = "".join(ch for ch in str(value or "") if ch.isdigit())
-    if len(digits) == 11:
-        return f"{digits[:2]} {digits[2:5]} {digits[5:8]} {digits[8:]}"
-    return str(value or "").strip() or "n/a"
+    return abn_mod.format_abn(value).strip() or "n/a"
 
 
 def _tax_year_text(ws):
-    return f"{ws.tax_year - 1} - {ws.tax_year}"
+    return format_fy(ws.tax_year)
 
 
 def bas_period_text(ws, quarter):

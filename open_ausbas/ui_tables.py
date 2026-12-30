@@ -177,6 +177,25 @@ def fit_table(table, footer=None, mode="even", flex_col=None, natural=None):
     return widths
 
 
+def fit_flex_column(table, footer=None, column=None, natural_width=0):
+    """Keep one flexible column at least natural_width and fill spare width."""
+    if table is None or table.columnCount() <= 0:
+        return 0
+    if column is None:
+        column = table.columnCount() - 1
+    if not (0 <= column < table.columnCount()):
+        return 0
+    used = sum(table.columnWidth(j) for j in range(column))
+    leftover = table.viewport().width() - used
+    width = max(int(natural_width), int(leftover))
+    if table.columnWidth(column) != width:
+        table.setColumnWidth(column, width)
+    if (footer is not None and column < footer.columnCount()
+            and footer.columnWidth(column) != width):
+        footer.setColumnWidth(column, width)
+    return width
+
+
 class TableAutoFitter(QObject):
     """Event filter that refreshes column widths when a table changes size."""
 

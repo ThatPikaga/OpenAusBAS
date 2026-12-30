@@ -1,11 +1,11 @@
 """CSV/HTML reports for a worksheet."""
-import calendar
 import csv
 import html
 import io
 import re
 
 from . import bas as bas_mod
+from .util import to_float as _f
 
 INCOME_HEAD = ["Date", "Category", "Income with GST", "GST Free Income", "Export Income",
                "Income Total", "Income Net", "GST Received", "Notes"]
@@ -46,23 +46,13 @@ DETAIL_REPORT_KINDS = {
 }
 
 
-def _f(v):
-    try:
-        return float(v)
-    except (TypeError, ValueError):
-        return 0.0
-
-
 def _fmt_money(v):
     return f"{_f(v):,.2f}"
 
 
 def format_date(value):
     """Format an entry date for reports, e.g. 2013-08-16 -> 16 Aug 2013."""
-    d = bas_mod.parse_date(value)
-    if d is None:
-        return "" if value is None else str(value)
-    return f"{d.day} {calendar.month_abbr[d.month]} {d.year}"
+    return bas_mod.format_date(value)
 
 
 def period_rows(rows, fy_end, quarter=None):
@@ -239,9 +229,7 @@ def bas_html(ws, values, quarter=None):
     if quarter:
         title += f" - {bas_mod.QUARTERS[quarter]}"
     rows = []
-    for key in ["G1", "G2", "G3", "G10", "G11", "1A", "1B", "W1", "W2", "W3", "W4", "W5",
-                "5A", "5B", "6A", "6B", "7", "1C", "1D", "1E", "1F", "7C", "7D",
-                "8A", "8B", "9"]:
+    for key in bas_mod.BAS_ORDER:
         val = values.get(key, 0.0)
         if abs(val) > 0.00001 or key in ("8A", "8B", "9"):
             label = bas_mod.BAS_LABELS[key]

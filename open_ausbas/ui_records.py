@@ -37,6 +37,7 @@ from PySide6.QtWidgets import (
 from . import bas as bas_mod
 from . import reports, theme, ui_tables
 from .db import DataFile
+from .util import to_float as _f
 
 KINDS = ("income", "expenses", "wages")
 
@@ -91,13 +92,6 @@ HIGHLIGHT_DARK = (theme.CLASSIC_DARK["highlight_bg"],
 # ---------------------------------------------------------------------------
 # Text helpers and display rows
 # ---------------------------------------------------------------------------
-def _f(v, d=0.0):
-    try:
-        return float(v)
-    except (TypeError, ValueError):
-        return d
-
-
 def money_text(v):
     try:
         return f"{float(v):,.2f}"
@@ -116,10 +110,7 @@ def _num(text):
 
 def date_text(value):
     """``2024-08-05`` -> ``05 Aug 2024``; anything unparseable is shown as-is."""
-    d = bas_mod.parse_date(value)
-    if d is None:
-        return "" if value is None else str(value)
-    return f"{d.day:02d} {d.strftime('%b')} {d.year}"
+    return bas_mod.format_date(value, padded_day=True)
 
 
 def income_display(r):
@@ -1075,17 +1066,12 @@ class RecordsView(QWidget):
 
     def _fit_notes_column(self):
         """Notes column: as wide as the longest note, at least the free space."""
-        t, f = self.table, self.footer
-        last = t.columnCount() - 1
-        if last < 0 or not hasattr(self, "_notes_width"):
+        if not hasattr(self, "_notes_width"):
             return
-        used = sum(t.columnWidth(j) for j in range(last))
-        leftover = t.viewport().width() - used
-        width = max(int(self._notes_width), int(leftover))
-        if t.columnWidth(last) != width:
-            t.setColumnWidth(last, width)
-        if f.columnWidth(last) != width:
-            f.setColumnWidth(last, width)
+        last = self.table.columnCount() - 1
+        ui_tables.fit_flex_column(
+            self.table, self.footer, column=last,
+            natural_width=self._notes_width)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

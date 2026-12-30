@@ -16,10 +16,12 @@ Label meanings (ATO standard BAS):
   8A  Amounts you owe                 8B  Amounts the ATO owes
   9   Payment or refund (8A - 8B; negative = refund)
 """
+import calendar
 from datetime import date, datetime
-from decimal import ROUND_HALF_UP, Decimal
 
 from . import rules as rules_mod
+from .util import round_money as _r2
+from .util import to_float as _f
 
 QUARTERS = {1: "Q1 Jul-Sep", 2: "Q2 Oct-Dec", 3: "Q3 Jan-Mar", 4: "Q4 Apr-Jun"}
 
@@ -33,6 +35,14 @@ FIELD_KEYS = (
     + EXTRA_FIELDS
     + ["8A", "8B", "9"]
 )
+
+# Bas field order used by summaries, exports and the HTML/CLI reports.
+BAS_ORDER = [
+    "G1", "G2", "G3", "G10", "G11", "1A", "1B",
+    "W1", "W2", "W3", "W4", "W5",
+    "5A", "5B", "6A", "6B", "7", "1C", "1D", "1E", "1F", "7C", "7D",
+    "8A", "8B", "9",
+]
 
 # ATO sample BAS (NAT 4189): 8A = 1A + 4(W5) + 5A + 7, 8B = 1B + 5B.
 # Form variants add WET/LCT/FBT/fuel-credit labels to the same summary.
@@ -186,6 +196,16 @@ def parse_date(value):
     return None
 
 
+def format_date(value, padded_day=False):
+    """Format a stored date, e.g. 2024-08-05 -> 5 Aug 2024 (or 05 with padding)."""
+    d = parse_date(value)
+    if d is None:
+        return "" if value is None else str(value)
+    if padded_day:
+        return f"{d.day:02d} {d.strftime('%b')} {d.year}"
+    return f"{d.day} {calendar.month_abbr[d.month]} {d.year}"
+
+
 def quarter_of(date_str, fy_end):
     """Quarter 1..4 of the financial year ending `fy_end`, or None if out of range."""
     d = parse_date(date_str)
@@ -200,21 +220,6 @@ def quarter_of(date_str, fy_end):
     if y != fy_end:
         return None
     return 3 if m <= 3 else 4
-
-
-def _r2(x):
-    try:
-        return float(Decimal(str(x)).quantize(Decimal("0.01"),
-                                              rounding=ROUND_HALF_UP))
-    except Exception:
-        return 0.0
-
-
-def _f(v, default=0.0):
-    try:
-        return float(v) if v is not None else default
-    except (TypeError, ValueError):
-        return default
 
 
 def _opt(extras, q, label):

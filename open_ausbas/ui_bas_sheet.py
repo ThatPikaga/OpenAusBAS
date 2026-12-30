@@ -41,18 +41,14 @@ from PySide6.QtWidgets import (
 from . import bas as bas_mod
 from . import file_dialog, icons, paths, theme, ui_tables
 from . import pdf as pdf_mod
+from .util import format_currency
 
 PERIOD_LABELS = ["Annual", "Q1 Jul-Sep", "Q2 Oct-Dec", "Q3 Jan-Mar", "Q4 Apr-Jun"]
 
 GST_OPTIONS = [(num, bas_mod.GST_OPTION_LABELS[num]) for num in (1, 2, 3)]
 
 # Fields in the order they appear in the copied summary and the CSV.
-BAS_ORDER = [
-    "G1", "G2", "G3", "G10", "G11", "1A", "1B",
-    "W1", "W2", "W3", "W4", "W5",
-    "5A", "5B", "6A", "6B", "7", "1C", "1D", "1E", "1F", "7C", "7D",
-    "8A", "8B", "9",
-]
+BAS_ORDER = bas_mod.BAS_ORDER
 
 # Edit dialogs for the amount extras (5A has its own settings dialog).
 EDIT_TITLES = {
@@ -88,8 +84,7 @@ MONTHLY_NOTE = (
 
 # ---- pure helpers ----------------------------------------------------------
 def money(v):
-    v = float(v or 0.0)
-    return f"-${abs(v):,.2f}" if v < 0 else f"${v:,.2f}"
+    return format_currency(v)
 
 
 def bas_values(db, ws, quarter):
@@ -142,13 +137,7 @@ def bas_csv(values):
 
 
 def _banner_qss(key, size=15):
-    c = theme.colors()
-    m = theme.metrics()
-    bg = theme.palette().get(key, key)
-    scaled = max(8, int(round(size * m["font_scale"])))
-    return (f"QLabel {{ background-color: {bg}; color: {c['text']}; "
-            f"font-size: {scaled}px; font-weight: 600; "
-            f"padding: {m['banner_padding']}; border-radius: {m['banner_radius']}px; }}")
+    return theme.banner_style(key, size=size)
 
 
 def _spin(value=0.0):
@@ -996,26 +985,26 @@ class BasSheet(QWidget):
         self.side_name.setText(f"{ws.business_name}\nABN {ws.abn or 'n/a'}")
 
     def _refresh_payment(self, vals):
-        c = theme.colors()
         nine = (vals or {}).get("9", 0.0)
-        active_bad = f"color:{c['bad']}; font-weight:700"
-        active_ok = f"color:{c['ok']}; font-weight:700"
-        muted = f"color:{c['muted']}"
+        active_bad = theme.label_style("bad", weight=700)
+        active_ok = theme.label_style("ok", weight=700)
+        muted = theme.label_style("muted")
+        muted_bold = theme.label_style("muted", weight=700)
         if nine > 0.005:
             self.yes_lbl.setStyleSheet(active_bad)
             self.no_lbl.setStyleSheet(muted)
             self.nine_title.setText("Amount owing to ATO")
-            self.nine_value.setStyleSheet(f"color:{c['bad']}; font-weight:700")
+            self.nine_value.setStyleSheet(active_bad)
         elif nine < -0.005:
             self.yes_lbl.setStyleSheet(muted)
             self.no_lbl.setStyleSheet(active_ok)
             self.nine_title.setText("Refund due to you")
-            self.nine_value.setStyleSheet(f"color:{c['ok']}; font-weight:700")
+            self.nine_value.setStyleSheet(active_ok)
         else:
             self.yes_lbl.setStyleSheet(muted)
             self.no_lbl.setStyleSheet(muted)
             self.nine_title.setText("Nothing owing or refundable")
-            self.nine_value.setStyleSheet(f"color:{c['muted']}; font-weight:700")
+            self.nine_value.setStyleSheet(muted_bold)
         self.nine_value.setText(money(abs(nine)) if vals else "$0.00")
 
     def _workings_text(self, vals, has, q, option3):

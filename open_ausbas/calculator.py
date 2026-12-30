@@ -1,21 +1,7 @@
 """Pure BAS arithmetic helper (no Qt). The desktop BAS tab uses bas.py instead;
 this module is kept with its unit tests."""
-from decimal import ROUND_HALF_UP, Decimal
-
-
-def _r2(x):
-    try:
-        return float(Decimal(str(x)).quantize(Decimal("0.01"),
-                                              rounding=ROUND_HALF_UP))
-    except Exception:
-        return 0.0
-
-
-def _f(v):
-    try:
-        return float(v or 0)
-    except (TypeError, ValueError):
-        return 0.0
+from .util import round_money as _r2
+from .util import to_float as _f
 
 
 def calculate(g1=0, g2=0, g3=0, g10=0, g11=0,

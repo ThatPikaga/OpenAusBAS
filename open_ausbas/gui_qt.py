@@ -8,7 +8,7 @@ import sys
 from dataclasses import replace
 from datetime import datetime, timezone
 
-from PySide6.QtCore import QDate, QEvent, QSettings, QSize, Qt, QThread, QTimer, Signal
+from PySide6.QtCore import QDate, QSettings, QSize, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import (
     QBrush,
     QColor,
@@ -33,7 +33,6 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QFrame,
     QHBoxLayout,
-    QHeaderView,
     QLabel,
     QLineEdit,
     QMainWindow,
@@ -50,8 +49,17 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import __app_name__, file_dialog, icons, paths, reports, theme, ui_tables, ui_tutorial
-from . import abn as abn_mod
+from . import (
+    __app_name__,
+    file_dialog,
+    icons,
+    paths,
+    reports,
+    theme,
+    ui_common,
+    ui_tables,
+    ui_tutorial,
+)
 from . import bas as bas_mod
 from . import pdf as pdf_mod
 from . import rules as rules_mod
@@ -74,6 +82,8 @@ from .ui_records import (
 )
 from .ui_settings import SettingsDialog
 from .ui_worksheets import WorksheetsTab
+from .util import as_bool as _setting_bool
+from .util import to_float as _f
 
 SETTINGS_ORG = "OpenAusBAS"
 SETTINGS_APP = __app_name__
@@ -107,21 +117,6 @@ def _make_settings():
     return settings
 
 
-def _setting_bool(value, default=False):
-    if value is None:
-        return default
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, (int, float)):
-        return bool(value)
-    text = str(value).strip().lower()
-    if text in ("1", "true", "yes", "on"):
-        return True
-    if text in ("0", "false", "no", "off"):
-        return False
-    return default
-
-
 def _cloud_state_path():
     config_dir = paths.config_dir()
     try:
@@ -135,10 +130,7 @@ TAB_TITLES = [("income", "Income"), ("expenses", "Expenses"), ("wages", "Wages")
 
 # Colour palette for the BAS screens lives in theme.py so the whole window
 # can switch between the original light look and the dark theme.
-
-
-def table_style(palette_key):
-    return theme.table_style(palette_key)
+table_style = theme.table_style
 
 
 class FancyText(QWidget):
@@ -191,15 +183,7 @@ def scroll_page():
     return scroll, content, v
 
 
-def banner_style(bg_key, fg=None, size=15):
-    c = theme.colors()
-    m = theme.metrics()
-    bg = theme.palette().get(bg_key, bg_key)
-    fg = fg or c["text"]
-    scaled = max(8, int(round(size * m["font_scale"])))
-    return (f"QLabel {{ background-color: {bg}; color: {fg}; font-size: {scaled}px;"
-            f" font-weight: 600; padding: {m['banner_padding']};"
-            f" border-radius: {m['banner_radius']}px; }}")
+banner_style = theme.banner_style
 
 
 def _qss_path(path):
@@ -337,13 +321,6 @@ def dot_icon(color):
     pm = QPixmap(10, 10)
     pm.fill(QColor(color))
     return QIcon(pm)
-
-def _f(v, d=0.0):
-    try:
-        return float(v)
-    except (TypeError, ValueError):
-        return d
-
 
 # ---------------------------------------------------------------------------
 
@@ -1284,7 +1261,7 @@ class App(QMainWindow):
             view.restyle()
         for ctype, table in self.cat_tables.items():
             table.setStyleSheet(table_style(self.cat_palette[ctype]))
-            self._fit_category_table(table)
+            ui_tables.fit_table(table, mode="even")
         self.report_table.setStyleSheet(table_style("reports"))
         ui_tables.fit_table(self.report_table, mode="even")
         for label, key in self.banners:
@@ -1409,9 +1386,6 @@ class App(QMainWindow):
             t.setAlternatingRowColors(True)
             t.setStyleSheet(table_style(pkey))
             t.verticalHeader().setVisible(False)
-            t.horizontalHeader().setStretchLastSection(False)
-            t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-            t.installEventFilter(self)
             t.itemSelectionChanged.connect(lambda c=ctype: self._cat_selected(c))
             ui_tables.attach_table_autofit(t, mode="even")
             col.addWidget(t, 1)
@@ -1426,20 +1400,6 @@ class App(QMainWindow):
         self.cat_delete.clicked.connect(self._cat_delete)
         self.tabs.addTab(page, icons.tab_icon("categories"), "Categories")
         self._cat_new_mode()
-
-    def eventFilter(self, obj, event):
-        if event.type() == QEvent.Type.Resize:
-            for t in getattr(self, "cat_tables", {}).values():
-                if t is obj:
-                    self._fit_category_table(t)
-                    break
-        return super().eventFilter(obj, event)
-
-    def _fit_category_table(self, t):
-        """Fit every column to its heading/content and share spare evenly."""
-        if t is None or t.columnCount() < 1:
-            return
-        ui_tables.fit_table(t, mode="even")
 
     def _cat_ctype(self):
         return {"Income": "INCOME", "Expense": "EXPENSE",
@@ -1601,7 +1561,7 @@ class App(QMainWindow):
                 t.clearSelection()
                 t.setCurrentItem(None)
                 t.blockSignals(False)
-                self._fit_category_table(t)
+                ui_tables.fit_table(t, mode="even")
             return
         rows = self.db.transactions(self.ws, "categories")
         for ct, t in self.cat_tables.items():
@@ -1628,7 +1588,7 @@ class App(QMainWindow):
                         it.setData(Qt.ItemDataRole.UserRole, c.get("_rowid"))
                     t.setItem(i, j, it)
             t.blockSignals(False)
-            self._fit_category_table(t)
+            ui_tables.fit_table(t, mode="even")
 
     # ---- reports tab -----------------------------------------------------
     def _build_reports_tab(self):
@@ -2490,9 +2450,7 @@ class NewWorksheetDialog(QDialog):
         self.abn = QLineEdit(str(current.abn or "") if current else "")
         self.abn.setPlaceholderText("e.g. 51 824 753 556")
         self.abn_status = QLabel("")
-        self.abn_status.setToolTip(
-            "Checksum validates format only - it does not confirm the business "
-            "is registered.")
+        self.abn_status.setToolTip(ui_common.ABN_STATUS_TOOLTIP)
         abn_row = QHBoxLayout()
         abn_row.addWidget(self.abn, 1)
         abn_row.addWidget(self.abn_status, 0)
@@ -2516,10 +2474,9 @@ class NewWorksheetDialog(QDialog):
         self.copy_cats.setChecked(current is not None)
         self.copy_cats.setEnabled(current is not None)
         form.addRow("", self.copy_cats)
-        hint = QLabel("Columns are cloned from an existing worksheet so the file stays "
-                      "compatible with other BAS software.")
-        hint.setWordWrap(True)
-        hint.setObjectName("muted")
+        hint = ui_common.muted_label(
+            "Columns are cloned from an existing worksheet so the file stays "
+            "compatible with other BAS software.")
         form.addRow("", hint)
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
                               | QDialogButtonBox.StandardButton.Cancel)
@@ -2528,18 +2485,7 @@ class NewWorksheetDialog(QDialog):
         form.addRow(bb)
 
     def _update_abn_status(self, *a):
-        text = self.abn.text().strip()
-        if not text:
-            self.abn_status.setText("")
-            return
-        if abn_mod.valid_abn(text):
-            self.abn_status.setText("\u2713 ABN checksum valid")
-            self.abn_status.setStyleSheet(
-                f"color:{theme.colors()['ok']}; font-weight:600")
-        else:
-            self.abn_status.setText("\u2717 ABN checksum invalid")
-            self.abn_status.setStyleSheet(
-                f"color:{theme.colors()['bad']}; font-weight:600")
+        ui_common.update_abn_status(self.abn.text(), self.abn_status)
 
     def data(self):
         return {"business_name": self.business.text().strip(), "abn": self.abn.text().strip(),

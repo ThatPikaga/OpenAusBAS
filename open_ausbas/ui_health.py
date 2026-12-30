@@ -64,8 +64,7 @@ class DataHealthTab(QWidget):
         self.table.setRowCount(0)
         if ws is None or db is None:
             self.summary.setText("No worksheet open")
-            self.summary.setStyleSheet(
-                f"color:{theme.colors()['muted']}; font-weight:700")
+            self.summary.setStyleSheet(theme.label_style("muted", weight=700))
             ui_tables.fit_table(self.table, mode="even")
             return
 
@@ -78,14 +77,14 @@ class DataHealthTab(QWidget):
         if check["ok"]:
             self.summary.setText("annual = sum of quarters \u2713")
             self.summary.setStyleSheet(
-                f"color:{theme.colors()['ok']}; font-weight:700; font-size:14px")
+                theme.label_style("ok", weight=700, size=14))
         else:
             n = len(check["differences"])
             self.summary.setText(
                 f"annual = sum of quarters \u2717 - {n} difference"
                 f"{'s' if n != 1 else ''}")
             self.summary.setStyleSheet(
-                f"color:{theme.colors()['bad']}; font-weight:700; font-size:14px")
+                theme.label_style("bad", weight=700, size=14))
             for key, diff in sorted(check["differences"].items()):
                 warnings.append(f"annual vs quarters: {key} differs by {diff:,.2f}")
 
