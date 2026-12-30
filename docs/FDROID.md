@@ -105,6 +105,11 @@ ignore the desktop-only root tags.
 
 ## Submission checklist
 
+**Status (2026-12-31):** the fdroiddata merge request for `au.openausbas.app` was
+withdrawn (fdroid/fdroiddata !65106, closed) because the app is under 6 months old in
+public. Resubmit after about 2027-06-28 with the MR template, using the current
+`mobile-v0.9.1` (or newer) tag and build numbers 111-113 (or newer).
+
 **Inclusion Policy timing:** Quality Control point 6 of the
 [Inclusion Policy](https://f-droid.org/en/docs/Inclusion_Policy/) requires a
 project to have been **actively developed in public for at least 6 months**
