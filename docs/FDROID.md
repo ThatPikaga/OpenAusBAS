@@ -101,6 +101,18 @@ ignore the desktop-only root tags.
 
 ## Submission checklist
 
+**Inclusion Policy timing:** Quality Control point 6 of the
+[Inclusion Policy](https://f-droid.org/en/docs/Inclusion_Policy/) requires a
+project to have been **actively developed in public for at least 6 months**
+before inclusion, unless an exception applies (proven users, the author already
+maintains other apps on F-Droid, or the app is developed only for an event).
+OpenAusBAS's public history starts 2026-12-27/28, so the earliest regular
+inclusion is around 2027-06-27/28; keep developing publicly and re-submit then
+(or declare an applicable exception). Also follow the `fdroiddata` merge
+request template `.gitlab/merge_request_templates/Default.md` (abstract,
+screenshots, why/unique value, policy checklist, `Closes rfp#N`, label
+`New App`).
+
 Ready in this repo:
 
 - Public source code and MIT licence (`LICENSE`, `pyproject.toml`, `mobile/`).

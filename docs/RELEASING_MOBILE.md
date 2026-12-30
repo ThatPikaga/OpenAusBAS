@@ -142,4 +142,11 @@ The scripts can be run locally; CI runs them on matrix jobs.
 - If fork pipelines are blocked with “Identity verification is required to run
   CI jobs”, verify the GitLab account at `/‑/profile/account`.
 
+**New-app policy reminder:** F-Droid's Inclusion Policy (Quality Control, point
+6) requires the app to have been actively developed in public for at least
+6 months unless an exception applies (proven users, author maintains other
+F-Droid apps, event app). The public repo history starts on 2026-12-27/28, so
+the earliest regular inclusion is around 2027-06-27/28. Use the `fdroiddata` MR
+template `.gitlab/merge_request_templates/Default.md` when submitting/reopening.
+
 See [`FDROID.md`](FDROID.md) for the full metadata file and the RFP/MR workflow.
