@@ -12,7 +12,7 @@
   builds still produce installers. Optional overrides: WINDOWS_TIMESTAMP_URL, SIGNTOOL (signtool.exe).
 
 .EXAMPLE
-  pwsh packaging/windows/sign.ps1 dist/release/OpenAusBAS-0.10.0-windows-x64.msi
+  pwsh packaging/windows/sign.ps1 dist/release/OpenAusBAS-0.11.0-windows-x64.msi
 #>
 param(
   [Parameter(Mandatory = $true, ValueFromRemainingArguments = $true)]

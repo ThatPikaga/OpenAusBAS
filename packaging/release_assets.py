@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The exact set of files one OpenAusBAS release publishes, and a check that they are all there.
 
-    python3 packaging/release_assets.py --version 0.10.0 --mobile-version 0.8.0 --dir assets
-    python3 packaging/release_assets.py --version 0.10.0 --mobile-version 0.8.0 --list
+    python3 packaging/release_assets.py --version 0.11.0 --mobile-version 0.9.0 --dir assets
+    python3 packaging/release_assets.py --version 0.11.0 --mobile-version 0.9.0 --list
 
 The release workflow runs the check after downloading every build artifact: a platform whose job
 produced nothing fails the release instead of quietly shipping without it. SHA256SUMS.txt is not

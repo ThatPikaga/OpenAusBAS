@@ -18,7 +18,7 @@
 # ~/Documents/OpenAusBAS (or the folder you chose on first run), not in the app.
 #
 # Optional environment overrides:
-#   OPENBAS_VERSION=v0.10.0     install a specific tag (default: master source)
+#   OPENBAS_VERSION=v0.11.0     install a specific tag (default: master source)
 #   OPENBAS_SOURCE=/path/file   install from a local source .tar.gz/.tgz/.zip or folder
 #   OPENBAS_INSTALL_DIR=/path   choose the source + virtualenv folder
 #   OPENBAS_BIN_DIR=/path       choose where the OpenAusBAS launcher is written

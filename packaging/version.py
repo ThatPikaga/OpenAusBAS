@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Print the release version used in artifact names.
 
-    python3 packaging/version.py              [project] version from pyproject.toml, e.g. 0.10.0
+    python3 packaging/version.py              [project] version from pyproject.toml, e.g. 0.11.0
     python3 packaging/version.py --tag v0.10.0  same, but fail unless the tag names that version
     python3 packaging/version.py --mobile     version of the mobile app (mobile/pubspec.yaml, no +build)
 

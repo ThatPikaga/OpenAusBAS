@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.11.0
+
+### Added
+
+- **Unified monorepo:** the Flutter mobile companion app now lives in `mobile/`
+  in the same repository, with a shared README, CI and release pipeline.
+- **Multi-platform release pipeline:** tag-driven GitHub Actions matrix builds
+  Windows MSI + portable ZIP, macOS DMG, Linux AppImage/deb/rpm/Flatpak/tar.gz,
+  FreeBSD pkg/tar.gz, static web ZIP and Android APKs, generates `SHA256SUMS.txt`,
+  optionally signs packages and publishes everything in one release.
+- **Package-aware in-app updater:** verifies `SHA256SUMS.txt` before installing
+  and can self-update from AppImage, `.deb`/`.rpm`, Flatpak, DMG, MSI/portable,
+  FreeBSD `.pkg` and legacy packages.
+- **More colour themes:** Rose, Forest, Nord and Amber, each with light and dark
+  palettes and matching icon sets.
+- **Icon contrast fixes:** Classic icons stand out against the selected nav
+  button; High Contrast uses black on yellow icons consistently.
+- **README and docs rework:** desktop and mobile sections, asset download
+  tables, screenshots, verification steps and release pipeline documentation.
+
+### Fixed
+
+- Consolidated shared helpers across the theme, UI, tables, PDF and records
+  modules and reduced duplicated code.
+
 ## 0.10.0
 
 ### Added

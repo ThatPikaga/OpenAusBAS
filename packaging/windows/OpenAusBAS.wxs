@@ -3,7 +3,7 @@
   OpenAusBAS MSI (WiX Toolset v5). Built by packaging/windows/package.ps1:
 
     wix build OpenAusBAS.wxs -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext
-      -culture en-US -loc OpenAusBAS.en-us.wxl -d Version=0.10.0 -d DisplayVersion=0.10.0
+      -culture en-US -loc OpenAusBAS.en-us.wxl -d Version=0.11.0 -d DisplayVersion=0.11.0
       -d BinDir=... -d IconPath=... -d BannerBmp=... -d DialogBmp=... -o out.msi
 
   Per-user install (no UAC prompt), by default into %LOCALAPPDATA%\Programs\OpenAusBAS, with a

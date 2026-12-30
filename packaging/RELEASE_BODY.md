@@ -1,4 +1,4 @@
-# OpenAusBAS @VERSION@
+# OpenAusBAS @VERSION@ — Stable
 
 Packaged builds for every platform below, plus the companion mobile app (@MOBILE_VERSION@ for
 Android and web). All files are attached to this release and listed in `SHA256SUMS.txt`.

@@ -59,7 +59,7 @@ Each installer is safe to re-run to update or repair the installation. The first
 
 ```bash
 # Linux or macOS: pin a tag (the leading "v" is optional)
-curl -fsSL https://raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/packaging/install-linux.sh | OPENBAS_VERSION=v0.10.0 sh
+curl -fsSL https://raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/packaging/install-linux.sh | OPENBAS_VERSION=v0.11.0 sh
 # Or install from a local source .tar.gz/.tgz/.zip or folder
 curl -fsSL https://raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/packaging/install-linux.sh | OPENBAS_SOURCE="$PWD/OpenAusBAS.tar.gz" sh
 ```

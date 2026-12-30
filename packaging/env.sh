@@ -3,8 +3,8 @@
 #
 # Exports:
 #   ROOT             repository root
-#   VERSION          desktop version, e.g. 0.10.0 (OPENAUSBAS_VERSION, else pyproject.toml)
-#   MOBILE_VERSION   mobile app version, e.g. 0.8.0 (from mobile/pubspec.yaml)
+#   VERSION          desktop version, e.g. 0.11.0 (OPENAUSBAS_VERSION, else pyproject.toml)
+#   MOBILE_VERSION   mobile app version, e.g. 0.9.0 (from mobile/pubspec.yaml)
 #   DIST             output directory for release files (default: $ROOT/dist/release)
 #   PYINSTALLER_DIST where packaging/build.py leaves the PyInstaller output (dist/pyinstaller)
 #   APP_NAME         OpenAusBAS (display name and executable name)
@@ -16,7 +16,7 @@ export ROOT
 if [[ -z "${OPENAUSBAS_VERSION:-}" ]]; then
   OPENAUSBAS_VERSION="$(python3 "$ROOT/packaging/version.py")"
 fi
-# A tag such as v0.10.0 is accepted too; the artifact names never carry the leading v.
+# A tag such as v0.11.0 is accepted too; the artifact names never carry the leading v.
 VERSION="${OPENAUSBAS_VERSION#v}"
 export VERSION
 MOBILE_VERSION="$(python3 "$ROOT/packaging/version.py" --mobile)"

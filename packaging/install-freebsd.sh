@@ -10,7 +10,7 @@
 # updates to the latest release. Your data stays in ~/Documents/OpenAusBAS.
 #
 # Optional environment:
-#   OPENBAS_VERSION=v0.10.0   install a specific tag (default: the latest release)
+#   OPENBAS_VERSION=v0.11.0   install a specific tag (default: the latest release)
 set -eu
 
 REPO="ThatPikaga/OpenAusBAS"

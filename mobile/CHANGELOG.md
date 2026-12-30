@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.0
+
+### Changed
+
+- Moved into the OpenAusBAS monorepo under `mobile/`, sharing releases with the
+  desktop app.
+- Added root monorepo documentation, CI test job, GitHub Pages workflow and
+  multi-platform release packaging (web ZIP and Android APKs).
+- Updated hosted web/PWA paths to the main repository Pages deployment.
+- Version bumped to 0.9.0+10.
+
 ## 0.8.0
 
 ### Added

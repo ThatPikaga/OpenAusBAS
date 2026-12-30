@@ -11,7 +11,7 @@ const String appVersionDefine = String.fromEnvironment('APP_VERSION');
 
 /// Version used when no APP_VERSION define is set. Keep equal to the part of
 /// `version:` in pubspec.yaml before the "+" (a test checks this).
-const String appVersionFallback = '0.8.0';
+const String appVersionFallback = '0.9.0';
 
 /// The version to show: the build's APP_VERSION, else [appVersionFallback].
 String appVersionText() =>

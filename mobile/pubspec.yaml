@@ -1,7 +1,7 @@
 name: bas_mate
 description: "Australian BAS, GST and PAYG bookkeeping that stays on your phone."
 publish_to: 'none'
-version: 0.8.0+9
+version: 0.9.0+10
 
 environment:
   sdk: ^3.14.4

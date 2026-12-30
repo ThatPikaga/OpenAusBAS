@@ -109,7 +109,7 @@ flowchart LR
 Download the build for your computer or phone from the
 [latest release](https://github.com/ThatPikaga/OpenAusBAS/releases/latest), or browse
 [all releases](https://github.com/ThatPikaga/OpenAusBAS/releases). Every release publishes a
-`SHA256SUMS.txt`; `<ver>` is the version number, for example `0.10.0`.
+`SHA256SUMS.txt`; `<ver>` is the version number, for example `0.11.0`.
 
 Any release asset can also be fetched directly from
 `https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/<filename>` — for example
@@ -165,7 +165,7 @@ curl -fsSL https://raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/packag
 irm https://raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/packaging/install-windows.ps1 | iex
 ```
 
-They need Python 3.9+ (with `venv` on Linux/macOS). Pin a release with `OPENBAS_VERSION=v0.10.0`,
+They need Python 3.9+ (with `venv` on Linux/macOS). Pin a release with `OPENBAS_VERSION=v0.11.0`,
 or install a local archive/folder with `OPENBAS_SOURCE=...`; full steps and environment overrides
 are in [`docs/DESKTOP.md`](docs/DESKTOP.md#one-line-installers).
 

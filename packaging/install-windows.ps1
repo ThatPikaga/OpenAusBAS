@@ -12,7 +12,7 @@
 # %USERPROFILE%\Documents\OpenAusBAS (or the folder you chose on first run).
 #
 # Optional environment overrides:
-#   $env:OPENBAS_VERSION     tag to install, e.g. "v0.10.0" (default: master source)
+#   $env:OPENBAS_VERSION     tag to install, e.g. "v0.11.0" (default: master source)
 #   $env:OPENBAS_SOURCE      local source .zip or source folder
 #   $env:OPENBAS_INSTALL_DIR install folder (default: %LOCALAPPDATA%\Programs\OpenAusBAS)
 $ErrorActionPreference = "Stop"

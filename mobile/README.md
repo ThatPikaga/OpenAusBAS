@@ -449,7 +449,7 @@ More detail: [`docs/WEB.md`](docs/WEB.md), [`docs/HOSTING.md`](docs/HOSTING.md),
 
 ## Version
 
-Current version: **0.8.0+9**. See [`CHANGELOG.md`](CHANGELOG.md) for the release
+Current version: **0.9.0+10**. See [`CHANGELOG.md`](CHANGELOG.md) for the release
 history.
 
 ## Contributing and license
