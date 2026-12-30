@@ -183,16 +183,16 @@ class _Palette {
 }
 
 const _light = _Palette(
-  bg: Color(0xFFEFEAE0),
+  bg: Color(0xFFF2F5F4),
   surface: Color(0xFFFFFFFF),
-  surfaceAlt: Color(0xFFF7F2E8),
-  text: Color(0xFF24324A),
-  muted: Color(0xFF6B6254),
-  border: Color(0xFFD9CFBD),
-  borderSoft: Color(0xFFE7DFD1),
+  surfaceAlt: Color(0xFFF7FAF9),
+  text: Color(0xFF13231E),
+  muted: Color(0xFF5F706A),
+  border: Color(0xFFD7E2DE),
+  borderSoft: Color(0xFFE5EEEA),
   accent: Color(0xFF1F9D78),
   accentDark: Color(0xFF0A5A46),
-  inputBg: Color(0xFFFFFDF8),
+  inputBg: Color(0xFFFFFFFF),
 );
 
 const _dark = _Palette(

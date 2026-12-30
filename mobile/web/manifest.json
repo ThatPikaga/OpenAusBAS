@@ -2,7 +2,7 @@
   "id": "./",
   "name": "OpenAusBAS",
   "short_name": "OpenAusBAS",
-  "description": "Australian BAS, GST and PAYG bookkeeping that stays on your device, with optional Google Drive sync.",
+  "description": "Australian BAS, GST and PAYG bookkeeping that stays on your device, with optional Google Drive, Dropbox or Nextcloud sync.",
   "start_url": ".",
   "scope": ".",
   "display": "standalone",

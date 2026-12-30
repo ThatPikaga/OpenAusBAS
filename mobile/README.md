@@ -21,12 +21,14 @@
   with Flutter and the Android SDK:
   `flutter build apk --release --split-per-abi`. The application ID is
   `au.openausbas.app`; Android bundles ML Kit text recognition so receipt scanning
-  works offline. Release signing reads `ANDROID_KEYSTORE_PATH`, `ANDROID_KEYSTORE_PASSWORD`,
+  works offline. An **F-Droid-compatible flavour** (`bash packaging/android/package-fdroid.sh`)
+  removes Google Play Services/ML Kit, hides Google Drive sync and uses Tesseract
+  on-device OCR; see [`../docs/FDROID.md`](../docs/FDROID.md). Release signing reads `ANDROID_KEYSTORE_PATH`, `ANDROID_KEYSTORE_PASSWORD`,
   `ANDROID_KEY_ALIAS` and optional `ANDROID_KEY_PASSWORD` from the environment or Gradle
   properties; without them builds fall back to the debug key.
 - **Companion desktop app:** [OpenAusBAS Desktop](../README.md) (Python/PySide6)
   for Windows, macOS, Linux and FreeBSD lives in the same repository and opens
-  the same `.qbs` files; it can share the optional Google Drive sync.
+  the same `.qbs` files; it can share optional Google Drive, Dropbox or Nextcloud sync.
 
 <p align="center">
   <img src="assets/branding/icon.png" alt="OpenAusBAS app icon" width="128" height="128" />
@@ -43,8 +45,10 @@ OpenAusBAS is Australian BAS, GST and PAYG bookkeeping for a phone or browser.
 It reads and edits a plain SQLite `.qbs` ledger file that you own, works out the
 BAS labels from your income, expense and wage rows, and keeps everything local
 and offline by default. There is no account, no subscription and no telemetry.
-The app only uses the network when you explicitly check for ATO rate updates or
-when you tap **Sign in with Google** for optional Google Drive backup/sync.
+The app only uses the network when it checks the OpenAusBAS `rules.json` rate
+table (published on GitHub and updated from ATO sources — not a live
+ato.gov.au API) or when you tap **Sign in with Google** for optional Google
+Drive backup/sync.
 
 The hosted copy is a static GitHub Pages PWA. The Android app is built from the
 same Dart/Flutter source. The desktop companion, OpenAusBAS Desktop, lives in
@@ -59,11 +63,11 @@ cloud-sync protocol.
 | **Records** | Income, expenses and wages with withheld type (PAYG / No ABN / Other), repeating entries, kind selector, period/category/search filters, footer totals, sort, multi-select batch edit and PDF/CSV/TSV export of the visible rows. |
 | **Receipts** | On-device OCR (ML Kit on Android, Tesseract in the browser), parsing, category suggestions and a review screen before anything is saved. |
 | **Reports** | Income, expenses, wages, super and profit & loss by month, quarter or year, with PDF, CSV and TSV export. |
-| **Rates** | Online ATO rate table check on launch and on demand, with download progress, an **Up to Date** tick and the bundled fallback. |
+| **Rates** | OpenAusBAS `rules.json` rate table check (hosted on GitHub, updated from ATO sources) on launch and on demand, with download progress, an **Up to Date** tick and the bundled fallback. |
 | **Data** | Real `.qbs` files, automatic timestamped backups, import/export, and data-health checks with the vaccine/syringe icon. |
 | **Tutorial** | A 30-step, 7-chapter interactive, non-blocking tour with animated fake-tap indicators. It lets you tap the real highlighted nav, chips and controls while the app stays usable, replayable from Settings. |
 | **Look** | System / Light / Dark theme and sound effects; classic layout with rounded cards everywhere. |
-| **Sync** | Optional single-click Google Drive sync through a hidden `openausbas-sync.qbs` file in your own Drive. |
+| **Sync** | Optional Google Drive, Dropbox or Nextcloud sync through a hidden `openausbas-sync.qbs` file in your own storage. |
 
 ## Screenshots
 
@@ -73,14 +77,14 @@ System/Light/Dark appearance setting.
 
 <table>
   <tr>
-    <td width="33%"><img src="docs/screenshots/bas.png" alt="BAS screen showing the Reporting option and My BAS Form pickers above the GST card"><br><sub><b>BAS</b> — reporting option, My BAS Form picker and GST/PAYG cards</sub></td>
+    <td width="33%"><img src="docs/screenshots/bas.png" alt="BAS screen leading with the amount to pay, period chips and a combined Reporting option and form row"><br><sub><b>BAS</b> — amount to pay, periods, quick actions and combined option/form row</sub></td>
     <td width="33%"><img src="docs/screenshots/records.png" alt="Records screen listing income transactions"><br><sub><b>Records</b> — income, expenses and wages with search, filters and footer totals</sub></td>
     <td width="33%"><img src="docs/screenshots/reports.png" alt="Reports screen with profit and loss"><br><sub><b>Reports</b> — category and P&amp;L tables with PDF, CSV and TSV export</sub></td>
   </tr>
   <tr>
     <td width="33%"><img src="docs/screenshots/categories.png" alt="Categories sheet with search field"><br><sub><b>Categories</b> — search, edit and add categories and employees</sub></td>
     <td width="33%"><img src="docs/screenshots/category-picker.png" alt="Category picker sheet with search field"><br><sub><b>Category picker</b> — search or create a category while adding a row</sub></td>
-    <td width="33%"><img src="docs/screenshots/settings-cloud.png" alt="Settings screen showing cloud backup controls"><br><sub><b>Cloud backup</b> — opt-in Google Drive sync with Sign in with Google</sub></td>
+    <td width="33%"><img src="docs/screenshots/settings-cloud.png" alt="Settings screen showing Current worksheet details and cloud backup controls"><br><sub><b>Cloud backup</b> — opt-in Google Drive, Dropbox or Nextcloud sync</sub></td>
   </tr>
   <tr>
     <td width="33%"><img src="docs/screenshots/monthly.png" alt="Monthly summary sheet with July-June tabs and GST and PAYG cards"><br><sub><b>Monthly</b> — July–June tabs, GST Summary, PAYG Withholding and Export PDF</sub></td>
@@ -88,7 +92,7 @@ System/Light/Dark appearance setting.
     <td width="33%"><img src="docs/screenshots/wages.png" alt="Add wage form showing PAYG Tax Withheld, Withheld No ABN and Withheld Other choices"><br><sub><b>Wages</b> — PAYG Tax Withheld / Withheld No ABN / Withheld Other, super and repeats</sub></td>
   </tr>
   <tr>
-    <td width="33%"><img src="docs/screenshots/rates.png" alt="Settings ATO rates card with GST and super rates and an Up to Date tick"><br><sub><b>ATO rates</b> — checked date, GST/super rates, Check for updates and Up to Date tick</sub></td>
+    <td width="33%"><img src="docs/screenshots/rates.png" alt="Settings Rates card with GST and super rates and an Up to Date tick"><br><sub><b>Rates</b> — checked date, GST/super rates, Check for updates and Up to Date tick</sub></td>
     <td width="33%"><sub><b>BAS tab</b> — periods, GST and PAYG cards, owe/owed cards, payment workings and PDF, CSV and TSV share.</sub></td>
     <td width="33%"><sub>Data health uses the vaccine/syringe icon; data files, automatic backups, imports and exports live under <b>Settings → Data</b>.</sub></td>
   </tr>
@@ -106,17 +110,19 @@ The first tab is **BAS**. It works from the same ledger as the other tabs:
 
 - **Periods:** Annual, Q1–Q4 and Monthly chips. Monthly opens the July–June
   summary with month tabs (labelled with the financial-year years), GST Summary
-  and PAYG Withholding cards for the selected month, the important monthly-
-  reporting note, and **Export PDF** / **Done**.
-- **Reporting option:** the GST reporting option for each quarter. Option 1
-  **Calculate GST and report quarterly**, Option 2 **Calculate GST quarterly,
-  report annually** (with the annual GST report explanation), and Option 3
-  **Pay GST instalment amount quarterly** with G21, OR, G22, G23 (auto-worked
-  from G22 when blank, with the **?** formula help), G24 reason codes 22–26
-  and **Save**. Under Option 3, 1A reads **GST Instalment** and 1B is blank.
-- **My BAS Form:** pick Show All Options, Simpler BAS, or Form A, C, D, F, U,
-  V, W or X. The choice is saved with the worksheet, filters the BAS cards and
-  PDF, and notes any hidden non-zero amounts that still count in the totals.
+  and PAYG Withholding cards for the selected month, a short info note, and
+  **Export PDF** / **Done**.
+- **Reporting option & form:** one compact row (for example `Option 1 · All
+  fields`) opens a sheet with both choices. The GST reporting option is per
+  quarter: Option 1 **Calculate GST and report quarterly**, Option 2
+  **Calculate GST quarterly, report annually** (with the annual GST report
+  explanation), and Option 3 **Pay GST instalment amount quarterly** with G21,
+  OR, G22, G23 (auto-worked from G22 when blank, with the **?** formula help),
+  G24 reason codes 22–26 and **Save**. Under Option 3, 1A reads **GST
+  Instalment** and 1B is blank. My BAS Form picks Show All Options, Simpler
+  BAS, or Form A, C, D, F, U, V, W or X. The choice is saved with the
+  worksheet, filters the BAS cards and PDF, and notes any hidden non-zero
+  amounts that still count in the totals.
 - **GST and PAYG cards:** the label groups for the period, each with its workings.
 - **Owe and owed cards:** amounts you owe (8A) and amounts the ATO owes (8B). Each
   has an **Edit** for that quarter's PAYG instalment settings (5A, T7, T8 and T9).
@@ -229,7 +235,7 @@ The first launch opens a **30-step interactive guided tour grouped into 7 chapte
 5. **Reports & exports** — tap the real Reports tab, choose a report, period
    and GST mode, read the summary table and share PDF/CSV/TSV.
 6. **Settings & data** — tap the real Settings tab, try System/Light/Dark,
-   check ATO rates, review optional Google Drive backup, data files, backups
+   check the rate table, review optional cloud backup, data files, backups
    and Data health, and find the Tutorial replay in About.
 7. **All set** — recap and Done.
 
@@ -260,33 +266,38 @@ versions stored `layout` and `uiStyle` values in `config.json`; those keys are
 ignored on load and removed on the next save, so nobody can be stranded in an
 unreachable old theme.
 
-### Optional Google Drive backup and sync
+### Optional cloud backup and sync
 
-Cloud backup is off by default. Open **Settings → Cloud backup**, tap **Sign in
-with Google**, choose your Google account and allow Drive app-data access. No
-OpenAusBAS server or account sits in the middle.
+Cloud backup is off by default. Open **Settings → Cloud backup** and choose
+**Google Drive**, **Dropbox** or **Nextcloud**. No OpenAusBAS server or account
+sits in the middle. Each provider stores the same hidden `openausbas-sync.qbs`
+file in your own storage — Google Drive appDataFolder, or
+`OpenAusBAS/openausbas-sync.qbs` for Dropbox and Nextcloud.
 
-- **Same account and OAuth project as desktop:** connect OpenAusBAS on the phone
-  and OpenAusBAS Desktop with the same Google account and an OAuth client from
-  the same Google Cloud project.
-- **Hidden shared file:** both apps use one file named `openausbas-sync.qbs`
-  (`application/octet-stream`) in Google Drive's private `appDataFolder`, which
-  does not clutter normal Drive files and is not visible to other Drive apps.
+- **Same provider and account as desktop:** connect the phone and desktop to the
+  same provider and account (for Google Drive, the same Google account and OAuth
+  project) to share the workbook.
+- **Hidden shared file:** Google Drive stores `openausbas-sync.qbs` in its
+  private `appDataFolder`; Dropbox and Nextcloud store it at
+  `OpenAusBAS/openausbas-sync.qbs` in your own account.
+- **Nextcloud:** enter the server URL, username and a Nextcloud app password.
+- **Dropbox:** connect through Dropbox PKCE OAuth, approve in your browser and
+  paste the code Dropbox shows.
 - **Behaviour:** Auto sync pulls on open and uploads a consistent SQLite
   snapshot shortly after edits; **Sync now** runs a full check; **Disconnect**
   clears the local token and stops sync without touching local books.
 - **Conflicts:** if both sides changed since the last sync (including a first
   connection with books on both sides), a **Sync conflict** dialog asks which
-  copy to keep — **Use this device** or **Use Google Drive** — and **Not now**
+  copy to keep — **Use this device** or **Use <provider>** — and **Not now**
   leaves both copies untouched for the next sync. The copy not kept is saved
   first in the app's backups folder as a timestamped `openausbas-conflict-*.qbs`
-  (local) or `openausbas-conflict-remote-*.qbs` (Google Drive) file, and
+  (local) or `openausbas-conflict-remote-*.qbs` (cloud) file, and
   downloads are validated before replacing local data.
 - **Credentials:** the OAuth client is app-owned and configured at build time
   through `assets/google_auth.json` (`web_client_id`) or
   `--dart-define=GOOGLE_OAUTH_CLIENT_ID=...`. The old manual Client ID field is
   gone from Settings.
-- **Publisher setup:** create a Google Cloud project, enable **Google Drive
+- **Google Drive publisher setup:** create a Google Cloud project, enable **Google Drive
   API** and **People API** (mobile Google Sign-In reads the signed-in profile
   and email; without People API it fails with 403 `PERMISSION_DENIED` /
   `SERVICE_DISABLED`), configure the OAuth consent screen with scopes
@@ -296,6 +307,11 @@ OpenAusBAS server or account sits in the middle.
   (`au.openausbas.app` + signing SHA-1), Web (exact JavaScript origins and redirect
   URIs including the GitHub Pages origin) and Desktop (loopback) clients as
   needed.
+- **Dropbox publisher setup:** create a Dropbox app in the App Console with
+  App Folder access and `files.content.read` / `files.content.write` /
+  `account_info.read` permissions (public PKCE client, no secret), then set the
+  repository/build secret `DROPBOX_APP_KEY` or put the app key in
+  `assets/dropbox_auth.json`. Regular Dropbox users only click Connect Dropbox.
 
 Full publisher and troubleshooting steps are in
 [`docs/CLOUD_SYNC.md`](docs/CLOUD_SYNC.md).
@@ -306,8 +322,9 @@ Full publisher and troubleshooting steps are in
   SQLite-WASM over IndexedDB in the browser. There is no OpenAusBAS account,
   server-side copy or analytics.
 - **Network use:** the app only contacts the network when it checks the
-  published ATO rate table on launch (or you press **Check for updates** on the
-  ATO rates card), when you tap **Sign in with Google** for cloud backup, or
+  published OpenAusBAS `rules.json` rate table on GitHub on launch (or you
+  press **Check for updates** on the rates card), when you tap **Sign in with
+  Google** for cloud backup, or
   when the hosted web build fetches its own `version.json` to show the **New
   version available** prompt.
 - **Clearing storage:** clearing browser site data, clearing app storage or
@@ -320,14 +337,15 @@ Full publisher and troubleshooting steps are in
   ledger and applies published ATO rules. It does not submit a BAS or give tax
   advice. Check every figure against the ATO or your accountant.
 
-## ATO rates data source
+## Rates data source
 
 Rates live in `assets/rules.json` and are bundled with every build. A user
 override can live in the app's private `rules.json` next to the ledger. The
-**ATO rates** card in Settings shows GST and super rates by financial year and
-the `checked_on` date. It checks
-`https://raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/rules.json`
-quietly on launch and when you press **Check for updates**. The download is
+**Rates** card in Settings shows GST and super rates by financial year and
+the `checked_on` date. It checks the project's published GitHub file,
+`https://raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/rules.json`,
+quietly on launch and when you press **Check for updates** — it does not scrape
+ato.gov.au directly; the maintainer updates that file from ATO sources. The download is
 streamed with a progress bar, shows **Up to Date** with a tick when the table
 is current, and keeps the bundled copy as an offline fallback. The BAS footer
 shows the same check progress and **Up to Date** status.
@@ -419,7 +437,7 @@ lib/
   core/                 BAS/GST/PAYG maths, money, rules, automation, reports
   data/                 SQLite .qbs database, categories, demo data, platform FS
   receipts/             capture, OCR adapters, parser, categoriser, models
-  services/             sound, Google Drive sync, web update helpers
+  services/             sound, cloud sync and web update helpers
   ui/                   screens, theme, tutorial overlay, widgets
 assets/                 rules.json, branding, fonts, sounds, OAuth template
 web/                    PWA shell, manifest, service worker, sqlite3.wasm, OCR
@@ -444,11 +462,13 @@ test/                   unit and widget tests
 | Data disappeared after clearing browser/app data | Browser storage was wiped. Restore the latest `.qbs` with **Settings → Data → Data files → Import a .qbs file**. |
 | Google Sign-In says not configured | The build has no OAuth client ID. Fill `assets/google_auth.json` or build with `GOOGLE_OAUTH_CLIENT_ID=...`; see `docs/CLOUD_SYNC.md`. |
 | Google sign-in 403 / `PERMISSION_DENIED` | Enable **People API** and **Google Drive API** in the same Cloud project; add the account as a Test user or publish the consent screen. |
+| Dropbox says not configured | Build with the `DROPBOX_APP_KEY` secret or put the Dropbox app key in `assets/dropbox_auth.json`; the Dropbox app must be a public PKCE app. |
+| Nextcloud sign-in fails (401/403) | Use a Nextcloud app password from Settings → Security → Devices & sessions, not the main account password, and check the server URL. |
 | `redirect_uri_mismatch` on web | Add the exact origin (scheme, host, port) to Authorised JavaScript origins and the same URL with `/` to Authorised redirect URIs. |
 | Sync asks to reconnect weekly | The OAuth consent screen is in Testing mode; add the account as a Test user or publish the app. |
 | A conflict backup appeared | Both local and remote changed between syncs; nothing is lost. Pick a copy in the **Sync conflict** dialog, then find the other copy as timestamped `openausbas-conflict-*.qbs` or `openausbas-conflict-remote-*.qbs` in Backups. |
 | Phone and desktop don't share data | Both must use the same Google account (and normally the same OAuth project/client). Check the connected email in each app. |
-| Phone app and web app have different books | Android and the browser keep separate local databases. Move a `.qbs` file between them or connect both to Google Drive sync. |
+| Phone app and web app have different books | Android and the browser keep separate local databases. Move a `.qbs` file between them or connect both to the same cloud sync provider. |
 
 More detail: [`docs/WEB.md`](docs/WEB.md), [`docs/HOSTING.md`](docs/HOSTING.md),
 [`docs/CLOUD_SYNC.md`](docs/CLOUD_SYNC.md).

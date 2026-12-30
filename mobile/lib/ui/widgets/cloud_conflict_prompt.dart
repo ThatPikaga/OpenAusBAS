@@ -127,6 +127,7 @@ class CloudConflictDialog extends StatelessWidget {
         if (conflict == null) return const SizedBox.shrink();
         final busy = controller.cloudBusy;
         final error = controller.cloudError;
+        final provider = controller.cloudProviderLabel;
         return AlertDialog(
           key: const Key('cloud-conflict-dialog'),
           title: const Text('Sync conflict'),
@@ -135,8 +136,8 @@ class CloudConflictDialog extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Both this device and Google Drive have changed since the '
+                Text(
+                  'Both this device and $provider have changed since the '
                   'last sync. Choose which copy to keep.',
                 ),
                 const SizedBox(height: 12),
@@ -151,7 +152,7 @@ class CloudConflictDialog extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   _detailLine(
-                    'Google Drive',
+                    provider,
                     conflict.remoteModified,
                     conflict.remoteSize,
                   ),
@@ -187,7 +188,7 @@ class CloudConflictDialog extends StatelessWidget {
             OutlinedButton(
               key: const Key('cloud-conflict-use-google-drive'),
               onPressed: busy ? null : () => _resolve(context, false),
-              child: const Text('Use Google Drive'),
+              child: Text('Use $provider'),
             ),
             FilledButton(
               key: const Key('cloud-conflict-use-device'),

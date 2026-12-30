@@ -9,7 +9,9 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFormLayout,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
+    QLineEdit,
     QMessageBox,
     QPushButton,
     QTabWidget,
@@ -20,6 +22,12 @@ from PySide6.QtWidgets import (
 from . import __app_name__, __version__, paths, theme, ui_common
 
 GITHUB_URL = "https://github.com/ThatPikaga/OpenAusBAS"
+BUYMEACOFFEE_URL = "https://www.buymeacoffee.com/pikaga"
+CLOUD_CHOICES = [
+    ("google", "Google Drive"),
+    ("dropbox", "Dropbox"),
+    ("nextcloud", "Nextcloud"),
+]
 ATO_BAS_URL = (
     "https://www.ato.gov.au/businesses-and-organisations/"
     "preparing-lodging-and-paying/business-activity-statements-bas"
@@ -59,6 +67,49 @@ class CloudConnectThread(QThread):
             email = client.connect(open_browser=True,
                                    oauth_config=self.oauth_config)
             self.done.emit(email, None)
+        except Exception as exc:                                # noqa: BLE001
+            self.done.emit(None, exc)
+
+
+class DropboxFinishThread(QThread):
+    """Exchange the Dropbox authorisation code off the UI thread."""
+
+    done = Signal(object, object)
+
+    def __init__(self, code, verifier, parent=None):
+        super().__init__(parent)
+        self.code = code
+        self.verifier = verifier
+
+    def run(self):
+        try:
+            from . import cloud_sync
+            client = cloud_sync.DropboxClient(paths.config_dir())
+            email = client.finish_connect(self.code, self.verifier)
+            self.done.emit(email, None)
+        except Exception as exc:                                # noqa: BLE001
+            self.done.emit(None, exc)
+
+
+class NextcloudConnectThread(QThread):
+    """Verify Nextcloud WebDAV credentials off the UI thread."""
+
+    done = Signal(object, object)
+
+    def __init__(self, server_url, username, password, parent=None):
+        super().__init__(parent)
+        self.server_url = server_url
+        self.username = username
+        self.password = password
+
+    def run(self):
+        try:
+            from . import cloud_sync
+            client = cloud_sync.NextcloudClient(paths.config_dir())
+            label = client.connect(
+                self.server_url, self.username, self.password
+            )
+            self.done.emit(label, None)
         except Exception as exc:                                # noqa: BLE001
             self.done.emit(None, exc)
 
@@ -171,6 +222,9 @@ class SettingsDialog(QDialog):
         self.github_link = _link_label(self._open_url)
         v.addWidget(self.github_link)
 
+        self.donate_link = _link_label(self._open_url)
+        v.addWidget(self.donate_link)
+
         self.ato_link = _link_label(self._open_url)
         v.addWidget(self.ato_link)
 
@@ -187,7 +241,7 @@ class SettingsDialog(QDialog):
         self.about_data = ui_common.muted_label(
             "Your data stays on this device. OpenAusBAS works offline and has "
             "no OpenAusBAS server or telemetry; nothing is uploaded unless you "
-            "choose to enable Google Drive sync.")
+            "choose to enable Google Drive, Dropbox or Nextcloud sync.")
         v.addWidget(self.about_data)
         v.addStretch(1)
         return page
@@ -198,6 +252,10 @@ class SettingsDialog(QDialog):
         self.github_link.setText(
             "Open source under the MIT License. GitHub: "
             f'<a href="{GITHUB_URL}" style="color: {link};">{GITHUB_URL}</a>')
+        self.donate_link.setText(
+            "Support OpenAusBAS: "
+            f'<a href="{BUYMEACOFFEE_URL}" style="color: {link};">'
+            "Buy me a coffee</a>")
         self.ato_link.setText(
             "ATO BAS guidance: "
             f'<a href="{ATO_BAS_URL}" style="color: {link};">'
@@ -210,10 +268,31 @@ class SettingsDialog(QDialog):
     def _cloud_tab(self):
         page = QWidget()
         v = QVBoxLayout(page)
+        info = self.app.cloud_status_info()
+        provider = info.get("provider") or "google"
+
+        provider_row = QHBoxLayout()
+        provider_row.addWidget(QLabel("Provider"))
+        self.cloud_provider_combo = QComboBox()
+        self.cloud_provider_combo.setObjectName("settingsCloudProvider")
+        for key, label in CLOUD_CHOICES:
+            self.cloud_provider_combo.addItem(label, key)
+        idx = self.cloud_provider_combo.findData(provider)
+        if idx >= 0:
+            self.cloud_provider_combo.setCurrentIndex(idx)
+        provider_row.addWidget(self.cloud_provider_combo, 1)
+        v.addLayout(provider_row)
+
         self.cloud_status = QLabel("")
         self.cloud_status.setWordWrap(True)
         self.cloud_status.setObjectName("sectionTitle")
         v.addWidget(self.cloud_status)
+
+        self.cloud_provider_fields = QWidget()
+        self.cloud_provider_layout = QVBoxLayout(self.cloud_provider_fields)
+        self.cloud_provider_layout.setContentsMargins(0, 0, 0, 0)
+        v.addWidget(self.cloud_provider_fields)
+        self._build_cloud_provider_fields(provider)
 
         self.cloud_auto = QCheckBox("Sync automatically")
         self.cloud_auto.setChecked(bool(getattr(self.app, "_cloud_auto_sync", True)))
@@ -236,18 +315,80 @@ class SettingsDialog(QDialog):
         row.addStretch(1)
         v.addLayout(row)
 
-        hint = ui_common.muted_label(
-            "Click Sign in with Google to open Google sign-in and the account "
-            "chooser in your browser, then approve Drive app data access. "
-            "Your records are stored in your own Google Drive appdata folder; "
-            "there is no OpenAusBAS server. The sign-in token stays in the "
-            "local config folder with user-only permissions. With automatic "
-            "sync on, the desktop app checks Google Drive at launch and "
-            "uploads after changes. Conflicts keep timestamped copies in the "
-            "backups folder.")
-        v.addWidget(hint)
+        self.cloud_provider_combo.currentIndexChanged.connect(
+            self._on_provider_changed
+        )
         v.addStretch(1)
         return page
+
+    def _build_cloud_provider_fields(self, provider):
+        layout = self.cloud_provider_layout
+        while layout.count():
+            item = layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+        if provider == "dropbox":
+            hint = ui_common.muted_label(
+                "Click Connect Dropbox, approve OpenAusBAS in your browser, "
+                "then paste the code Dropbox shows. The synced workbook lives "
+                "at /OpenAusBAS/openausbas-sync.qbs in your own Dropbox "
+                "(app folder or full Dropbox, depending on the app setup)."
+            )
+            layout.addWidget(hint)
+        elif provider == "nextcloud":
+            form = QFormLayout()
+            self.nextcloud_url = QLineEdit()
+            self.nextcloud_url.setObjectName("settingsNextcloudUrl")
+            self.nextcloud_user = QLineEdit()
+            self.nextcloud_user.setObjectName("settingsNextcloudUser")
+            self.nextcloud_pass = QLineEdit()
+            self.nextcloud_pass.setObjectName("settingsNextcloudPassword")
+            self.nextcloud_pass.setEchoMode(QLineEdit.EchoMode.Password)
+            try:
+                from . import cloud_sync
+                existing = cloud_sync.NextcloudClient(paths.config_dir())
+                self.nextcloud_url.setText(existing.server_url)
+                self.nextcloud_user.setText(existing.username)
+            except Exception:
+                pass
+            form.addRow("Server URL", self.nextcloud_url)
+            form.addRow("Username", self.nextcloud_user)
+            form.addRow("App password", self.nextcloud_pass)
+            layout.addLayout(form)
+            layout.addWidget(ui_common.muted_label(
+                "Use a Nextcloud app password (Settings \u2192 Security \u2192 "
+                "Devices & sessions), not your main account password. Files "
+                "sync to OpenAusBAS/openausbas-sync.qbs in your Nextcloud."
+            ))
+        else:
+            layout.addWidget(ui_common.muted_label(
+                "Click Sign in with Google to open Google sign-in and the "
+                "account chooser in your browser, then approve Drive app data "
+                "access. Your records are stored in your own Google Drive "
+                "appdata folder; there is no OpenAusBAS server. The sign-in "
+                "token stays in the local config folder with user-only "
+                "permissions. Conflicts keep timestamped copies in the backups "
+                "folder."
+            ))
+
+    def _provider_mode(self):
+        combo = getattr(self, "cloud_provider_combo", None)
+        if combo is None:
+            return "google"
+        return str(combo.currentData() or "google")
+
+    def _provider_label(self, provider=None):
+        key = provider or self._provider_mode()
+        return dict(CLOUD_CHOICES).get(key, "Google Drive")
+
+    def _on_provider_changed(self, *args):
+        provider = self._provider_mode()
+        setter = getattr(self.app, "set_cloud_provider", None)
+        if callable(setter):
+            setter(provider)
+        self._build_cloud_provider_fields(provider)
+        self._refresh_cloud_status()
 
     # ---- appearance ------------------------------------------------------
     def _preview_theme(self, *args):
@@ -283,55 +424,122 @@ class SettingsDialog(QDialog):
     # ---- cloud -----------------------------------------------------------
     def _refresh_cloud_status(self, extra=None):
         info = self.app.cloud_status_info()
+        provider = info.get("provider") or self._provider_mode()
+        label = info.get("label") or self._provider_label(provider)
         available = info.get("available", False)
         configured = info.get("configured", False)
         connected = info.get("connected", False)
         email = info.get("email")
         if not available:
             text = info.get("detail") or (
-                "Google Drive sync is unavailable. Install the cloud "
+                f"{label} sync is unavailable. Install the cloud "
                 "dependencies (see README) and restart.")
         elif connected:
-            text = "Connected to Google Drive"
+            text = f"Connected to {label}"
             if email:
                 text += f" ({email})"
         elif not configured:
-            text = ("Not connected \u2014 Sign in with Google is not configured "
-                    "in this build.")
+            if provider == "nextcloud":
+                text = (
+                    "Not connected \u2014 enter your Nextcloud server, "
+                    "username and app password."
+                )
+            elif provider == "google":
+                text = (
+                    "Not connected \u2014 Sign in with Google is not "
+                    "configured in this build."
+                )
+            else:
+                text = (
+                    f"Not connected \u2014 {label} is not configured in "
+                    "this build."
+                )
         else:
-            text = "Not connected to Google Drive"
+            text = f"Not connected to {label}"
         if extra:
             text += "\n" + str(extra)
         self.cloud_status.setText(text)
         busy = self._connect_thread is not None
+        connect_labels = {
+            "google": "Sign in with Google",
+            "dropbox": "Connect Dropbox",
+            "nextcloud": "Connect Nextcloud",
+        }
+        self.connect_btn.setText(connect_labels.get(provider, "Connect"))
         self.connect_btn.setEnabled(available and configured and not busy)
         self.sync_btn.setEnabled(available and connected and not busy)
         self.disconnect_btn.setEnabled(available and connected and not busy)
 
     def _on_connect(self):
-        config = self.app.cloud_oauth_config()
-        if not config.configured:
-            QMessageBox.information(
-                self, "Sign in with Google",
-                "Sign in with Google is not configured in this build.\n\n"
-                "Release builds must provide app OAuth credentials (see "
-                "README: Publisher setup).")
+        provider = self._provider_mode()
+        label = self._provider_label(provider)
+        if provider == "google":
+            config = self.app.cloud_oauth_config()
+            if not config.configured:
+                QMessageBox.information(
+                    self, "Sign in with Google",
+                    "Sign in with Google is not configured in this build.\n\n"
+                    "Release builds must provide app OAuth credentials (see "
+                    "README: Publisher setup).")
+                return
+            self._connect_thread = CloudConnectThread(config, self)
+            self._connect_thread.done.connect(self._connect_done)
+            self._refresh_cloud_status()
+            self.cloud_status.setText(
+                "Waiting for Google sign-in in your browser...")
+            self._connect_thread.start()
             return
-        self._connect_thread = CloudConnectThread(config, self)
-        self._connect_thread.done.connect(self._connect_done)
-        self._refresh_cloud_status()
-        self.cloud_status.setText(
-            "Waiting for Google sign-in in your browser...")
-        self._connect_thread.start()
+        if provider == "dropbox":
+            try:
+                from . import cloud_sync
+                client = cloud_sync.DropboxClient(paths.config_dir())
+                _url, verifier = client.begin_connect(open_browser=True)
+            except Exception as exc:                            # noqa: BLE001
+                QMessageBox.warning(
+                    self, label,
+                    f"Could not start {label} sign-in:\n{exc}")
+                self._refresh_cloud_status()
+                return
+            code, ok = QInputDialog.getText(
+                self, "Connect Dropbox",
+                "Approve OpenAusBAS in your browser, then paste the code "
+                "Dropbox shows:")
+            if not ok or not str(code).strip():
+                self._refresh_cloud_status("Dropbox sign-in cancelled.")
+                return
+            self._connect_thread = DropboxFinishThread(
+                str(code).strip(), verifier, self)
+            self._connect_thread.done.connect(self._connect_done)
+            self._refresh_cloud_status()
+            self.cloud_status.setText("Finishing Dropbox sign-in...")
+            self._connect_thread.start()
+            return
+        if provider == "nextcloud":
+            server = self.nextcloud_url.text().strip()
+            username = self.nextcloud_user.text().strip()
+            password = self.nextcloud_pass.text()
+            if not server or not username or not password:
+                QMessageBox.information(
+                    self, "Connect Nextcloud",
+                    "Enter the Nextcloud server URL, username and app "
+                    "password first.")
+                return
+            self._connect_thread = NextcloudConnectThread(
+                server, username, password, self)
+            self._connect_thread.done.connect(self._connect_done)
+            self._refresh_cloud_status()
+            self.cloud_status.setText("Connecting to Nextcloud...")
+            self._connect_thread.start()
 
     def _connect_done(self, email, error):
         self._connect_thread = None
+        label = self._provider_label()
         if error is not None:
             self._refresh_cloud_status("Connection failed: " + str(error))
-            QMessageBox.warning(self, "Google Drive",
-                                "Could not connect Google Drive:\n" + str(error))
+            QMessageBox.warning(self, label,
+                                f"Could not connect {label}:\n" + str(error))
             return
-        if email:
+        if email and hasattr(self.app, "save_cloud_email"):
             self.app.save_cloud_email(email)
         ok, message, _conflict = self.app.cloud_sync_now(manual=False)
         if ok:
@@ -340,21 +548,23 @@ class SettingsDialog(QDialog):
             self._refresh_cloud_status("Connected, but sync failed: " + message)
 
     def _on_sync_now(self):
-        self.cloud_status.setText("Syncing with Google Drive...")
+        label = self._provider_label()
+        self.cloud_status.setText(f"Syncing with {label}...")
         QApplication.processEvents()
         ok, message, conflict = self.app.cloud_sync_now(manual=True)
         self._refresh_cloud_status(message)
         if ok:
             if conflict:
                 message = message + "\n\nLocal copy saved to:\n" + conflict
-            QMessageBox.information(self, "Google Drive sync", message)
+            QMessageBox.information(self, f"{label} sync", message)
         else:
-            QMessageBox.warning(self, "Google Drive sync", message)
+            QMessageBox.warning(self, f"{label} sync", message)
 
     def _on_disconnect(self):
+        label = self._provider_label()
         ans = QMessageBox.question(
-            self, "Disconnect Google Drive",
-            "Disconnect Google Drive? The local sign-in token will be deleted; "
+            self, f"Disconnect {label}",
+            f"Disconnect {label}? The local sign-in token will be deleted; "
             "your data stays on this computer.")
         if ans != QMessageBox.StandardButton.Yes:
             return
@@ -366,8 +576,8 @@ class SettingsDialog(QDialog):
         if self._connect_thread is not None and self._connect_thread.isRunning():
             QMessageBox.information(
                 self, "Settings",
-                "Google sign-in is still in progress. Finish it in your browser "
-                "first.")
+                "A cloud sign-in is still in progress. Finish it in your "
+                "browser first.")
             return
         self.app.apply_settings(
             theme_name=self.theme_combo.currentData() or "classic",
@@ -382,8 +592,8 @@ class SettingsDialog(QDialog):
         if self._connect_thread is not None and self._connect_thread.isRunning():
             QMessageBox.information(
                 self, "Settings",
-                "Google sign-in is still in progress. Finish it in your browser "
-                "first.")
+                "A cloud sign-in is still in progress. Finish it in your "
+                "browser first.")
             return
         self.app.preview_theme(self._original_theme)
         self.app.preview_layout(self._original_layout)

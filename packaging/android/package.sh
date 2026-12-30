@@ -30,6 +30,9 @@ if [[ "$SKIP_BUILD" == 0 ]]; then
   if [[ -n "${GOOGLE_OAUTH_CLIENT_ID:-}" ]]; then
     DEFINES+=("--dart-define=GOOGLE_OAUTH_CLIENT_ID=$GOOGLE_OAUTH_CLIENT_ID")
   fi
+  if [[ -n "${DROPBOX_APP_KEY:-}" ]]; then
+    DEFINES+=("--dart-define=DROPBOX_APP_KEY=$DROPBOX_APP_KEY")
+  fi
   (cd "$MOBILE" && "$FLUTTER" pub get && "$FLUTTER" build apk --release --split-per-abi ${DEFINES[@]+"${DEFINES[@]}"})
 fi
 

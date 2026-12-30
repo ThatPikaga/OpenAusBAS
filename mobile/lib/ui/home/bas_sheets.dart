@@ -334,10 +334,8 @@ class _PaygSettingsState extends State<_PaygSettings> {
 
 /// Shown above the monthly cards. These figures are not part of the BAS.
 const String monthlyNote =
-    'IMPORTANT: The main BAS sheet only does quarterly Activity Statements. '
-    'This monthly view is for the small group of businesses that report GST '
-    'and/or PAYG withholding monthly. These monthly figures are not part of '
-    'the quarterly BAS. If you use them, add them to your own BAS manually.';
+    "Monthly figures aren't included in your quarterly BAS. If you report "
+    'monthly, use them as a guide and add them to your own BAS manually.';
 
 class _MonthlySummary extends StatefulWidget {
   final AppController controller;
@@ -404,31 +402,36 @@ class _MonthlySummaryState extends State<_MonthlySummary> {
         _monthBar(context, ws),
         const SizedBox(height: 12),
         SectionCard(
-          color: context.tint.warningBg,
           padding: const EdgeInsets.all(13),
-          child: Text(
-            monthlyNote,
-            key: const Key('monthly-note'),
-            style: context.text.bodySmall!.copyWith(
-              color: context.tint.warningFg,
-              fontSize: 11.5,
-            ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.info_outline,
+                size: 18,
+                color: context.scheme.primary,
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  monthlyNote,
+                  key: const Key('monthly-note'),
+                  style: context.text.bodySmall!.copyWith(fontSize: 11.5),
+                ),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 12),
         _MonthCard(
           key: ValueKey('monthly-gst-$_month'),
           title: 'GST Summary for $full',
-          background: context.tint.income,
-          head: context.tint.incomeHead,
           rows: rows(_gstRows),
         ),
         const SizedBox(height: 10),
         _MonthCard(
           key: ValueKey('monthly-payg-$_month'),
           title: 'PAYG Withholding for $full',
-          background: context.tint.wages,
-          head: context.tint.wagesHead,
           rows: rows(_paygRows),
         ),
         const SizedBox(height: 14),
@@ -515,23 +518,17 @@ class _MonthlySummaryState extends State<_MonthlySummary> {
 /// A read-only card of monthly figures: label, ATO code and value.
 class _MonthCard extends StatelessWidget {
   final String title;
-  final Color background;
-  final Color head;
   final List<(String, String, String)> rows;
 
   const _MonthCard({
     super.key,
     required this.title,
-    required this.background,
-    required this.head,
     required this.rows,
   });
 
   @override
   Widget build(BuildContext context) {
     return SectionCard(
-      color: background,
-      borderColor: head,
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

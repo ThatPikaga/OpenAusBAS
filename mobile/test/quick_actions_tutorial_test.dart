@@ -220,7 +220,7 @@ void main() {
       // The app is usable after the tour.
       await tester.tap(find.byIcon(Icons.list_alt_outlined));
       await tester.pumpAndSettle();
-      expect(find.text('Records'), findsWidgets);
+      expect(find.textContaining('Records'), findsWidgets);
     },
   );
 

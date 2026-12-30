@@ -7,7 +7,13 @@
 <p align="center">
   <b>Australian BAS, GST and PAYG bookkeeping for desktop, Android and the web.</b><br>
   Read, edit and calculate an Australian Business Activity Statement from your own <code>.qbs</code> file —
-  offline-first, no telemetry, and optional Google Drive sync between your computer and phone.
+  offline-first, no telemetry, and optional Google Drive, Dropbox or Nextcloud sync between your computer and phone.
+</p>
+
+<p align="center">
+  <a href="https://www.buymeacoffee.com/pikaga" target="_blank" rel="noopener">
+    <img src="https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20coffee&amp;emoji=&amp;slug=pikaga&amp;button_colour=FFDD00&amp;font_colour=000000&amp;font_family=Bree&amp;outline_colour=000000&amp;coffee_colour=ffffff" alt="Buy me a coffee" height="44">
+  </a>
 </p>
 
 <p align="center">
@@ -34,9 +40,9 @@
 > [!NOTE]
 > **Two apps, one ledger format.** OpenAusBAS Desktop (Python/PySide6) and OpenAusBAS Mobile
 > (Flutter for Android and the web/PWA) open the same `.qbs` SQLite workbook. Both work offline
-> by default, collect no telemetry and keep your records on your device. Optional Google Drive
-> sync shares one hidden `openausbas-sync.qbs` in your own Drive app-data folder — there is no
-> OpenAusBAS server or account.
+> by default, collect no telemetry and keep your records on your device. Optional cloud sync
+> (Google Drive, Dropbox or Nextcloud) shares one hidden `openausbas-sync.qbs` in your own
+> storage — there is no OpenAusBAS server or account.
 
 > [!WARNING]
 > **Not tax advice, and it does not lodge anything.** OpenAusBAS calculates and exports figures
@@ -54,7 +60,7 @@ TSV and HTML without a subscription, vendor account or internet connection for d
 | **Runs on** | Windows, macOS, Linux and FreeBSD | Android (APK) and any modern browser as an offline-first PWA |
 | **Built with** | Python 3.9+ and PySide6 / Qt 6 | Flutter / Dart |
 | **Best for** | Full BAS sheet, worksheet manager, detailed reports, CLI scripting and backups on your computer | Bookkeeping on your phone, receipt scanning and quick BAS/records/reports |
-| **Shared** | `.qbs` SQLite files, `rules.json` ATO rate table, optional Google Drive sync | Same |
+| **Shared** | `.qbs` SQLite files, `rules.json` ATO rate table, optional Google Drive / Dropbox / Nextcloud sync | Same |
 | **Detailed docs** | [`docs/DESKTOP.md`](docs/DESKTOP.md) | [`mobile/README.md`](mobile/README.md) |
 
 ```mermaid
@@ -63,8 +69,8 @@ flowchart LR
     qbs --> mobile["OpenAusBAS Mobile"]
     rules["rules.json<br/>(bundled ATO rate table)"] --> desktop
     rules --> mobile
-    desktop <-->|"optional Google Drive sync"| drive["openausbas-sync.qbs<br/>in your own Drive"]
-    mobile <-->|"optional Google Drive sync"| drive
+    desktop <-->|"optional cloud sync"| drive["openausbas-sync.qbs<br/>in your own cloud storage"]
+    mobile <-->|"optional cloud sync"| drive
     desktop --> out["BAS figures and exports<br/>PDF · CSV · TSV · HTML"]
     mobile --> out
     out --> lodge["you lodge at myGov<br/>or with your accountant"]
@@ -93,7 +99,7 @@ flowchart LR
     <td width="50%" valign="top">
       <h3>🔒 Local and private</h3>
       No account, no analytics and no OpenAusBAS server. The only network calls are optional
-      Google Drive sync, release update checks and ATO rate-table checks. Data, backups and
+      optional cloud sync (Google Drive, Dropbox or Nextcloud), release update checks and ATO rate-table checks. Data, backups and
       exports live in folders you choose.
     </td>
     <td width="50%" valign="top">
@@ -138,7 +144,7 @@ source installers.
 
 | System | File / link | Install / notes |
 |---|---|---|
-| **Android** | `OpenAusBAS-mobile-<ver>-android-arm64.apk`<br>`OpenAusBAS-mobile-<ver>-android-armv7.apk`<br>`OpenAusBAS-mobile-<ver>-android-x86_64.apk` | No Play Store listing. Download from the [latest release](https://github.com/ThatPikaga/OpenAusBAS/releases/latest) and allow installing from your browser/file manager. The `arm64` APK is for modern phones (arm64-v8a) |
+| **Android** | `OpenAusBAS-mobile-<ver>-android-arm64.apk`<br>`OpenAusBAS-mobile-<ver>-android-armv7.apk`<br>`OpenAusBAS-mobile-<ver>-android-x86_64.apk`<br>**F-Droid flavour:** `OpenAusBAS-mobile-<ver>-fdroid-android-arm64.apk` | No Play Store listing. Download from the [latest release](https://github.com/ThatPikaga/OpenAusBAS/releases/latest) and allow installing from your browser/file manager. The `arm64` APK is for modern phones (arm64-v8a). The **F-Droid flavour** is disconnected from Google (Dropbox/Nextcloud sync + Tesseract on-device OCR; see [`docs/FDROID.md`](docs/FDROID.md)) |
 | **Android** | [Hosted PWA](https://thatpikaga.github.io/OpenAusBAS/) | Open in Chrome on Android (menu → **Install app**) or Safari on iPhone/iPad (**Share → Add to Home Screen**); works offline after the first visit |
 | **Web / PWA** | `OpenAusBAS-<ver>-web.zip` | Static web bundle: unzip and serve the folder over HTTPS, or host it anywhere; also available from the [latest release](https://github.com/ThatPikaga/OpenAusBAS/releases/latest) |
 
@@ -194,7 +200,7 @@ warning, so check the SHA-256 above. Linux and FreeBSD packages are not code-sig
 
 OpenAusBAS Desktop is a native Python/PySide6 application for working with `.qbs` ledgers on a
 computer. It gives you the full BAS sheet, worksheet management, detailed records and reports,
-backups, optional Google Drive sync and an in-app updater.
+backups, optional cloud sync and an in-app updater.
 
 **Supported platforms:** Windows x64/arm64, macOS (Apple silicon and Intel), Linux x86_64/aarch64
 and FreeBSD x86_64/aarch64. See [Desktop downloads](#downloads) for packages and
@@ -235,7 +241,7 @@ and FreeBSD x86_64/aarch64. See [Desktop downloads](#downloads) for packages and
   optional online check with progress bar and green **✓ Up to Date** status.
 - **Data safety and backups** — the Python API is read-only by default; the GUI writes a
   timestamped SQLite snapshot to `backups/` before the first change and before destructive edits.
-- **Optional Google Drive sync** — single-click **Sign in with Google** syncs the same hidden
+- **Optional cloud sync** — **Sign in with Google**, **Connect Dropbox** or **Connect Nextcloud** syncs the same hidden
   `openausbas-sync.qbs` used by mobile, with conflict backup copies and no OpenAusBAS server.
 - **Updater with checksum verification** — checks GitHub releases on launch, downloads the
   matching package, verifies it against the release's `SHA256SUMS.txt` before installing, then
@@ -277,10 +283,10 @@ exports) are in [`docs/DESKTOP.md`](docs/DESKTOP.md#screenshots).
   Preferences live in `QSettings`.
 - **Backups:** automatic timestamped SQLite snapshots are written before the first edit and before
   destructive actions; manual backups and restore-with-safety-copy live under Settings → Data.
-- **Google Drive sync:** off until you click **Sign in with Google** in Settings → Cloud Backup.
+- **Cloud sync:** off until you connect Google Drive, Dropbox or Nextcloud in Settings → Cloud Backup.
   Desktop and mobile share one hidden `openausbas-sync.qbs` in your Drive's private app-data
   folder. If both sides changed, the app asks which copy to keep and saves the other as a
-  timestamped backup first. See [`docs/DESKTOP.md`](docs/DESKTOP.md#google-drive-sync) and
+  timestamped backup first. See [`docs/DESKTOP.md`](docs/DESKTOP.md#cloud-sync-google-drive-dropbox-and-nextcloud) and
   [`mobile/docs/CLOUD_SYNC.md`](mobile/docs/CLOUD_SYNC.md).
 - **Command line:** the BAS engine, data layer, CSV/HTML/PDF writers and CLI use only the Python
   standard library; see [`docs/DESKTOP.md`](docs/DESKTOP.md#command-line).
@@ -336,7 +342,7 @@ any modern browser as an installable offline-first PWA.
 - **Rates** — online ATO rate-table check on launch and on demand, with download progress, green
   **Up to Date** tick and bundled offline fallback.
 - **Data and sync** — real `.qbs` files, automatic timestamped backups, import/export, data-health
-  checks, and optional single-click Google Drive sync through the same hidden `openausbas-sync.qbs`
+  checks, and optional Google Drive / Dropbox / Nextcloud sync through the same hidden `openausbas-sync.qbs`
   file used by desktop, with conflict resolution.
 - **Tutorial and appearance** — 30-step / 7-chapter interactive, non-blocking guided tour with
   animated fake-tap indicators; tap the real highlighted controls to advance, with wrong taps
@@ -348,7 +354,7 @@ Captured from the web/PWA build with the invented demo data (393×851 phone view
 
 <table>
   <tr>
-    <td width="33%" align="center"><img src="mobile/docs/screenshots/bas.png" alt="Mobile BAS screen with Reporting option and My BAS Form pickers above GST and PAYG cards" width="240"><br><sub><b>BAS</b> — reporting option, form picker and GST/PAYG cards</sub></td>
+    <td width="33%" align="center"><img src="mobile/docs/screenshots/bas.png" alt="Mobile BAS screen leading with amount to pay, period chips and a combined Reporting option and form row" width="240"><br><sub><b>BAS</b> — amount to pay, periods, quick actions and combined option/form row</sub></td>
     <td width="33%" align="center"><img src="mobile/docs/screenshots/records.png" alt="Mobile Records screen listing income transactions" width="240"><br><sub><b>Records</b> — income, expenses and wages with filters and totals</sub></td>
     <td width="33%" align="center"><img src="mobile/docs/screenshots/reports.png" alt="Mobile Reports screen with profit and loss" width="240"><br><sub><b>Reports</b> — category/P&amp;L tables with PDF, CSV and TSV export</sub></td>
   </tr>
@@ -358,9 +364,9 @@ Captured from the web/PWA build with the invented demo data (393×851 phone view
     <td width="33%" align="center"><img src="mobile/docs/screenshots/wages.png" alt="Mobile Add wage form showing PAYG Tax Withheld, Withheld No ABN and Withheld Other" width="240"><br><sub><b>Wages</b> — withheld types, super and repeats</sub></td>
   </tr>
   <tr>
-    <td width="33%" align="center"><img src="mobile/docs/screenshots/rates.png" alt="Mobile Settings ATO rates card with GST and super rates and Up to Date tick" width="240"><br><sub><b>ATO rates</b> — checked date, rates and Up to Date tick</sub></td>
+    <td width="33%" align="center"><img src="mobile/docs/screenshots/rates.png" alt="Mobile Settings Rates card with GST and super rates and Up to Date tick" width="240"><br><sub><b>Rates</b> — checked date, rates and Up to Date tick</sub></td>
     <td width="33%" align="center"><img src="mobile/docs/screenshots/categories.png" alt="Mobile Categories sheet with search field" width="240"><br><sub><b>Categories</b> — search, edit and add categories and employees</sub></td>
-    <td width="33%" align="center"><img src="mobile/docs/screenshots/settings-cloud.png" alt="Mobile Settings screen showing cloud backup controls" width="240"><br><sub><b>Cloud backup</b> — opt-in Google Drive sync</sub></td>
+    <td width="33%" align="center"><img src="mobile/docs/screenshots/settings-cloud.png" alt="Mobile Settings screen showing cloud backup controls" width="240"><br><sub><b>Cloud backup</b> — opt-in Google Drive, Dropbox or Nextcloud sync</sub></td>
   </tr>
 </table>
 

@@ -104,6 +104,13 @@ def _pending_publication(url):
         or url.rstrip("/") == "https://thatpikaga.github.io/OpenAusBAS"
     )
 
+
+def _bot_protected(url):
+    """Donation/payment hosts that block command-line link checkers."""
+    return url.startswith("https://www.buymeacoffee.com/") or url.startswith(
+        "https://buymeacoffee.com/"
+    )
+
 def main():
     offline = "--offline" in sys.argv
     text = README.read_text(encoding="utf-8")
@@ -129,6 +136,9 @@ def main():
             ok, detail = check_web(target)
             if not ok and _pending_publication(target):
                 notes.append(f"{kind} {target}: {detail} (not published yet)")
+                continue
+            if not ok and detail == "HTTP 403" and _bot_protected(target):
+                notes.append(f"{kind} {target}: {detail} (bot-protected)")
                 continue
             (notes if ok else failures).append(f"{kind} {target}: {detail}")
             continue

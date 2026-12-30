@@ -1,22 +1,88 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart' show AssetBundle, rootBundle;
-import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 
 import '../data/platform/fs.dart';
+import 'cloud_errors.dart';
 import '../data/qbs_database.dart';
 
-const String driveAppDataScope =
-    'https://www.googleapis.com/auth/drive.appdata';
+export 'cloud_errors.dart' show CloudSyncException;
+export 'google_drive_auth.dart' show CloudAuthSession, GoogleDriveAuth;
+
 const String syncFileName = 'openausbas-sync.qbs';
 const String defaultGoogleClientId = String.fromEnvironment(
   'GOOGLE_OAUTH_CLIENT_ID',
 );
 const String googleAuthAssetPath = 'assets/google_auth.json';
+const bool fdroidBuild = bool.fromEnvironment('FDROID_BUILD');
+const String googleDriveProvider = 'google';
+const String dropboxProvider = 'dropbox';
+const String nextcloudProvider = 'nextcloud';
+const Map<String, String> cloudProviderLabels = {
+  googleDriveProvider: 'Google Drive',
+  dropboxProvider: 'Dropbox',
+  nextcloudProvider: 'Nextcloud',
+};
+const List<String> cloudProviderOrder = [
+  googleDriveProvider,
+  dropboxProvider,
+  nextcloudProvider,
+];
+List<String> get availableCloudProviders => fdroidBuild
+    ? const [dropboxProvider, nextcloudProvider]
+    : cloudProviderOrder;
+String cloudProviderDisplayName(String provider) =>
+    cloudProviderLabels[provider] ?? 'Google Drive';
+const String defaultDropboxAppKey = String.fromEnvironment('DROPBOX_APP_KEY');
+const String dropboxAuthAssetPath = 'assets/dropbox_auth.json';
+const String dropboxRemoteFolder = '/OpenAusBAS';
+const String dropboxRemotePath = '/OpenAusBAS/$syncFileName';
+const String nextcloudRemoteFolder = 'OpenAusBAS';
+const String nextcloudRemotePath = 'OpenAusBAS/$syncFileName';
+
+/// App-owned Dropbox app key (PKCE: no secret is needed).
+class DropboxAuthConfig {
+  final String appKey;
+
+  const DropboxAuthConfig({required this.appKey});
+
+  bool get isConfigured => appKey.trim().isNotEmpty;
+
+  factory DropboxAuthConfig.fromJsonString(String json) {
+    try {
+      final decoded = jsonDecode(json);
+      if (decoded is Map) {
+        final installed = decoded['installed'];
+        final source = installed is Map ? installed : decoded;
+        final key = (source['app_key'] ?? source['client_id'] ?? '')
+            .toString()
+            .trim();
+        return DropboxAuthConfig(appKey: key);
+      }
+    } catch (_) {
+      // Malformed JSON is treated as unconfigured.
+    }
+    return const DropboxAuthConfig(appKey: '');
+  }
+
+  static Future<DropboxAuthConfig> load({AssetBundle? bundle}) async {
+    final fromEnvironment = defaultDropboxAppKey.trim();
+    if (fromEnvironment.isNotEmpty) {
+      return DropboxAuthConfig(appKey: fromEnvironment);
+    }
+    try {
+      final text = await (bundle ?? rootBundle).loadString(dropboxAuthAssetPath);
+      return DropboxAuthConfig.fromJsonString(text);
+    } catch (_) {
+      return const DropboxAuthConfig(appKey: '');
+    }
+  }
+}
 
 /// App-owned Google OAuth client configuration.
 ///
@@ -87,15 +153,6 @@ class GoogleAuthConfig {
   }
 }
 
-/// A readable failure from cloud sync or Google authentication.
-class CloudSyncException implements Exception {
-  final String message;
-  const CloudSyncException(this.message);
-
-  @override
-  String toString() => message;
-}
-
 /// Metadata for the hidden ledger file in Google Drive's appDataFolder.
 class RemoteFile {
   final String id;
@@ -119,6 +176,605 @@ abstract class CloudDrive {
   Future<RemoteFile?> find();
   Future<Uint8List> download(String fileId);
   Future<RemoteFile> upload(Uint8List bytes, {RemoteFile? existing});
+}
+
+String _base64UrlNoPad(List<int> bytes) =>
+    base64Url.encode(bytes).replaceAll('=', '');
+
+String generateDropboxCodeVerifier() {
+  const chars =
+      'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';
+  final random = math.Random.secure();
+  return List.generate(
+    64,
+    (_) => chars[random.nextInt(chars.length)],
+  ).join();
+}
+
+Uri dropboxAuthorizeUri(String appKey, String verifier) {
+  final challenge = _base64UrlNoPad(
+    sha256.convert(utf8.encode(verifier)).bytes,
+  );
+  return Uri.https('www.dropbox.com', '/oauth2/authorize', {
+    'client_id': appKey,
+    'response_type': 'code',
+    'token_access_type': 'offline',
+    'code_challenge': challenge,
+    'code_challenge_method': 'S256',
+  });
+}
+
+String _dropboxErrorText(http.Response response) {
+  try {
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    if (decoded is Map) {
+      final detail =
+          decoded['error_description'] ??
+          decoded['error_summary'] ??
+          decoded['error'];
+      if (detail is String && detail.isNotEmpty) return detail;
+      if (detail != null) return detail.toString();
+    }
+  } catch (_) {
+    // Fall through to status text.
+  }
+  final body = utf8.decode(response.bodyBytes, allowMalformed: true).trim();
+  if (body.isNotEmpty) {
+    return body.length > 300 ? body.substring(0, 300) : body;
+  }
+  return 'HTTP ${response.statusCode}';
+}
+
+class DropboxTokens {
+  final String accessToken;
+  final String refreshToken;
+  final DateTime? expiresAt;
+  final String accountId;
+  final String? email;
+  final String? displayName;
+
+  const DropboxTokens({
+    required this.accessToken,
+    required this.refreshToken,
+    this.expiresAt,
+    this.accountId = '',
+    this.email,
+    this.displayName,
+  });
+}
+
+Future<DropboxTokens> exchangeDropboxCode({
+  required String appKey,
+  required String code,
+  required String verifier,
+  http.Client? httpClient,
+}) async {
+  final client = httpClient ?? http.Client();
+  final ownsClient = httpClient == null;
+  try {
+    final response = await client
+        .post(
+          Uri.parse('https://api.dropboxapi.com/oauth2/token'),
+          headers: const {
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+          body: {
+            'client_id': appKey,
+            'code': code.trim(),
+            'code_verifier': verifier,
+            'grant_type': 'authorization_code',
+          },
+        )
+        .timeout(const Duration(seconds: 30));
+    if (response.statusCode != 200) {
+      throw CloudSyncException(
+        'Dropbox sign-in failed: ${_dropboxErrorText(response)}',
+      );
+    }
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    if (decoded is! Map || decoded['access_token'] == null) {
+      throw const CloudSyncException(
+        'Dropbox sign-in did not return an access token.',
+      );
+    }
+    final expiresIn = int.tryParse('${decoded['expires_in'] ?? ''}');
+    return DropboxTokens(
+      accessToken: decoded['access_token'].toString(),
+      refreshToken: (decoded['refresh_token'] ?? '').toString(),
+      expiresAt: expiresIn == null
+          ? null
+          : DateTime.now().toUtc().add(Duration(seconds: expiresIn)),
+      accountId: (decoded['account_id'] ?? '').toString(),
+    );
+  } on TimeoutException {
+    throw const CloudSyncException('Dropbox sign-in timed out.');
+  } catch (error) {
+    if (error is CloudSyncException) rethrow;
+    throw CloudSyncException('Dropbox sign-in failed: $error');
+  } finally {
+    if (ownsClient) client.close();
+  }
+}
+
+typedef DropboxTokenCallback =
+    Future<void> Function(
+      String accessToken,
+      String refreshToken,
+      DateTime? expiresAt,
+    );
+
+/// Dropbox API v2 client with PKCE/refresh-token support.
+class DropboxClient implements CloudDrive {
+  static final Uri _tokenUri = Uri.parse(
+    'https://api.dropboxapi.com/oauth2/token',
+  );
+  static final Uri _apiBase = Uri.parse('https://api.dropboxapi.com/2');
+  static final Uri _contentBase = Uri.parse(
+    'https://content.dropboxapi.com/2',
+  );
+
+  final String appKey;
+  final http.Client _http;
+  final DropboxTokenCallback? onTokensChanged;
+  String _accessToken;
+  String _refreshToken;
+  DateTime? _expiresAt;
+
+  DropboxClient({
+    required this.appKey,
+    required String accessToken,
+    required String refreshToken,
+    DateTime? expiresAt,
+    http.Client? httpClient,
+    this.onTokensChanged,
+  }) : _accessToken = accessToken,
+       _refreshToken = refreshToken,
+       _expiresAt = expiresAt,
+       _http = httpClient ?? http.Client();
+
+  Future<void> _ensureToken({bool force = false}) async {
+    final expires = _expiresAt;
+    if (!force &&
+        _accessToken.isNotEmpty &&
+        (expires == null ||
+            expires.isAfter(
+              DateTime.now().toUtc().add(const Duration(seconds: 60)),
+            ))) {
+      return;
+    }
+    if (_refreshToken.isEmpty || appKey.isEmpty) {
+      throw const CloudSyncException(
+        'Dropbox session expired. Please reconnect.',
+      );
+    }
+    final response = await _http
+        .post(
+          _tokenUri,
+          headers: const {
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+          body: {
+            'client_id': appKey,
+            'refresh_token': _refreshToken,
+            'grant_type': 'refresh_token',
+          },
+        )
+        .timeout(const Duration(seconds: 30));
+    if (response.statusCode != 200) {
+      throw const CloudSyncException(
+        'Dropbox session expired. Please reconnect.',
+      );
+    }
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    if (decoded is! Map || decoded['access_token'] == null) {
+      throw const CloudSyncException(
+        'Dropbox session expired. Please reconnect.',
+      );
+    }
+    _accessToken = decoded['access_token'].toString();
+    if ((decoded['refresh_token'] ?? '').toString().isNotEmpty) {
+      _refreshToken = decoded['refresh_token'].toString();
+    }
+    final expiresIn = int.tryParse('${decoded['expires_in'] ?? ''}');
+    _expiresAt = expiresIn == null
+        ? null
+        : DateTime.now().toUtc().add(Duration(seconds: expiresIn));
+    await onTokensChanged?.call(_accessToken, _refreshToken, _expiresAt);
+  }
+
+  Future<http.Response> _send(
+    String method,
+    Uri uri, {
+    Map<String, String>? headers,
+    List<int>? body,
+    bool content = false,
+    bool retry = true,
+  }) async {
+    await _ensureToken();
+    final merged = <String, String>{
+      'Authorization': 'Bearer $_accessToken',
+      ...?headers,
+    };
+    if (!content && !merged.containsKey('Content-Type')) {
+      merged['Content-Type'] = 'application/json';
+    }
+    http.Response response;
+    try {
+      final request = http.Request(method, uri)..headers.addAll(merged);
+      if (body != null) request.bodyBytes = body;
+      final streamed = await _http
+          .send(request)
+          .timeout(const Duration(seconds: 60));
+      response = await http.Response.fromStream(streamed);
+    } on TimeoutException {
+      throw const CloudSyncException('Dropbox request timed out.');
+    } catch (error) {
+      throw CloudSyncException('Dropbox request failed: $error');
+    }
+    if (response.statusCode == 401 && retry) {
+      await _ensureToken(force: true);
+      return _send(
+        method,
+        uri,
+        headers: headers,
+        body: body,
+        content: content,
+        retry: false,
+      );
+    }
+    return response;
+  }
+
+  Uri _api(String path) => _apiBase.replace(path: '${_apiBase.path}$path');
+  Uri _content(String path) =>
+      _contentBase.replace(path: '${_contentBase.path}$path');
+
+  @override
+  Future<RemoteFile?> find() async {
+    final response = await _send(
+      'POST',
+      _api('/files/get_metadata'),
+      body: utf8.encode(jsonEncode({'path': dropboxRemotePath})),
+    );
+    if (response.statusCode == 409 &&
+        utf8
+            .decode(response.bodyBytes, allowMalformed: true)
+            .contains('path/not_found')) {
+      return null;
+    }
+    if (response.statusCode != 200) {
+      throw CloudSyncException(
+        'Dropbox request failed: ${_dropboxErrorText(response)}',
+      );
+    }
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    if (decoded is! Map) {
+      throw const CloudSyncException('Unexpected response from Dropbox.');
+    }
+    final rawTime = decoded['server_modified'] ?? decoded['client_modified'];
+    final rawSize = decoded['size'];
+    return RemoteFile(
+      id: dropboxRemotePath,
+      name: syncFileName,
+      modifiedTime: rawTime is String
+          ? DateTime.tryParse(rawTime)?.toUtc()
+          : null,
+      md5Checksum: decoded['content_hash']?.toString(),
+      size: rawSize is num
+          ? rawSize.toInt()
+          : int.tryParse(rawSize?.toString() ?? ''),
+    );
+  }
+
+  @override
+  Future<Uint8List> download(String fileId) async {
+    final path = fileId.startsWith('/') ? fileId : dropboxRemotePath;
+    final arg = jsonEncode({'path': path});
+    final response = await _send(
+      'POST',
+      _content('/files/download'),
+      headers: {'Dropbox-API-Arg': arg},
+      content: true,
+    );
+    if (response.statusCode != 200) {
+      throw CloudSyncException(
+        'Dropbox download failed: ${_dropboxErrorText(response)}',
+      );
+    }
+    return response.bodyBytes;
+  }
+
+  @override
+  Future<RemoteFile> upload(Uint8List bytes, {RemoteFile? existing}) async {
+    final folderResponse = await _send(
+      'POST',
+      _api('/files/create_folder_v2'),
+      body: utf8.encode(
+        jsonEncode({'path': dropboxRemoteFolder, 'autorename': false}),
+      ),
+    );
+    if (folderResponse.statusCode != 200 &&
+        folderResponse.statusCode != 409) {
+      throw CloudSyncException(
+        'Dropbox folder creation failed: ${_dropboxErrorText(folderResponse)}',
+      );
+    }
+    final arg = jsonEncode({
+      'path': dropboxRemotePath,
+      'mode': 'overwrite',
+      'autorename': false,
+      'mute': true,
+    });
+    final response = await _send(
+      'POST',
+      _content('/files/upload'),
+      headers: {
+        'Dropbox-API-Arg': arg,
+        'Content-Type': 'application/octet-stream',
+      },
+      body: bytes,
+      content: true,
+    );
+    if (response.statusCode != 200) {
+      throw CloudSyncException(
+        'Dropbox upload failed: ${_dropboxErrorText(response)}',
+      );
+    }
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    final modified = decoded is Map
+        ? decoded['server_modified'] ?? decoded['client_modified']
+        : null;
+    final size = decoded is Map ? decoded['size'] : null;
+    return RemoteFile(
+      id: dropboxRemotePath,
+      name: syncFileName,
+      modifiedTime: modified is String
+          ? DateTime.tryParse(modified)?.toUtc()
+          : DateTime.now().toUtc(),
+      size: size is num ? size.toInt() : bytes.length,
+    );
+  }
+
+  Future<String?> getCurrentAccountLabel() async {
+    try {
+      final response = await _send(
+        'POST',
+        _api('/users/get_current_account'),
+        body: utf8.encode('null'),
+      );
+      if (response.statusCode != 200) return null;
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      if (decoded is! Map) return null;
+      final email = decoded['email']?.toString();
+      final name = decoded['name'];
+      final display = name is Map ? name['display_name']?.toString() : null;
+      return (email != null && email.isNotEmpty)
+          ? email
+          : (display != null && display.isNotEmpty ? display : null);
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+/// Nextcloud WebDAV sync client using an app password.
+class NextcloudClient implements CloudDrive {
+  final http.Client _http;
+  final String serverUrl;
+  final String username;
+  final String password;
+
+  NextcloudClient({
+    required String serverUrl,
+    required this.username,
+    required this.password,
+    http.Client? httpClient,
+  }) : serverUrl = normalizeServer(serverUrl),
+       _http = httpClient ?? http.Client();
+
+  static String normalizeServer(String value) {
+    var text = value.trim();
+    while (text.endsWith('/')) {
+      text = text.substring(0, text.length - 1);
+    }
+    if (text.isNotEmpty && !text.contains('://')) text = 'https://$text';
+    return text;
+  }
+
+  String get displayName {
+    final host = Uri.tryParse(serverUrl)?.host ?? serverUrl;
+    return '$username @ $host';
+  }
+
+  Map<String, String> _headers([Map<String, String>? extra]) => {
+    'Authorization':
+        'Basic ${base64Encode(utf8.encode('$username:$password'))}',
+    ...?extra,
+  };
+
+  Uri _davUri(String relative) {
+    final base = Uri.parse(serverUrl);
+    final basePath = base.path.endsWith('/')
+        ? base.path.substring(0, base.path.length - 1)
+        : base.path;
+    final user = Uri.encodeComponent(username);
+    final rel = relative
+        .split('/')
+        .where((part) => part.isNotEmpty)
+        .map(Uri.encodeComponent)
+        .join('/');
+    final path = rel.isEmpty
+        ? '$basePath/remote.php/dav/files/$user/'
+        : '$basePath/remote.php/dav/files/$user/$rel';
+    return Uri.parse('${base.scheme}://${base.authority}$path');
+  }
+
+  Future<http.Response> _send(
+    String method,
+    Uri uri, {
+    List<int>? body,
+    Map<String, String>? headers,
+  }) async {
+    try {
+      final request = http.Request(method, uri)
+        ..headers.addAll(_headers(headers));
+      if (body != null) request.bodyBytes = body;
+      final streamed = await _http
+          .send(request)
+          .timeout(const Duration(seconds: 60));
+      return await http.Response.fromStream(streamed);
+    } on TimeoutException {
+      throw const CloudSyncException('Nextcloud request timed out.');
+    } catch (error) {
+      throw CloudSyncException('Nextcloud request failed: $error');
+    }
+  }
+
+  String _bodyPreview(http.Response response) {
+    final text = utf8
+        .decode(response.bodyBytes, allowMalformed: true)
+        .trim();
+    return text.length > 300 ? text.substring(0, 300) : text;
+  }
+
+  Future<void> verify() async {
+    final response = await _send(
+      'PROPFIND',
+      _davUri(''),
+      body: utf8.encode(
+        '<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop>'
+        '<d:resourcetype/></d:prop></d:propfind>',
+      ),
+      headers: const {
+        'Depth': '0',
+        'Content-Type': 'application/xml; charset=utf-8',
+      },
+    );
+    if (response.statusCode != 200 && response.statusCode != 207) {
+      throw CloudSyncException(
+        'Nextcloud sign-in failed (${response.statusCode}): '
+        '${_bodyPreview(response)}',
+      );
+    }
+  }
+
+  @override
+  Future<RemoteFile?> find() async {
+    final response = await _send(
+      'PROPFIND',
+      _davUri(nextcloudRemotePath),
+      body: utf8.encode(
+        '<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop>'
+        '<d:getlastmodified/><d:getcontentlength/></d:prop></d:propfind>',
+      ),
+      headers: const {
+        'Depth': '0',
+        'Content-Type': 'application/xml; charset=utf-8',
+      },
+    );
+    if (response.statusCode == 404) return null;
+    if (response.statusCode != 200 && response.statusCode != 207) {
+      throw CloudSyncException(
+        'Nextcloud request failed (${response.statusCode}): '
+        '${_bodyPreview(response)}',
+      );
+    }
+    final xml = utf8.decode(response.bodyBytes, allowMalformed: true);
+    final modified = _xmlTag(xml, 'getlastmodified');
+    final size = int.tryParse(_xmlTag(xml, 'getcontentlength'));
+    return RemoteFile(
+      id: nextcloudRemotePath,
+      name: syncFileName,
+      modifiedTime: modified.isEmpty ? null : _parseHttpDate(modified),
+      size: size,
+    );
+  }
+
+  @override
+  Future<Uint8List> download(String fileId) async {
+    final response = await _send('GET', _davUri(nextcloudRemotePath));
+    if (response.statusCode != 200) {
+      throw CloudSyncException(
+        'Nextcloud download failed (${response.statusCode}): '
+        '${_bodyPreview(response)}',
+      );
+    }
+    return response.bodyBytes;
+  }
+
+  @override
+  Future<RemoteFile> upload(Uint8List bytes, {RemoteFile? existing}) async {
+    final folder = await _send('MKCOL', _davUri(nextcloudRemoteFolder));
+    if (![200, 201, 204, 405, 409].contains(folder.statusCode)) {
+      throw CloudSyncException(
+        'Nextcloud folder creation failed (${folder.statusCode}): '
+        '${_bodyPreview(folder)}',
+      );
+    }
+    final response = await _send(
+      'PUT',
+      _davUri(nextcloudRemotePath),
+      body: bytes,
+      headers: const {'Content-Type': 'application/octet-stream'},
+    );
+    if (![200, 201, 204].contains(response.statusCode)) {
+      throw CloudSyncException(
+        'Nextcloud upload failed (${response.statusCode}): '
+        '${_bodyPreview(response)}',
+      );
+    }
+    return await find() ??
+        RemoteFile(
+          id: nextcloudRemotePath,
+          name: syncFileName,
+          modifiedTime: DateTime.now().toUtc(),
+          size: bytes.length,
+        );
+  }
+}
+
+String _xmlTag(String xml, String tag) {
+  final pattern = RegExp(
+    '<(?:[A-Za-z0-9_-]+:)?$tag[^>]*>([^<]+)</(?:[A-Za-z0-9_-]+:)?$tag>',
+    caseSensitive: false,
+  );
+  final match = pattern.firstMatch(xml);
+  return match?.group(1)?.trim() ?? '';
+}
+
+DateTime? _parseHttpDate(String value) {
+  const months = {
+    'jan': 1,
+    'feb': 2,
+    'mar': 3,
+    'apr': 4,
+    'may': 5,
+    'jun': 6,
+    'jul': 7,
+    'aug': 8,
+    'sep': 9,
+    'oct': 10,
+    'nov': 11,
+    'dec': 12,
+  };
+  final rfc = RegExp(
+    r'^[A-Za-z]{3},\s+(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\s+'
+    r'(\d{2}):(\d{2}):(\d{2})\s+GMT$',
+  ).firstMatch(value.trim());
+  if (rfc != null) {
+    final month = months[rfc.group(2)!.toLowerCase()];
+    if (month != null) {
+      return DateTime.utc(
+        int.parse(rfc.group(3)!),
+        month,
+        int.parse(rfc.group(1)!),
+        int.parse(rfc.group(4)!),
+        int.parse(rfc.group(5)!),
+        int.parse(rfc.group(6)!),
+      );
+    }
+  }
+  return DateTime.tryParse(value.trim())?.toUtc();
 }
 
 /// Last-known sync markers stored in config.json.
@@ -190,6 +846,7 @@ class CloudSyncEngine {
   final String localPath;
   final String backupsDir;
   final String tempDir;
+  final String providerName;
 
   /// A hook used by AppController to obtain a consistent SQLite snapshot for
   /// uploads (VACUUM INTO). Falls back to the live file bytes in tests.
@@ -210,6 +867,7 @@ class CloudSyncEngine {
     this.uploadSnapshot,
     this.beforeReplace,
     DateTime Function()? now,
+    this.providerName = 'Google Drive',
   }) : now = now ?? DateTime.now;
 
   Future<SyncResult> sync({String? remoteTime, String? localHash}) async {
@@ -238,7 +896,7 @@ class CloudSyncEngine {
         localHash: currentHash!,
         existing: null,
         action: SyncAction.upload,
-        message: 'Uploaded local ledger to Google Drive',
+        message: 'Uploaded local ledger to $providerName',
       );
     }
 
@@ -247,7 +905,7 @@ class CloudSyncEngine {
       final downloaded = await _downloadAndReplace(remote);
       return SyncResult(
         action: SyncAction.download,
-        message: 'Downloaded ledger from Google Drive',
+        message: 'Downloaded ledger from $providerName',
         pulled: true,
         state: SyncState(
           remoteTime: _normalizeTime(remote.modifiedTime?.toIso8601String()),
@@ -279,7 +937,7 @@ class CloudSyncEngine {
       final downloaded = await _downloadAndReplace(remote);
       return SyncResult(
         action: SyncAction.download,
-        message: 'Downloaded changes from Google Drive',
+        message: 'Downloaded changes from $providerName',
         pulled: true,
         state: SyncState(
           remoteTime: _normalizeTime(remote.modifiedTime?.toIso8601String()),
@@ -296,7 +954,7 @@ class CloudSyncEngine {
         localHash: currentLocalHash,
         existing: remote,
         action: SyncAction.upload,
-        message: 'Uploaded local changes to Google Drive',
+        message: 'Uploaded local changes to $providerName',
       );
     }
 
@@ -305,7 +963,8 @@ class CloudSyncEngine {
     // [resolve], which saves the losing copy to backups/ first.
     return SyncResult(
       action: SyncAction.conflict,
-      message: 'Both this device and Google Drive changed; choose which copy to keep',
+      message:
+          'Both this device and $providerName changed; choose which copy to keep',
       conflict: SyncConflict(
         localModified: _localModifiedTime(),
         localSize: localBytes.length,
@@ -347,8 +1006,8 @@ class CloudSyncEngine {
       if (remote != null) {
         final remoteBytes = await drive.download(remote.id);
         if (remoteBytes.isEmpty) {
-          throw const CloudSyncException(
-            'The Google Drive copy is empty and could not be backed up',
+          throw CloudSyncException(
+            'The $providerName copy is empty and could not be backed up',
           );
         }
         // Losing remote copy is saved before uploading local.
@@ -361,8 +1020,8 @@ class CloudSyncEngine {
         existing: remote,
         action: SyncAction.conflict,
         message:
-            'Kept this device copy and uploaded it to Google Drive; '
-            'the previous Google Drive copy was saved to backups',
+            'Kept this device copy and uploaded it to $providerName; '
+            'the previous $providerName copy was saved to backups',
       );
       return SyncResult(
         action: result.action,
@@ -380,8 +1039,8 @@ class CloudSyncEngine {
       );
     }
     if (remote == null) {
-      throw const CloudSyncException(
-        'The Google Drive copy is no longer available; local data was left untouched',
+      throw CloudSyncException(
+        'The $providerName copy is no longer available; local data was left untouched',
       );
     }
     // Losing local copy is saved before downloading/replacing local.
@@ -390,7 +1049,7 @@ class CloudSyncEngine {
     return SyncResult(
       action: SyncAction.conflict,
       message:
-          'Kept the Google Drive copy and replaced this device copy; '
+          'Kept the $providerName copy and replaced this device copy; '
           'the previous local copy was saved to backups',
       pulled: true,
       conflictPath: localBackup,
@@ -430,8 +1089,8 @@ class CloudSyncEngine {
   Future<Uint8List> _downloadAndReplace(RemoteFile remote) async {
     final bytes = await drive.download(remote.id);
     if (bytes.isEmpty) {
-      throw const CloudSyncException(
-        'The Google Drive copy is empty; local data was left untouched',
+      throw CloudSyncException(
+        'The $providerName copy is empty; local data was left untouched',
       );
     }
 
@@ -455,7 +1114,7 @@ class CloudSyncEngine {
         QbsDatabase.inspect(fs, temp);
       } catch (error) {
         throw CloudSyncException(
-          'The Google Drive copy is not a valid OpenAusBAS ledger; '
+          'The $providerName copy is not a valid OpenAusBAS ledger; '
           'local data was left untouched',
         );
       }
@@ -520,155 +1179,6 @@ class CloudSyncEngine {
 
 /// Alias for callers that refer to the engine as [SyncEngine].
 typedef SyncEngine = CloudSyncEngine;
-
-/// Result of a Google sign-in attempt.
-class CloudAuthSession {
-  final String accessToken;
-  final String? email;
-  final String? displayName;
-
-  const CloudAuthSession({
-    required this.accessToken,
-    this.email,
-    this.displayName,
-  });
-}
-
-/// Thin wrapper around google_sign_in v6 so the rest of the app never touches
-/// the plugin directly.
-class GoogleDriveAuth {
-  GoogleSignIn? _signIn;
-  GoogleSignInAccount? _account;
-  String? _accessToken;
-  String? _email;
-
-  String? get email => _email;
-  String? get displayName => _account?.displayName;
-
-  GoogleSignIn _configure(String clientId) {
-    return GoogleSignIn(
-      clientId: kIsWeb ? clientId : null,
-      serverClientId: !kIsWeb ? clientId : null,
-      scopes: const [driveAppDataScope],
-    );
-  }
-
-  Future<CloudAuthSession> connect(String clientId) async {
-    final trimmed = clientId.trim();
-    if (trimmed.isEmpty) {
-      throw const CloudSyncException(
-        'Sign in with Google is not configured in this build.',
-      );
-    }
-    final signIn = _configure(trimmed);
-    _signIn = signIn;
-    final account = await signIn.signIn();
-    if (account == null) {
-      throw const CloudSyncException('Google sign-in was cancelled');
-    }
-    if (kIsWeb) {
-      // Google Identity Services on the web separates sign-in from OAuth
-      // scope grants, so explicitly ask for Drive appdata access from this
-      // user-initiated button press before reading the access token.
-      try {
-        final allowed = await signIn.canAccessScopes(const [driveAppDataScope]);
-        if (!allowed) {
-          final granted = await signIn.requestScopes(const [driveAppDataScope]);
-          if (!granted) {
-            throw const CloudSyncException(
-              'Google Drive permission was not granted',
-            );
-          }
-        }
-      } on CloudSyncException {
-        rethrow;
-      } catch (_) {
-        // Older/custom web builds may grant the scope during sign-in.
-      }
-    }
-    return _completeSignIn(account);
-  }
-
-  Future<CloudAuthSession?> restoreSilently(String clientId) async {
-    final trimmed = clientId.trim();
-    if (trimmed.isEmpty) return null;
-    final signIn = _configure(trimmed);
-    _signIn = signIn;
-    final account = await signIn.signInSilently();
-    if (account == null) {
-      _account = null;
-      _accessToken = null;
-      return null;
-    }
-    return _completeSignIn(account);
-  }
-
-  Future<CloudAuthSession> _completeSignIn(GoogleSignInAccount account) async {
-    _account = account;
-    final authentication = await account.authentication;
-    final token = authentication.accessToken;
-    if (token == null || token.isEmpty) {
-      _accessToken = null;
-      throw const CloudSyncException(
-        'Google sign-in did not return an access token',
-      );
-    }
-    _accessToken = token;
-    final email = account.email.trim();
-    _email = email.isNotEmpty ? email : account.displayName;
-    return CloudAuthSession(
-      accessToken: token,
-      email: _email,
-      displayName: account.displayName,
-    );
-  }
-
-  /// Returns a cached token unless [forceRefresh] is needed after a 401.
-  Future<String?> accessToken({bool forceRefresh = false}) async {
-    if (!forceRefresh && _accessToken != null && _accessToken!.isNotEmpty) {
-      return _accessToken;
-    }
-    final signIn = _signIn;
-    var account = _account;
-    if (signIn == null || account == null) return _accessToken;
-    try {
-      if (forceRefresh) {
-        try {
-          await account.clearAuthCache();
-        } catch (_) {
-          // Continue and reacquire a fresh account token below.
-        }
-        final refreshed = await signIn.signInSilently();
-        if (refreshed != null) {
-          _account = refreshed;
-          account = refreshed;
-        }
-      }
-      final authentication = await account.authentication;
-      final token = authentication.accessToken;
-      if (token == null || token.isEmpty) {
-        if (forceRefresh) _accessToken = null;
-        return null;
-      }
-      _accessToken = token;
-      return token;
-    } catch (_) {
-      if (forceRefresh) _accessToken = null;
-      return forceRefresh ? null : _accessToken;
-    }
-  }
-
-  Future<void> signOut() async {
-    try {
-      await _signIn?.signOut();
-    } catch (_) {
-      // Signing out locally is still safe even if the plugin is unavailable.
-    }
-    _account = null;
-    _accessToken = null;
-    _email = null;
-  }
-}
 
 typedef AccessTokenProvider = Future<String?> Function({bool forceRefresh});
 

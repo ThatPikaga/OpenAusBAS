@@ -18,11 +18,19 @@ class AppConfig {
   bool tutorialSeen;
   bool soundEffects;
   bool cloudAutoSync;
+  String cloudProvider;
+  String cloudAccount;
   String googleClientId;
   bool cloudConnected;
   String? cloudLastRemoteTime;
   String? cloudLastLocalHash;
   String? cloudLastSyncAt;
+  String dropboxAccessToken;
+  String dropboxRefreshToken;
+  String? dropboxExpiresAt;
+  String nextcloudServer;
+  String nextcloudUsername;
+  String nextcloudPassword;
 
   AppConfig({
     this.activeFile,
@@ -33,11 +41,19 @@ class AppConfig {
     this.tutorialSeen = false,
     this.soundEffects = true,
     this.cloudAutoSync = true,
+    this.cloudProvider = 'google',
+    this.cloudAccount = '',
     this.googleClientId = '',
     this.cloudConnected = false,
     this.cloudLastRemoteTime,
     this.cloudLastLocalHash,
     this.cloudLastSyncAt,
+    this.dropboxAccessToken = '',
+    this.dropboxRefreshToken = '',
+    this.dropboxExpiresAt,
+    this.nextcloudServer = '',
+    this.nextcloudUsername = '',
+    this.nextcloudPassword = '',
   });
 
   static Future<AppConfig> load(AppPaths paths) async {
@@ -55,11 +71,19 @@ class AppConfig {
         tutorialSeen: data['tutorialSeen'] as bool? ?? false,
         soundEffects: data['soundEffects'] as bool? ?? true,
         cloudAutoSync: data['cloudAutoSync'] as bool? ?? true,
+        cloudProvider: (data['cloudProvider'] as String?) ?? 'google',
+        cloudAccount: (data['cloudAccount'] as String?) ?? '',
         googleClientId: (data['googleClientId'] as String?) ?? '',
         cloudConnected: data['cloudConnected'] as bool? ?? false,
         cloudLastRemoteTime: data['cloudLastRemoteTime'] as String?,
         cloudLastLocalHash: data['cloudLastLocalHash'] as String?,
         cloudLastSyncAt: data['cloudLastSyncAt'] as String?,
+        dropboxAccessToken: (data['dropboxAccessToken'] as String?) ?? '',
+        dropboxRefreshToken: (data['dropboxRefreshToken'] as String?) ?? '',
+        dropboxExpiresAt: data['dropboxExpiresAt'] as String?,
+        nextcloudServer: (data['nextcloudServer'] as String?) ?? '',
+        nextcloudUsername: (data['nextcloudUsername'] as String?) ?? '',
+        nextcloudPassword: (data['nextcloudPassword'] as String?) ?? '',
       );
     } catch (_) {
       return AppConfig();
@@ -79,11 +103,19 @@ class AppConfig {
           'tutorialSeen': tutorialSeen,
           'soundEffects': soundEffects,
           'cloudAutoSync': cloudAutoSync,
+          'cloudProvider': cloudProvider,
+          'cloudAccount': cloudAccount,
           'googleClientId': googleClientId,
           'cloudConnected': cloudConnected,
           'cloudLastRemoteTime': cloudLastRemoteTime,
           'cloudLastLocalHash': cloudLastLocalHash,
           'cloudLastSyncAt': cloudLastSyncAt,
+          'dropboxAccessToken': dropboxAccessToken,
+          'dropboxRefreshToken': dropboxRefreshToken,
+          'dropboxExpiresAt': dropboxExpiresAt,
+          'nextcloudServer': nextcloudServer,
+          'nextcloudUsername': nextcloudUsername,
+          'nextcloudPassword': nextcloudPassword,
         }),
       );
       // On the web the write above is only queued in IndexedDB until the VFS

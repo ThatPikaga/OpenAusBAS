@@ -1,9 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/money.dart';
 import '../../core/reports.dart';
 import '../../data/app_controller.dart';
 import '../exporters.dart';
+import '../settings/worksheet_sheets.dart';
 import '../theme/app_theme.dart';
 import '../tutorial/tutorial_keys.dart';
 import '../widgets/common.dart';
@@ -58,15 +61,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
         );
         return Scaffold(
           appBar: AppBar(
-            title: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Reports'),
-                Text(
-                  'FY ${ws.fy} · ${ws.businessName}',
-                  style: context.text.bodySmall!.copyWith(fontSize: 11.5),
-                ),
-              ],
+            toolbarHeight: 64,
+            title: WorksheetTitle(
+              widget.controller,
+              subtitle: 'Reports · FY ${ws.fy}',
             ),
             actions: [
               KeyedSubtree(
@@ -379,7 +377,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     ];
     final headers = [for (final i in order) allHeaders[i]];
     final nameWidth = MediaQuery.sizeOf(context).width < 380 ? 118.0 : 136.0;
-    const cellWidth = 90.0;
+    var cellWidth = 90.0;
     const headerHeight = 38.0;
     const rowHeight = 42.0;
 
@@ -459,74 +457,84 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
     return SectionCard(
       padding: EdgeInsets.zero,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: SingleChildScrollView(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Column(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final available = math.max(0.0, constraints.maxWidth - nameWidth);
+          cellWidth = math.max(
+            90.0,
+            available / math.max(1, headers.length),
+          );
+          return ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: SingleChildScrollView(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  nameCell(report.headers.first, header: true),
-                  for (var i = 0; i < report.rows.length; i++)
-                    if (_isBlankRow(report.rows[i]))
-                      const SizedBox(height: 8)
-                    else
-                      nameCell(
-                        report.rows[i].first,
-                        bold: report.boldRows.contains(i),
-                        first: i == 0,
-                        background: report.boldRows.contains(i)
-                            ? context.tint.sunken
-                            : (i.isEven
-                                  ? context.tint.sunken.withValues(alpha: 0.45)
-                                  : null),
-                      ),
-                ],
-              ),
-              Expanded(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Column(
+                  Column(
                     children: [
-                      Row(
-                        children: [
-                          for (var c = 0; c < headers.length; c++)
-                            valueCell(
-                              headers[c],
-                              header: true,
-                              last: c == headers.length - 1,
-                            ),
-                        ],
-                      ),
+                      nameCell(report.headers.first, header: true),
                       for (var i = 0; i < report.rows.length; i++)
                         if (_isBlankRow(report.rows[i]))
                           const SizedBox(height: 8)
                         else
-                          Row(
-                            children: [
-                              for (var c = 0; c < order.length; c++)
-                                valueCell(
-                                  report.rows[i][order[c] + 1],
-                                  bold: report.boldRows.contains(i),
-                                  last: c == 0 && annualIndex >= 0,
-                                  background: report.boldRows.contains(i)
-                                      ? context.tint.sunken
-                                      : (i.isEven
-                                            ? context.tint.sunken.withValues(
-                                                alpha: 0.45,
-                                              )
-                                            : null),
-                                ),
-                            ],
+                          nameCell(
+                            report.rows[i].first,
+                            bold: report.boldRows.contains(i),
+                            first: i == 0,
+                            background: report.boldRows.contains(i)
+                                ? context.tint.sunken
+                                : (i.isEven
+                                      ? context.tint.sunken.withValues(
+                                          alpha: 0.45,
+                                        )
+                                      : null),
                           ),
                     ],
                   ),
-                ),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Column(
+                        children: [
+                          Row(
+                            children: [
+                              for (var c = 0; c < headers.length; c++)
+                                valueCell(
+                                  headers[c],
+                                  header: true,
+                                  last: c == headers.length - 1,
+                                ),
+                            ],
+                          ),
+                          for (var i = 0; i < report.rows.length; i++)
+                            if (_isBlankRow(report.rows[i]))
+                              const SizedBox(height: 8)
+                            else
+                              Row(
+                                children: [
+                                  for (var c = 0; c < order.length; c++)
+                                    valueCell(
+                                      report.rows[i][order[c] + 1],
+                                      bold: report.boldRows.contains(i),
+                                      last: c == 0 && annualIndex >= 0,
+                                      background: report.boldRows.contains(i)
+                                          ? context.tint.sunken
+                                          : (i.isEven
+                                                ? context.tint.sunken
+                                                      .withValues(alpha: 0.45)
+                                                : null),
+                                    ),
+                                ],
+                              ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }

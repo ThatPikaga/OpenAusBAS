@@ -70,9 +70,11 @@ class _AppShellState extends State<AppShell> {
       chapter: 'BAS & worksheets',
       title: 'Choose a BAS period',
       body:
-          'Annual adds the four quarters together and is read-only. Q1 to Q4 '
-          'show one quarter, which can be edited, and Monthly sits alongside '
-          'them. Tap Q2 to switch the worksheet to the second quarter.',
+          'The card at the top always shows the amount to pay or refund due for '
+          'the selected period, with its due date. Annual adds the four '
+          'quarters together and is read-only. Q1 to Q4 show one quarter, '
+          'which can be edited, and Monthly sits alongside them. Tap Q2 to '
+          'switch the worksheet to the second quarter.',
       tabIndex: 0,
       targetKey: TutorialKeys.basPeriodQ2,
       requiresTap: true,
@@ -104,13 +106,14 @@ class _AppShellState extends State<AppShell> {
     ),
     TutorialStep(
       chapter: 'BAS labels & lodging',
-      title: 'GST reporting option',
+      title: 'Reporting option & form',
       body:
-          'The Reporting option sets how GST is reported for the selected '
-          'quarter. Option 1 calculates GST and reports quarterly (the usual '
-          'choice). Option 2 reports annually with a quarterly instalment '
-          'summary, and Option 3 pays a GST instalment using G21 to G24. Open '
-          'the picker any time on a quarter to change it.',
+          'This one row shows the GST reporting option and My BAS Form for the '
+          'selected quarter — for example "Option 1 · All fields". Tap it to '
+          'open a sheet where both are set. Option 1 calculates GST and '
+          'reports quarterly (the usual choice); Option 2 reports annually '
+          'with a quarterly instalment summary; Option 3 pays a GST instalment '
+          'using G21 to G24.',
       tabIndex: 0,
       targetKey: TutorialKeys.basOptionCard,
     ),
@@ -118,10 +121,11 @@ class _AppShellState extends State<AppShell> {
       chapter: 'BAS labels & lodging',
       title: 'My BAS Form',
       body:
-          'My BAS Form picks the form you lodge: Show All Options, Simpler BAS, '
-          'or Form A, C, D, F, U, V, W or X. The choice is saved with the '
-          'worksheet and hides labels that form does not use. Hidden amounts '
-          'still count in the totals, and a note lists any that are not zero.',
+          'In the same Reporting option & form sheet, My BAS Form picks the '
+          'form you lodge: Show All Options, Simpler BAS, or Form A, C, D, F, U, '
+          'V, W or X. The choice is saved with the worksheet and hides labels '
+          'that form does not use. Hidden amounts still count in the totals, '
+          'and a note under the row lists any that are not zero.',
       tabIndex: 0,
       targetKey: TutorialKeys.basFormCard,
     ),
@@ -328,9 +332,9 @@ class _AppShellState extends State<AppShell> {
       chapter: 'Settings & data',
       title: 'Tap the Settings tab',
       body:
-          'Settings holds your worksheet, data files and backups, optional '
-          'Google Drive backup, categories, appearance, ATO rates and About. Tap '
-          'the Settings tab to finish the tour there.',
+          'Settings holds your current worksheet details, data files and '
+          'backups, optional cloud backup, categories, appearance, the '
+          'rate table and About. Tap the Settings tab to finish the tour there.',
       tabIndex: 2,
       targetKey: TutorialKeys.navSettings,
       requiresTap: true,
@@ -351,11 +355,12 @@ class _AppShellState extends State<AppShell> {
     ),
     TutorialStep(
       chapter: 'Settings & data',
-      title: 'Keep ATO rates current',
+      title: 'Keep the rate table current',
       body:
           'The rate table shows the GST and super rates used for the worksheet, '
           'when it was last checked, and a Check for updates button. OpenAusBAS '
-          'checks the published rate table on launch and when you ask; only '
+          'checks its published rules.json on GitHub (kept up to date from ATO '
+          'sources, not a live ato.gov.au API) on launch and when you ask; only '
           'that check uses the network, and the bundled copy stays as a '
           'fallback. You do not need to run a check during the tour.',
       tabIndex: 3,
@@ -363,14 +368,17 @@ class _AppShellState extends State<AppShell> {
     ),
     TutorialStep(
       chapter: 'Settings & data',
-      title: 'Optional Google Drive backup',
+      title: 'Optional cloud backup',
       body:
-          'Cloud backup stays off until you tap Sign in with Google and allow '
-          'Drive app-data access. Connected devices share one hidden file, '
-          'openausbas-sync.qbs, in your own Drive appDataFolder — there is no '
-          'OpenAusBAS server or account. With Auto sync on, edits push in the '
-          'background; conflicting copies are both kept as backup files. The '
-          'tour never signs you in.',
+          'Choose Google Drive, Dropbox or Nextcloud. For Google Drive tap Sign '
+          'in with Google; for Dropbox approve in your browser and paste the '
+          'code Dropbox shows; for Nextcloud enter your server URL, username '
+          'and an app password. Connected devices share one hidden '
+          'openausbas-sync.qbs file — for Drive in appDataFolder, and for '
+          'Dropbox/Nextcloud under OpenAusBAS. There is no OpenAusBAS server or '
+          'account. With Auto sync on, edits push in the background; '
+          'conflicting copies are both kept as backup files. The tour never '
+          'signs you in.',
       tabIndex: 3,
       targetKey: TutorialKeys.settingsCloudConnect,
     ),
@@ -401,7 +409,7 @@ class _AppShellState extends State<AppShell> {
       title: 'All set',
       body:
           'That is the full tour. Your data stays on this device unless you '
-          'connect Google Drive backup, every edit keeps a timestamped backup, '
+          'connect cloud backup, every edit keeps a timestamped backup, '
           'and .qbs files can be exported or imported any time. Replay this tour '
           'from Settings → Tutorial whenever you like. Tap Done to start '
           'bookkeeping.',

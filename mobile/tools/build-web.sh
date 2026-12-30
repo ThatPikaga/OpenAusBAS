@@ -83,6 +83,9 @@ DEFINES=(
 if [ -n "${GOOGLE_OAUTH_CLIENT_ID:-}" ]; then
   DEFINES+=(--dart-define=GOOGLE_OAUTH_CLIENT_ID="$GOOGLE_OAUTH_CLIENT_ID")
 fi
+if [ -n "${DROPBOX_APP_KEY:-}" ]; then
+  DEFINES+=(--dart-define=DROPBOX_APP_KEY="$DROPBOX_APP_KEY")
+fi
 
 BUILD_ARGS=(--release --pwa-strategy=none --no-web-resources-cdn "${DEFINES[@]}")
 if [ -n "${BASE_HREF:-}" ]; then

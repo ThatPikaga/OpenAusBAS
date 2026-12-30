@@ -165,7 +165,7 @@ On Windows use `py -3 -m venv .venv`, `.venv\Scripts\python -m pip install -r re
   - [Data Health tab](#data-health-tab)
   - [Reports and exports](#reports-and-exports)
   - [Files, backups and data locations](#files-backups-and-data-locations)
-  - [Google Drive sync](#google-drive-sync)
+  - [Cloud sync](#cloud-sync-google-drive-dropbox-and-nextcloud)
   - [Settings and appearance](#settings-and-appearance)
   - [Updates and the ATO rate table](#updates-and-the-ato-rate-table)
 - [Command line](#command-line)
@@ -177,7 +177,7 @@ On Windows use `py -3 -m venv .venv`, `.venv\Scripts\python -m pip install -r re
 
 ## What OpenAusBAS is
 
-OpenAusBAS is a desktop reader, editor and BAS calculator for `.qbs` data files. A `.qbs` file is a **plain SQLite 3 database** — your records are already open, portable and yours, but often the software that created the file is the only thing that can read it back. OpenAusBAS reads and edits that file directly and applies the ATO's published BAS arithmetic to your rows. It does not need a subscription, vendor account or internet connection for day-to-day work. The optional Google Drive backup uses the app's own Google OAuth client and stays completely off until you connect it.
+OpenAusBAS is a desktop reader, editor and BAS calculator for `.qbs` data files. A `.qbs` file is a **plain SQLite 3 database** — your records are already open, portable and yours, but often the software that created the file is the only thing that can read it back. OpenAusBAS reads and edits that file directly and applies the ATO's published BAS arithmetic to your rows. It does not need a subscription, vendor account or internet connection for day-to-day work. The optional Google Drive, Dropbox or Nextcloud backup stays completely off until you connect it.
 
 > [!WARNING]
 > **Not tax advice, and it does not lodge anything.** The figures come from your entries and the rate table in [`rules.json`](../rules.json). Check every number against the ATO or your accountant before you submit — a stale rate table, a wrong GST treatment or an out-of-year date means an amended BAS and possibly penalties. There is no public ATO API for BAS lodgement, so OpenAusBAS never submits a BAS on your behalf.
@@ -207,10 +207,10 @@ flowchart LR
 - **BAS** — quarterly or annual: G1, G2, G3, G10, G11, 1A, 1B, W1–W5, 5A and 5B, 6A and 6B, 7, 1C–1F, 7C and 7D, 8A, 8B, 9, GST Option 2 explanation and GST Option 3 G21–G24 instalments, plus a super estimate at the financial year's rate in `rules.json`; the My BAS Form picker filters optional fields, the Monthly view runs July–June, and the BAS PDF follows the selected form with OpenAusBAS footer branding.
 - **Data Health** — the syringe-icon tab lists unplaceable/out-of-year rows, negative amounts, 0% business use, missing categories/employees and annual-vs-quarters differences.
 - **Data safety** — the Python API is read-only by default; the GUI opens a file for editing and writes a timestamped SQLite snapshot to `backups/` before the first change and before destructive edits.
-- **Optional Google Drive sync** — back up and sync your `.qbs` between desktop and mobile with a single-click **Sign in with Google**; no OpenAusBAS server and no Client ID/secret fields for end users.
+- **Optional cloud sync** — back up and sync your `.qbs` between desktop and mobile through Google Drive, Dropbox or Nextcloud; no OpenAusBAS server and no Client ID/secret fields for end users.
 - **Built-in updater** — checks GitHub releases quietly on launch and shows release notes. **Update now** detects the operating system and architecture, downloads the matching release package, verifies its SHA-256 against the release's `SHA256SUMS.txt` before installing, then restarts and keeps your data. If the system cannot be detected a small picker asks once and remembers the answer in `user-device.json`; source installs and failures offer **Open release page**. No telemetry.
 - **Portable HTTPS trust** — OpenAusBAS uses the certifi CA store, so Google sign-in/sync, update checks and rate-table updates verify TLS on Linux, Windows and macOS.
-- **Local by default** — no analytics, no telemetry and no ATO API. The only network calls are the optional Google Drive sync, the GitHub release update check and the `rules.json` update check.
+- **Local by default** — no analytics, no telemetry and no ATO API. The only network calls are the optional cloud sync you connect, the GitHub release update check and the `rules.json` update check.
 
 ## Screenshots
 
@@ -268,7 +268,7 @@ All screenshots use invented demo data for **Kangaroo Coast Coffee Roasters** an
 The desktop app includes a built-in interactive guided walkthrough that doubles as a compact user guide. It is not a slideshow of marketing copy: each step targets the real control on the main window, switches to the relevant tab, explains what the fields mean and how they flow into the BAS, and on hands-on steps waits for you to click the highlighted control yourself. It is a practice run over the current worksheet and never edits, deletes or confirms worksheet records for you.
 
 - **Non-blocking overlay and card** — the dimmed spotlight scrim is mouse-transparent and paints the cutout, glow, animated fake pointer and click ripple; the themed help card is a separate interactive sibling that only consumes clicks inside its own bounds and is positioned above, below or beside the spotlight target without covering it. You can keep using every navigation button, field and dialog in the app while the tour is open.
-- **34 steps across 9 chapters**, the last being a wrap-up checklist: getting started and data folders, the single top navigation row with **Worksheets** at the far top-left and the active worksheet in the status bar, the full-page **Worksheet Manager** (header with **Show All**/**Hide Completed** and **Import .qbs**, sidebar **New**/**Duplicate**/**Edit** modes, table columns and **Open**/**Done**/**Edit**/**Delete** actions, double-click open and backup-on-delete), hands-on worksheet row selection, categories with New/Edit fields and Save/Delete guidance, income, expenses and wages with the New/Edit panel and entry fields, records filters, search, sort, footer totals and batch edit, visible-rows export buttons, repeating entries and duplicate checks, the BAS sheet with period buttons, My BAS Form picker and GST option cards, extras and the monthly month-tab dialog, Data Health, summary reports with period and mode controls, detailed transaction reports with the Export menu, visible-rows PDF/CSV/TSV exports, files and backups, Google Drive sync with its conflict chooser, Settings with Theme/Layout/UI style/About/Tutorial, and updates.
+- **34 steps across 9 chapters**, the last being a wrap-up checklist: getting started and data folders, the single top navigation row with **Worksheets** at the far top-left and the active worksheet in the status bar, the full-page **Worksheet Manager** (header with **Show All**/**Hide Completed** and **Import .qbs**, sidebar **New**/**Duplicate**/**Edit** modes, table columns and **Open**/**Done**/**Edit**/**Delete** actions, double-click open and backup-on-delete), hands-on worksheet row selection, categories with New/Edit fields and Save/Delete guidance, income, expenses and wages with the New/Edit panel and entry fields, records filters, search, sort, footer totals and batch edit, visible-rows export buttons, repeating entries and duplicate checks, the BAS sheet with period buttons, My BAS Form picker and GST option cards, extras and the monthly month-tab dialog, Data Health, summary reports with period and mode controls, detailed transaction reports with the Export menu, visible-rows PDF/CSV/TSV exports, files and backups, cloud sync with its conflict chooser, Settings with Theme/Layout/UI style/About/Tutorial, and updates.
 - **Hands-on and watch steps** — hands-on steps highlight a real target, demonstrate a pointer move and click ripple, then wait for your own mouse click (or keyboard activation) on the target; Next is disabled until you click it, a wrong click only shows a gentle hint pulse and still reaches the widget you clicked, and Back/Skip/Esc stay available. Watch/demo steps animate the pointer and click ripple and let you continue with Next. Destructive and modal actions (Delete, Add/Save, export save dialogs, Settings gear, Monthly, Edit amount dialogs) are demonstrated rather than forced.
 - **Rich, scrollable help card** — each step uses headings, bullet lists, bold terms and paragraphs inside a height-limited scroll area, so longer explanations fit on small windows without pushing the buttons off-screen.
 - **Clear navigation and keyboard use** — **Back**, **Next**, **Skip** and a final **Done** button, plus Left/Right and Esc keyboard controls (the event filter leaves typing, arrows and normal keys inside text fields, spin boxes, combos and tables alone). A chapter label, "Step X of Y" counter and progress bar show where you are.
@@ -466,25 +466,32 @@ kangaroocoastcoffeeroasters2025_wages
 preferences
 ```
 
-### Google Drive sync
+### Cloud sync (Google Drive, Dropbox and Nextcloud)
 
-Google Drive backup is optional, off until you sign in, and uses the same hidden `openausbas-sync.qbs` file in Drive's private `appDataFolder` as the mobile OpenAusBAS app, so desktop and mobile can share one workbook. The desktop app talks directly to Google Drive from your device using its own Google OAuth desktop client; **there is no OpenAusBAS server**. Desktop OAuth is a public installed-app client, so its client secret is not confidential and stays local. The sign-in token is stored locally with user-only (`0600`) permissions.
+Cloud backup is optional, off until you connect a provider, and uses the same hidden `openausbas-sync.qbs` as the mobile OpenAusBAS app, so desktop and phone can share one workbook. **There is no OpenAusBAS server.** Choose the provider in **Settings → Cloud Backup**:
+
+- **Google Drive** — the hidden file lives in Drive's private `appDataFolder`; the desktop uses its own Google OAuth desktop client (public installed-app client; secret stays local).
+- **Dropbox** — PKCE OAuth (app key only), file at `/OpenAusBAS/openausbas-sync.qbs`. Approve in the browser and paste the code Dropbox shows; access and refresh tokens stay in the `0600` config file.
+- **Nextcloud** — WebDAV using your server URL, username and a Nextcloud app password; file at `OpenAusBAS/openausbas-sync.qbs` in your own Nextcloud. Credentials stay in a `0600` local file.
+
+The sign-in credentials are stored locally with user-only (`0600`) permissions.
 
 **End-user setup:**
 
-1. Open **Settings → Cloud Backup** and click **Sign in with Google**.
-2. Your browser opens Google sign-in and the account chooser. Pick an account and approve Drive app-data access; the app finishes the loopback PKCE sign-in and shows the connected email.
-3. Use **Sync now** for a full two-way check at any time, keep **Sync automatically** enabled to check Drive at launch before opening the `.qbs` and upload a consistent SQLite snapshot after data changes, and **Disconnect** to remove the local token (your local data stays on the computer).
+1. Open **Settings → Cloud Backup** and pick Google Drive, Dropbox or Nextcloud.
+2. For Google Drive click **Sign in with Google** and approve in the browser. For Dropbox click **Connect Dropbox**, approve in the browser and paste the code Dropbox shows. For Nextcloud enter the server URL, username and an app password, then click **Connect Nextcloud**.
+3. Use **Sync now** for a full two-way check at any time, keep **Sync automatically** enabled to check the provider at launch before opening the `.qbs` and upload a consistent SQLite snapshot after data changes, and **Disconnect** to remove the local credential (your local data stays on the computer).
 
-**Sharing with mobile:** install the mobile app or open the hosted PWA, sign in to the same Google account, and enable its Google Drive sync. Both apps read/write the same hidden `openausbas-sync.qbs` from the Drive app data folder. Changes from one side arrive on the next launch or manual sync on the other.
+**Sharing with mobile:** install the mobile app or open the hosted PWA, choose the same provider and account, and connect sync. Both apps read/write the same hidden `openausbas-sync.qbs` in your own storage. Changes from one side arrive on the next launch or manual sync on the other.
 
-**Conflicts and safety:** when both this device and Google Drive have changed since the last sync (including a first connect with data on both sides), the app asks which copy to keep instead of choosing by modified time. The dialog shows both copies' modified times and sizes with **Use this device (upload)**, **Use Google Drive (download)** and **Not now** (the safe default). The copy that is not kept is always saved first as a timestamped backup in `backups/` (`openausbas-remote-conflict-*.qbs` when keeping this device, `openausbas-conflict-*.qbs` when keeping Google Drive). **Not now** leaves local data, Drive data and sync state untouched; choosing Google Drive validates the downloaded `.qbs` database and reloads the open workbook after replacing the local file. The prompt appears at startup sync, **Sync now**, and automatic upload after edits when the remote copy also changed. The client secret is never logged. If cloud dependencies or the network are unavailable, the rest of the app keeps working offline.
+**Conflicts and safety:** when both this device and the cloud copy have changed since the last sync (including a first connect with data on both sides), the app asks which copy to keep instead of choosing by modified time. The dialog shows both copies' modified times and sizes with **Use this device (upload)**, **Use <provider> (download)** and **Not now** (the safe default). The copy that is not kept is always saved first as a timestamped backup in `backups/`. **Not now** leaves local data, remote data and sync state untouched; choosing the cloud copy validates the downloaded `.qbs` database and reloads the open workbook after replacing the local file. The prompt appears at startup sync, **Sync now**, and automatic upload after edits when the remote copy also changed. The client secret is never logged. If cloud dependencies or the network are unavailable, the rest of the app keeps working offline.
 
 **Publisher setup (one-time, for release builders):**
 
 1. Create a Google Cloud project, enable the **Google Drive API**, and configure an OAuth consent screen requesting `drive.appdata`, `userinfo.email` and `openid`.
 2. Create a **Desktop app** OAuth client.
 3. Either edit `open_ausbas/assets/google_oauth.json` with the client ID and secret, or add GitHub repository secrets `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET` so the release workflow injects them before packaging. Local builds and runs can also set `OPENAUSBAS_GOOGLE_CLIENT_ID` / `OPENAUSBAS_GOOGLE_CLIENT_SECRET` (or the `GOOGLE_OAUTH_*` pair).
+4. For Dropbox, create a public PKCE app in the Dropbox App Console with App Folder access and `files.content.read` / `files.content.write` / `account_info.read` permissions; put its app key in `open_ausbas/assets/dropbox_oauth.json` or the repository secret `DROPBOX_APP_KEY` (local env `OPENAUSBAS_DROPBOX_APP_KEY` or `DROPBOX_APP_KEY`). No client secret is needed. Nextcloud needs no publisher credentials.
 
 If no credentials are present the app shows a clear "Sign in with Google is not configured in this build" message instead of asking end users for a Client ID. Existing `~/Documents/OpenAusBAS` data, saved folder choices and tokens are preserved across upgrades.
 
@@ -493,7 +500,7 @@ If no credentials are present the app shows a clear "Sign in with Google is not 
 The gear button next to the light/dark switch opens **Settings**:
 
 - **Appearance** — **Theme** (colour scheme): Classic (default), Emerald (green & gold), Ocean (blue & teal), Sunset (warm amber & terracotta), Violet (purple & slate with gold), Rose (blush & berry), Forest (pine & moss), Nord (frost & graphite), Amber (honey & sand) or High Contrast (black, white & yellow). **Layout** (spacing and metrics): Classic (default), Compact (denser, smaller text) or Spacious (roomier padding and larger text). **UI style**: Rounded (default), Flat, Sharp or Outlined. Theme, layout and UI style are independent of each other and of the light/dark mode, preview immediately, and Cancel restores the previous look. The **Sound effects** checkbox toggles subtle tap/success/delete sounds; sound is silent and safe when no audio device is available.
-- **Cloud Backup** — Google Drive status, **Sync automatically**, **Sign in with Google**, **Sync now** and **Disconnect**.
+- **Cloud Backup** — provider picker (Google Drive, Dropbox, Nextcloud), connection status, provider fields/connect button, **Sync automatically**, **Sync now** and **Disconnect**.
 - **About** — version (`OpenAusBAS <version>`), open-source MIT licence with a clickable GitHub link, clickable ATO BAS guidance, the not-tax-advice / does-not-lodge legal note and the reminder that your data stays on this device and works offline.
 - **Tutorial** — footer button that closes Settings and replays the full guided walkthrough/help tour, even after `tutorial_seen` is stored.
 
@@ -514,7 +521,7 @@ Qt styling follows the system default. The bottom-right half-moon/half-sun butto
 - The app ships a bundled [`rules.json`](../rules.json) at the repo root, packaged as a read-only resource. It contains `checked_on`, `gst_rate`, per-financial-year `super_rate` values and a `sources` object recording the ATO web pages used (GST, superannuation guarantee, BAS). [`ATO-VERIFICATION.md`](../ATO-VERIFICATION.md) records what was verified and what is out of scope.
 - The **BAS** tab's launch checkbox / **Check now** performs an optional update check that fetches the repository's `rules.json` from GitHub `master` (`raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/rules.json`), only accepting it when it is valid and has a newer `checked_on` date. The rate row shows a progress bar while checking, then a green **✓ Up to Date** status when up to date (or an error if the download fails). The downloaded copy is saved as `<data root>/rules.json`; `rules.py` prefers the newest valid table between the user override and the bundled copy.
 - This is **not a live ATO API** and does not scrape ATO pages. The ATO publishes rates as web pages, PDFs and spreadsheets, so re-check the source URLs in `rules.json` and update it each July. An amber banner appears on the BAS tab when `checked_on` is older than 365 days.
-- HTTPS requests use the certifi CA store so rate-table updates, GitHub update checks and Google Drive sync verify TLS consistently.
+- HTTPS requests use the certifi CA store so rate-table updates, GitHub update checks and cloud sync verify TLS consistently.
 
 ## Command line
 
@@ -649,8 +656,8 @@ The demo workbook uses ABN 51 824 753 556, the ATO's checksum-valid sample, beca
 - **Linux shows no window or a Qt platform plugin error.** Run `~/.local/bin/OpenAusBAS` and try the X11 backend: `QT_QPA_PLATFORM=xcb ~/.local/bin/OpenAusBAS`. Qt 6 may need `libxcb-cursor` on some distributions.
 - **Where did it put my file?** `~/Documents/OpenAusBAS/data/` for the one-line source installs and packaged builds (or the checkout folder when running from a checkout). Point `OPEN_AUS_BAS_HOME` elsewhere to keep records on another disk.
 - **"No worksheet open" after deleting a worksheet.** That is expected when the last worksheet is removed: all views clear and worksheet actions become safe no-ops. Create a new worksheet in the **New** sidebar mode on the **Worksheets** page, or use **Import .qbs** in its header.
-- **"Sign in with Google is not configured in this build."** This build has no bundled OAuth credentials. Release builders should follow [Publisher setup](#google-drive-sync); end users never enter a Client ID or secret.
-- **Google Drive sync fails or TLS/certificate errors appear.** Use a current release (0.7.1+ bundles the certifi CA store), check your network/proxy and try **Sync now**. If both desktop and mobile changed, the app asks which copy to keep before replacing anything and saves the copy not kept in `backups/` as `openausbas-conflict-*.qbs` or `openausbas-remote-conflict-*.qbs`.
+- **"Sign in with Google is not configured in this build."** This build has no bundled OAuth credentials. Release builders should follow [Publisher setup](#cloud-sync-google-drive-dropbox-and-nextcloud); end users never enter a Client ID or secret.
+- **Cloud sync fails or TLS/certificate errors appear.** Use a current release (0.7.1+ bundles the certifi CA store), check your network/proxy and try **Sync now**. If both desktop and mobile changed, the app asks which copy to keep before replacing anything and saves the copy not kept in `backups/` as `openausbas-conflict-*.qbs` or `openausbas-remote-conflict-*.qbs`.
 - **An update could not install in place.** The in-app updater needs a matching packaged asset and a valid checksum in `SHA256SUMS.txt`; source installs or releases without a matching package fall back to the release page. Update a source install by re-running its one-line installer from [Downloads](#downloads).
 - **A non-SQLite file renamed to `.qbs` is rejected.** The app validates the file and shows a warning instead of a traceback; import a genuine `.qbs` SQLite database.
 - **ABN shows an invalid checksum.** The field uses the modulus-89 checksum, so a typo or wrong digit is flagged. A valid checksum still does not prove the ABN is registered — use ABN Lookup for that.
@@ -674,13 +681,13 @@ The demo workbook uses ABN 51 824 753 556, the ATO's checksum-valid sample, beca
 
 **What is a `.qbs` file?** A plain SQLite 3 database with a `bas` worksheet table, per-worksheet income/expense/wage/extras/categories tables and a `preferences` table. You can inspect it with any SQLite tool.
 
-**Does it work offline?** Yes. The only network calls are the optional Google Drive sync you explicitly connect, the GitHub release check on launch and the optional `rules.json` update check. All can fail harmlessly and the app keeps working offline.
+**Does it work offline?** Yes. The only network calls are the optional cloud sync you explicitly connect, the GitHub release check on launch and the optional `rules.json` update check. All can fail harmlessly and the app keeps working offline.
 
-**Is there a server that stores my data?** No. Google Drive sync talks directly from your device to Google Drive using its own OAuth desktop client, and stores one hidden `openausbas-sync.qbs` in Drive's private app data folder — the same file the mobile OpenAusBAS app uses. There is no OpenAusBAS sync service.
+**Is there a server that stores my data?** No. Cloud sync talks directly from your device to Google Drive, Dropbox or Nextcloud using your own account credentials, and stores one hidden `openausbas-sync.qbs` in your own storage — the same file the mobile OpenAusBAS app uses. There is no OpenAusBAS sync service.
 
 **What happens if desktop and mobile both change the file before syncing?** The desktop app asks which copy to keep (**Use this device** or **Use Google Drive**, with **Not now** as the safe default) and shows both modified times and sizes. The copy not kept is saved as a timestamped backup in `backups/` before anything is uploaded or replaced, so you never silently lose the other side's copy.
 
-**Can I use it without Google Drive?** Yes. Local data, backups and exports work with no Google account; Cloud Backup stays off until you click Sign in with Google.
+**Can I use it without cloud sync?** Yes. Local data, backups and exports work with no account; Cloud Backup stays off until you connect Google Drive, Dropbox or Nextcloud.
 
 **What do the PDF/CSV/TSV exports include?** Detailed transaction exports from the records tabs and Reports include the business name and ABN header, full columns, a Totals row and (for PDF) a footer reading `Page N of M`. Exports from the Income, Expenses and Wages tabs respect the visible period, category or employee filter, search text and row order. The BAS PDF follows the QuickBAS-style layout, shows only the fields for the selected **My BAS Form**, GST option and quarter, and carries an OpenAusBAS branded footer with the version, print time and GitHub address; the monthly PDF uses the same branding.
 

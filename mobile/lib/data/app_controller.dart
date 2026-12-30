@@ -49,6 +49,10 @@ class AppController extends ChangeNotifier {
   GoogleDriveAuth? _cloudAuth;
   final GoogleAuthConfig? _googleAuthOverride;
   GoogleAuthConfig? _googleAuthConfig;
+  final DropboxAuthConfig? _dropboxAuthOverride;
+  DropboxAuthConfig? _dropboxAuthConfig;
+  String? _dropboxVerifier;
+  String? _dropboxAppKey;
   bool _cloudBusy = false;
   String? _cloudEmail;
   String? _cloudError;
@@ -74,12 +78,15 @@ class AppController extends ChangeNotifier {
   AppController(
     this.paths, {
     GoogleAuthConfig? googleAuthConfig,
+    DropboxAuthConfig? dropboxAuthConfig,
     RulesRepository? rulesRepository,
     bool autoCheckRulesOnStartup = false,
   }) : _rulesRepository = rulesRepository ?? RulesRepository(paths),
        _autoCheckRulesOnStartup = autoCheckRulesOnStartup,
        _googleAuthOverride = googleAuthConfig,
-       _googleAuthConfig = googleAuthConfig;
+       _googleAuthConfig = googleAuthConfig,
+       _dropboxAuthOverride = dropboxAuthConfig,
+       _dropboxAuthConfig = dropboxAuthConfig;
 
   // ---- read-only state -------------------------------------------------
   QbsDatabase? get database => _db;
@@ -132,19 +139,57 @@ class AppController extends ChangeNotifier {
     unawaited(_soundService.play(sound));
   }
 
-  // ---- Google Drive cloud sync ---------------------------------------
+  // ---- cloud sync (Google Drive / Dropbox / Nextcloud) ---------------
   bool get cloudConnected => config.cloudConnected;
   bool get cloudBusy => _cloudBusy;
   bool get cloudAutoSync => config.cloudAutoSync;
   String? get cloudEmail => _cloudEmail;
   String? get cloudError => _cloudError;
   String? get cloudLastSyncAt => config.cloudLastSyncAt;
+  String get cloudProvider => config.cloudProvider;
+  String get cloudProviderLabel => cloudProviderDisplayName(cloudProvider);
 
   /// Details of a sync conflict awaiting the user's choice, if any.
   SyncConflict? get pendingCloudConflict => _pendingCloudConflict;
   bool get hasPendingCloudConflict => _pendingCloudConflict != null;
 
   bool get googleSignInConfigured => _googleAuthConfig?.isConfigured ?? false;
+  bool get dropboxSignInConfigured =>
+      _dropboxAuthConfig?.isConfigured ?? false;
+
+  void setCloudProvider(String provider) {
+    if (!availableCloudProviders.contains(provider) ||
+        provider == config.cloudProvider) {
+      return;
+    }
+    _cloudSyncTimer?.cancel();
+    _cloudSyncTimer = null;
+    _pendingCloudConflict = null;
+    _cloudBusy = false;
+    _cloudError = null;
+    _dropboxVerifier = null;
+    _dropboxAppKey = null;
+    config.cloudProvider = provider;
+    config.cloudConnected = false;
+    config.cloudAccount = '';
+    config.cloudLastRemoteTime = null;
+    config.cloudLastLocalHash = null;
+    config.cloudLastSyncAt = null;
+    _cloudEmail = null;
+    unawaited(config.save(paths));
+    notifyListeners();
+  }
+
+  Future<DropboxAuthConfig> _resolveDropboxAuthConfig() async {
+    final override = _dropboxAuthOverride;
+    if (override != null) {
+      _dropboxAuthConfig = override;
+      return override;
+    }
+    final resolved = await DropboxAuthConfig.load();
+    _dropboxAuthConfig = resolved;
+    return resolved;
+  }
 
   /// Retained for compatibility; the UI no longer asks the user for this.
   String get googleClientId =>
@@ -167,6 +212,13 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> connectCloud() async {
+    if (fdroidBuild) {
+      _cloudError = 'Google Drive sync is not included in the F-Droid build.';
+      config.cloudConnected = false;
+      await config.save(paths);
+      if (!_disposed) notifyListeners();
+      return;
+    }
     final authConfig = await _resolveGoogleAuthConfig();
     if (!authConfig.isConfigured) {
       _cloudError = 'Sign in with Google is not configured in this build.';
@@ -190,6 +242,8 @@ class AppController extends ChangeNotifier {
       }
       _cloudAuth = auth;
       _cloudEmail = session.email ?? session.displayName;
+      config.cloudProvider = googleDriveProvider;
+      config.cloudAccount = _cloudEmail ?? '';
       config.cloudConnected = true;
       _cloudError = null;
       await config.save(paths);
@@ -209,22 +263,162 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  /// Starts Dropbox PKCE OAuth: returns the browser URL and remembers the
+  /// verifier until [completeDropboxConnect] receives the code.
+  Future<String?> startDropboxConnect() async {
+    final authConfig = await _resolveDropboxAuthConfig();
+    if (!authConfig.isConfigured) {
+      _cloudError = 'Dropbox sync is not configured in this build.';
+      if (!_disposed) notifyListeners();
+      return null;
+    }
+    _cloudError = null;
+    final verifier = generateDropboxCodeVerifier();
+    _dropboxVerifier = verifier;
+    _dropboxAppKey = authConfig.appKey;
+    if (!_disposed) notifyListeners();
+    return dropboxAuthorizeUri(authConfig.appKey, verifier).toString();
+  }
+
+  Future<void> completeDropboxConnect(String code) async {
+    final verifier = _dropboxVerifier;
+    final appKey = _dropboxAppKey;
+    if (verifier == null || appKey == null) {
+      _cloudError = 'Start Dropbox sign-in first.';
+      if (!_disposed) notifyListeners();
+      return;
+    }
+    if (code.trim().isEmpty) {
+      _cloudError = 'Dropbox sign-in was cancelled.';
+      if (!_disposed) notifyListeners();
+      return;
+    }
+    _cloudBusy = true;
+    _cloudError = null;
+    notifyListeners();
+    var connected = false;
+    try {
+      final tokens = await exchangeDropboxCode(
+        appKey: appKey,
+        code: code,
+        verifier: verifier,
+      );
+      config.dropboxAccessToken = tokens.accessToken;
+      config.dropboxRefreshToken = tokens.refreshToken;
+      config.dropboxExpiresAt = tokens.expiresAt?.toIso8601String();
+      config.cloudProvider = dropboxProvider;
+      config.cloudConnected = true;
+      String? label = tokens.email ?? tokens.displayName;
+      final client = DropboxClient(
+        appKey: appKey,
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+        expiresAt: tokens.expiresAt,
+        onTokensChanged: _saveDropboxTokens,
+      );
+      label ??= await client.getCurrentAccountLabel();
+      config.cloudAccount = label ?? tokens.accountId;
+      _cloudEmail = config.cloudAccount.isEmpty ? null : config.cloudAccount;
+      _dropboxVerifier = null;
+      _dropboxAppKey = null;
+      await config.save(paths);
+      connected = true;
+    } catch (error) {
+      _cloudEmail = null;
+      config.cloudConnected = false;
+      _cloudError = _friendlyCloudError(error);
+      await config.save(paths);
+    } finally {
+      _cloudBusy = false;
+      if (!_disposed) notifyListeners();
+    }
+    if (connected && !_disposed) await syncCloudNow();
+  }
+
+  Future<void> _saveDropboxTokens(
+    String accessToken,
+    String refreshToken,
+    DateTime? expiresAt,
+  ) async {
+    config.dropboxAccessToken = accessToken;
+    config.dropboxRefreshToken = refreshToken;
+    config.dropboxExpiresAt = expiresAt?.toIso8601String();
+    await config.save(paths);
+  }
+
+  Future<void> connectNextcloud(
+    String serverUrl,
+    String username,
+    String password,
+  ) async {
+    _cloudBusy = true;
+    _cloudError = null;
+    notifyListeners();
+    var connected = false;
+    try {
+      if (serverUrl.trim().isEmpty ||
+          username.trim().isEmpty ||
+          password.isEmpty) {
+        throw const CloudSyncException(
+          'Enter the Nextcloud server URL, username and app password.',
+        );
+      }
+      final client = NextcloudClient(
+        serverUrl: serverUrl,
+        username: username.trim(),
+        password: password,
+      );
+      await client.verify();
+      config.cloudProvider = nextcloudProvider;
+      config.nextcloudServer = client.serverUrl;
+      config.nextcloudUsername = username.trim();
+      config.nextcloudPassword = password;
+      config.cloudConnected = true;
+      config.cloudAccount = client.displayName;
+      _cloudEmail = config.cloudAccount;
+      await config.save(paths);
+      connected = true;
+    } catch (error) {
+      _cloudEmail = null;
+      config.cloudConnected = false;
+      _cloudError = _friendlyCloudError(error);
+      await config.save(paths);
+    } finally {
+      _cloudBusy = false;
+      if (!_disposed) notifyListeners();
+    }
+    if (connected && !_disposed) await syncCloudNow();
+  }
+
   Future<void> disconnectCloud() async {
     _cloudSyncTimer?.cancel();
     _cloudSyncTimer = null;
-    final auth = _cloudAuth ?? GoogleDriveAuth();
-    try {
-      await auth.signOut();
-    } catch (_) {
-      // Local state is still cleared even if the plugin cannot sign out.
+    final provider = cloudProvider;
+    if (provider == googleDriveProvider) {
+      final auth = _cloudAuth ?? GoogleDriveAuth();
+      try {
+        await auth.signOut();
+      } catch (_) {
+        // Local state is still cleared even if the plugin cannot sign out.
+      }
     }
     _cloudAuth = null;
+    if (provider == dropboxProvider) {
+      config.dropboxAccessToken = '';
+      config.dropboxRefreshToken = '';
+      config.dropboxExpiresAt = null;
+    } else if (provider == nextcloudProvider) {
+      config.nextcloudPassword = '';
+    }
+    _dropboxVerifier = null;
+    _dropboxAppKey = null;
     _cloudEmail = null;
     _cloudError = null;
     _pendingCloudConflict = null;
     config.cloudConnected = false;
+    config.cloudAccount = '';
     // Forget the sync markers too, so reconnecting (possibly to a different
-    // Google account) starts from the safe first-connect comparison instead of
+    // account) starts from the safe first-connect comparison instead of
     // assuming the old account's remote revision is still ours.
     config.cloudLastRemoteTime = null;
     config.cloudLastLocalHash = null;
@@ -234,14 +428,15 @@ class AppController extends ChangeNotifier {
   }
 
   CloudSyncEngine _createCloudEngine(
-    GoogleDriveAuth auth,
+    CloudDrive drive,
+    String providerName,
     String localPath,
     void Function() onClosedForReplace,
   ) {
-    final drive = GoogleDriveClient(tokenProvider: auth.accessToken);
     return CloudSyncEngine(
       fs: paths.fs,
       drive: drive,
+      providerName: providerName,
       localPath: localPath,
       backupsDir: paths.backupsDir,
       tempDir: paths.tempDir,
@@ -265,6 +460,40 @@ class AppController extends ChangeNotifier {
     );
   }
 
+  Future<CloudDrive?> _cloudDrive() async {
+    switch (cloudProvider) {
+      case dropboxProvider:
+        if (config.dropboxAccessToken.isEmpty &&
+            config.dropboxRefreshToken.isEmpty) {
+          return null;
+        }
+        final authConfig = await _resolveDropboxAuthConfig();
+        return DropboxClient(
+          appKey: authConfig.appKey,
+          accessToken: config.dropboxAccessToken,
+          refreshToken: config.dropboxRefreshToken,
+          expiresAt: DateTime.tryParse(config.dropboxExpiresAt ?? ''),
+          onTokensChanged: _saveDropboxTokens,
+        );
+      case nextcloudProvider:
+        if (config.nextcloudServer.isEmpty ||
+            config.nextcloudUsername.isEmpty ||
+            config.nextcloudPassword.isEmpty) {
+          return null;
+        }
+        return NextcloudClient(
+          serverUrl: config.nextcloudServer,
+          username: config.nextcloudUsername,
+          password: config.nextcloudPassword,
+        );
+      default:
+        if (fdroidBuild) return null;
+        final auth = await _ensureCloudAuth();
+        if (auth == null) return null;
+        return GoogleDriveClient(tokenProvider: auth.accessToken);
+    }
+  }
+
   Future<void> syncCloudNow() async {
     if (_disposed || _cloudBusy) return;
     // While a conflict is waiting for the user's choice, don't re-run sync
@@ -275,14 +504,19 @@ class AppController extends ChangeNotifier {
     notifyListeners();
     var closedForPull = false;
     try {
-      final auth = await _ensureCloudAuth();
-      if (auth == null) {
-        throw const CloudSyncException('Google Drive is not connected');
+      final drive = await _cloudDrive();
+      if (drive == null) {
+        throw CloudSyncException('$cloudProviderLabel is not connected');
       }
       final localPath = _activePath ?? paths.defaultQbsPath;
-      final engine = _createCloudEngine(auth, localPath, () {
-        closedForPull = true;
-      });
+      final engine = _createCloudEngine(
+        drive,
+        cloudProviderLabel,
+        localPath,
+        () {
+          closedForPull = true;
+        },
+      );
       final result = await engine.sync(
         remoteTime: config.cloudLastRemoteTime,
         localHash: config.cloudLastLocalHash,
@@ -338,14 +572,19 @@ class AppController extends ChangeNotifier {
     notifyListeners();
     var closedForPull = false;
     try {
-      final auth = await _ensureCloudAuth();
-      if (auth == null) {
-        throw const CloudSyncException('Google Drive is not connected');
+      final drive = await _cloudDrive();
+      if (drive == null) {
+        throw CloudSyncException('$cloudProviderLabel is not connected');
       }
       final localPath = _activePath ?? paths.defaultQbsPath;
-      final engine = _createCloudEngine(auth, localPath, () {
-        closedForPull = true;
-      });
+      final engine = _createCloudEngine(
+        drive,
+        cloudProviderLabel,
+        localPath,
+        () {
+          closedForPull = true;
+        },
+      );
       final result = await engine.resolve(
         choice: useLocalDevice ? 'local' : 'remote',
       );
@@ -423,19 +662,26 @@ class AppController extends ChangeNotifier {
 
   Future<void> _restoreCloudSession() async {
     try {
-      final authConfig = await _resolveGoogleAuthConfig();
-      if (!authConfig.isConfigured) return;
-      final auth = GoogleDriveAuth();
-      final session = await auth.restoreSilently(authConfig.clientId);
-      if (_disposed || session == null || session.accessToken.isEmpty) return;
-      _cloudAuth = auth;
-      _cloudEmail = session.email ?? session.displayName;
-      notifyListeners();
+      if (config.cloudAccount.isNotEmpty) {
+        _cloudEmail = config.cloudAccount;
+      }
+      if (cloudProvider == googleDriveProvider) {
+        final authConfig = await _resolveGoogleAuthConfig();
+        if (!authConfig.isConfigured) return;
+        final auth = GoogleDriveAuth();
+        final session = await auth.restoreSilently(authConfig.clientId);
+        if (_disposed || session == null || session.accessToken.isEmpty) return;
+        _cloudAuth = auth;
+        _cloudEmail = session.email ?? session.displayName;
+        notifyListeners();
+      } else {
+        notifyListeners();
+      }
       if (config.cloudConnected && config.cloudAutoSync) {
         await syncCloudNow();
       }
     } catch (_) {
-      // Startup must never fail because Google sign-in is unavailable.
+      // Startup must never fail because cloud sign-in is unavailable.
     }
   }
 
@@ -735,9 +981,18 @@ class AppController extends ChangeNotifier {
   // ---- startup ---------------------------------------------------------
   Future<void> init() async {
     config = await AppConfig.load(paths);
+    if (fdroidBuild && config.cloudProvider == googleDriveProvider) {
+      config.cloudProvider = dropboxProvider;
+      if (config.cloudConnected) config.cloudConnected = false;
+    }
     _googleAuthConfig =
         _googleAuthOverride ??
         await GoogleAuthConfig.load(legacyClientId: config.googleClientId);
+    _dropboxAuthConfig =
+        _dropboxAuthOverride ?? await DropboxAuthConfig.load();
+    if (config.cloudAccount.isNotEmpty) {
+      _cloudEmail = config.cloudAccount;
+    }
     rules = await _rulesRepository.load();
 
     final files = paths.dataFiles();

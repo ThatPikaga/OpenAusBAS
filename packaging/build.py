@@ -52,6 +52,16 @@ def _stage_assets():
             json.dump({"client_id": client_id, "client_secret": client_secret}, fh, indent=2)
     else:
         print("note: no GOOGLE_OAUTH_CLIENT_ID set; Google sign-in will report not configured")
+    dropbox_key = (
+        os.environ.get("OPENAUSBAS_DROPBOX_APP_KEY")
+        or os.environ.get("DROPBOX_APP_KEY")
+        or ""
+    ).strip()
+    if dropbox_key:
+        with open(os.path.join(staged, "dropbox_oauth.json"), "w", encoding="utf-8") as fh:
+            json.dump({"app_key": dropbox_key}, fh, indent=2)
+    else:
+        print("note: no DROPBOX_APP_KEY set; Dropbox sign-in will report not configured")
     return staged
 
 

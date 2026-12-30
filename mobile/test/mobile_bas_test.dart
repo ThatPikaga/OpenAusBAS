@@ -104,11 +104,15 @@ void main() {
     expect(bas.formFor(controller.extras), bas.defaultForm);
     expect(find.text('Total wages and salary'), findsOneWidget);
 
-    await tester.ensureVisible(find.byKey(const Key('bas-form-picker')));
+    await tester.ensureVisible(find.byKey(const Key('bas-settings-row')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('bas-settings-row')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('bas-form-picker')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Simpler BAS').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('bas-settings-done')));
     await tester.pumpAndSettle();
 
     expect(bas.formFor(controller.extras), 'simpler');
@@ -144,7 +148,9 @@ void main() {
     controller.setQuarter(1);
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.byKey(const Key('gst-option-picker')));
+    await tester.ensureVisible(find.byKey(const Key('bas-settings-row')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('bas-settings-row')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('gst-option-picker')));
     await tester.pumpAndSettle();
@@ -164,6 +170,8 @@ void main() {
       find.text('Option 2: Calculate GST quarterly, report annually').last,
     );
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('bas-settings-done')));
+    await tester.pumpAndSettle();
 
     expect(controller.extraValue('gst_option', 1), 2);
     expect(find.text('Total sales'), findsNothing);
@@ -181,13 +189,17 @@ void main() {
     controller.setQuarter(1);
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.byKey(const Key('gst-option-picker')));
+    await tester.ensureVisible(find.byKey(const Key('bas-settings-row')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('bas-settings-row')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('gst-option-picker')));
     await tester.pumpAndSettle();
     await tester.tap(
       find.text('Option 3: Pay GST instalment amount quarterly').last,
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('bas-settings-done')));
     await tester.pumpAndSettle();
     expect(controller.extraValue('gst_option', 1), 3);
 

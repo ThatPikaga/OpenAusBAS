@@ -11,9 +11,10 @@ information.
 - OpenAusBAS has **no account system, no developer-operated server, no
   analytics, no tracking and no telemetry**.
 - Your books stay on your device unless you choose to export them or turn on
-  optional Google Drive backup/sync.
-- If you use Google Drive backup/sync, your data goes directly between your
-  device and **your own Google Drive**. The developer cannot read it.
+  optional Google Drive, Dropbox or Nextcloud backup/sync.
+- If you use cloud backup/sync, your data goes directly between your device
+  and **your own Google Drive, Dropbox or Nextcloud account**. The developer
+  cannot read it.
 - We do not sell, rent or share personal information, and we do not use Google
   user data for advertising or AI model training.
 
@@ -27,11 +28,15 @@ uninstalling the app removes that local data.
 Exports (PDF, CSV, TSV, `.qbs` backups) are created only when you ask for them
 and are saved or shared only to the location you choose.
 
-## Optional Google Drive backup and sync
+## Optional cloud backup and sync
 
-Google Drive sync is off by default and only runs after you explicitly choose
-**Sign in with Google**. When connected, OpenAusBAS requests these Google OAuth
-scopes:
+Cloud sync is off by default and only runs after you explicitly connect a
+provider (Google Drive, Dropbox or Nextcloud). You can switch providers in
+Settings and disconnect at any time.
+
+### Google Drive
+
+When connected, OpenAusBAS requests these Google OAuth scopes:
 
 - `https://www.googleapis.com/auth/drive.appdata` — create, read and update
   OpenAusBAS's own hidden configuration/backup file in your Google Drive's
@@ -53,6 +58,25 @@ OpenAusBAS's use and transfer to any other app of information received from
 Google APIs will adhere to the
 [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy),
 including the Limited Use requirements.
+
+### Dropbox
+
+If you connect Dropbox, OpenAusBAS uses Dropbox OAuth (PKCE) to access only
+its own app folder/file at `/OpenAusBAS/openausbas-sync.qbs`. The access and
+refresh tokens are stored locally on your device. The file stays in your own
+Dropbox account; it is not sent to the developer.
+
+### Nextcloud
+
+If you connect Nextcloud, OpenAusBAS uses the server URL, username and app
+password you enter to access only `OpenAusBAS/openausbas-sync.qbs` over WebDAV
+on your own Nextcloud server. Those credentials are stored locally on your
+device, are never sent anywhere else, and are removed when you disconnect.
+
+### Other providers
+
+Any cloud provider you connect receives only the synced `.qbs` file and the
+ordinary request metadata needed to authenticate and transfer it.
 
 ## Other network use
 

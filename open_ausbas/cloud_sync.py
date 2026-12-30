@@ -1,9 +1,8 @@
-"""Google Drive sync for OpenAusBAS data files.
+"""Cloud backup/sync for OpenAusBAS data files.
 
-The sync protocol matches the mobile app: a single hidden file in the Drive
-``appDataFolder`` called ``openausbas-sync.qbs`` containing the raw SQLite
-``.qbs`` bytes. Google OAuth/Drive dependencies are imported lazily so the rest
-of the app (and the tests) can run without them installed.
+Supports Google Drive (hidden ``appDataFolder`` file), Dropbox (OAuth PKCE,
+``/OpenAusBAS/openausbas-sync.qbs``) and Nextcloud (WebDAV, same path). The
+mobile app speaks the same provider protocols.
 
 Sync state is kept in a small JSON file::
 
@@ -19,15 +18,20 @@ import base64
 import hashlib
 import json
 import os
+import re
+import secrets
 import sqlite3
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+import webbrowser
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional
+from email.utils import parsedate_to_datetime
+from typing import Any, Dict, Optional, Tuple
 
 from .certs import ssl_context
 
@@ -44,8 +48,64 @@ _DRIVE_UPLOAD_URL = "https://www.googleapis.com/upload/drive/v3/files"
 _USERINFO_URL = "https://www.googleapis.com/oauth2/v2/userinfo"
 
 
+CLOUD_PROVIDERS = ("google", "dropbox", "nextcloud")
+CLOUD_PROVIDER_LABELS = {
+    "google": "Google Drive",
+    "dropbox": "Dropbox",
+    "nextcloud": "Nextcloud",
+}
+NEXTCLOUD_REMOTE_FOLDER = "OpenAusBAS"
+NEXTCLOUD_REMOTE_PATH = f"{NEXTCLOUD_REMOTE_FOLDER}/{REMOTE_FILE_NAME}"
+DROPBOX_REMOTE_FOLDER = "/OpenAusBAS"
+DROPBOX_REMOTE_PATH = f"{DROPBOX_REMOTE_FOLDER}/{REMOTE_FILE_NAME}"
+
+
 class CloudSyncError(Exception):
-    """Raised when Google Drive auth, network or local sync fails."""
+    """Raised when cloud auth, network or local sync fails."""
+
+
+@dataclass
+class DropboxOAuthConfig:
+    """App-owned Dropbox app key (PKCE: no secret is needed)."""
+
+    app_key: str = ""
+
+    @property
+    def configured(self) -> bool:
+        return bool(self.app_key.strip())
+
+    @classmethod
+    def from_dict(cls, data: Any) -> "DropboxOAuthConfig":
+        if not isinstance(data, dict):
+            return cls()
+        source = data.get("installed") if isinstance(data.get("installed"), dict) else data
+        if not isinstance(source, dict):
+            return cls()
+        value = source.get("app_key") or source.get("client_id")
+        return cls(app_key=value.strip() if isinstance(value, str) else "")
+
+
+def load_dropbox_oauth_config(
+    asset_path: Optional[str] = None,
+) -> DropboxOAuthConfig:
+    """Load the Dropbox app key from env vars or bundled JSON."""
+    app_key = (os.environ.get("OPENAUSBAS_DROPBOX_APP_KEY") or "").strip()
+    if not app_key:
+        app_key = (os.environ.get("DROPBOX_APP_KEY") or "").strip()
+    if app_key:
+        return DropboxOAuthConfig(app_key=app_key)
+    if asset_path is None:
+        from . import paths
+
+        asset_path = paths.resource_path(
+            "open_ausbas", "assets", "dropbox_oauth.json"
+        )
+    try:
+        with open(asset_path, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return DropboxOAuthConfig()
+    return DropboxOAuthConfig.from_dict(data)
 
 
 @dataclass
@@ -529,10 +589,688 @@ class GoogleDriveClient(CloudDrive):
         return self._parse_file(payload)
 
 
-def _validate_qbs_bytes(data: bytes) -> None:
+def _body_preview(body: bytes) -> str:
+    try:
+        return body.decode("utf-8", "replace").strip()[:300]
+    except Exception:
+        return ""
+
+
+def _xml_tag(text: str, tag: str) -> str:
+    match = re.search(
+        rf"<[A-Za-z0-9_-]+:{re.escape(tag)}[^>]*>([^<]+)</[A-Za-z0-9_-]+:{re.escape(tag)}>"
+        rf"|(?:^|>)\s*<{re.escape(tag)}[^>]*>([^<]+)</{re.escape(tag)}>",
+        text,
+        re.IGNORECASE,
+    )
+    if not match:
+        return ""
+    return (match.group(1) or match.group(2) or "").strip()
+
+
+def _http_date_to_iso(value: str) -> str:
+    text = (value or "").strip()
+    if not text:
+        return ""
+    try:
+        parsed = parsedate_to_datetime(text)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except (TypeError, ValueError):
+        pass
+    return text
+
+
+def _http_request(
+    url: str,
+    method: str = "GET",
+    headers: Optional[Dict[str, str]] = None,
+    data: Optional[bytes] = None,
+    timeout: float = 60.0,
+) -> Tuple[int, Dict[str, str], bytes]:
+    request = urllib.request.Request(
+        url, data=data, headers=headers or {}, method=method
+    )
+    try:
+        with urllib.request.urlopen(
+            request, timeout=timeout, context=ssl_context()
+        ) as response:
+            return response.getcode(), dict(response.headers.items()), response.read()
+    except urllib.error.HTTPError as exc:
+        detail = b""
+        try:
+            detail = exc.read()
+        except Exception:
+            detail = b""
+        return exc.code, dict(exc.headers.items()) if exc.headers else {}, detail
+    except urllib.error.URLError as exc:
+        raise CloudSyncError(f"Network request failed: {exc.reason}") from exc
+    except OSError as exc:
+        raise CloudSyncError(f"Network request failed: {exc}") from exc
+
+
+def _write_private_json(path: str, data: Dict[str, Any]) -> None:
+    directory = os.path.dirname(os.path.abspath(path)) or "."
+    try:
+        os.makedirs(directory, exist_ok=True)
+        fd, tmp_path = tempfile.mkstemp(
+            dir=directory, prefix=".openausbas-", suffix=".tmp"
+        )
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, indent=2)
+        try:
+            os.chmod(tmp_path, 0o600)
+        except OSError:
+            pass
+        os.replace(tmp_path, path)
+    except OSError as exc:
+        raise CloudSyncError(f"Could not save credentials file: {exc}") from exc
+
+
+def _read_json(path: str) -> Dict[str, Any]:
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+class NextcloudClient(CloudDrive):
+    """Nextcloud/WebDAV sync client using an app password."""
+
+    def __init__(
+        self,
+        config_dir: str,
+        server_url: Optional[str] = None,
+        username: Optional[str] = None,
+        password: Optional[str] = None,
+        timeout: float = 30.0,
+    ):
+        self.config_dir = os.path.abspath(os.path.expanduser(config_dir))
+        self.account_path = os.path.join(self.config_dir, "nextcloud_account.json")
+        self.timeout = timeout
+        saved = _read_json(self.account_path)
+        self.server_url = self._normalize_server(
+            server_url if server_url is not None else str(saved.get("server_url") or "")
+        )
+        self.username = (
+            username if username is not None else str(saved.get("username") or "")
+        ).strip()
+        self.password = (
+            password if password is not None else str(saved.get("password") or "")
+        )
+
+    @staticmethod
+    def _normalize_server(value: str) -> str:
+        text = (value or "").strip().rstrip("/")
+        if text and "://" not in text:
+            text = "https://" + text
+        return text
+
+    @property
+    def is_connected(self) -> bool:
+        return bool(self.server_url and self.username and self.password)
+
+    @property
+    def display_name(self) -> Optional[str]:
+        if not self.is_connected:
+            return None
+        host = urllib.parse.urlsplit(self.server_url).netloc or self.server_url
+        return f"{self.username} @ {host}"
+
+    @property
+    def email(self) -> Optional[str]:
+        return self.display_name
+
+    def _auth_header(self) -> str:
+        raw = f"{self.username}:{self.password}".encode("utf-8")
+        return "Basic " + base64.b64encode(raw).decode("ascii")
+
+    def _dav_url(self, relative: str) -> str:
+        user = urllib.parse.quote(self.username, safe="")
+        rel = urllib.parse.quote(relative.strip("/"), safe="/")
+        return f"{self.server_url}/remote.php/dav/files/{user}/{rel}"
+
+    def _dav(
+        self,
+        url: str,
+        method: str = "GET",
+        data: Optional[bytes] = None,
+        headers: Optional[Dict[str, str]] = None,
+    ) -> Tuple[int, Dict[str, str], bytes]:
+        merged = {"Authorization": self._auth_header()}
+        if headers:
+            merged.update(headers)
+        return _http_request(url, method, merged, data, timeout=self.timeout)
+
+    def _verify(self) -> None:
+        status, _headers, body = self._dav(
+            self._dav_url(""),
+            "PROPFIND",
+            b'<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop>'
+            b"<d:resourcetype/></d:prop></d:propfind>",
+            {"Depth": "0", "Content-Type": "application/xml; charset=utf-8"},
+        )
+        if status not in (200, 207):
+            raise CloudSyncError(
+                f"Nextcloud sign-in failed ({status}): {_body_preview(body)}"
+            )
+
+    def connect(self, server_url: str, username: str, password: str) -> str:
+        self.server_url = self._normalize_server(server_url)
+        self.username = (username or "").strip()
+        self.password = password or ""
+        if not self.is_connected:
+            raise CloudSyncError(
+                "Enter the Nextcloud server URL, username and app password."
+            )
+        self._verify()
+        _write_private_json(
+            self.account_path,
+            {
+                "server_url": self.server_url,
+                "username": self.username,
+                "password": self.password,
+            },
+        )
+        return self.display_name or self.username
+
+    def disconnect(self) -> None:
+        self.password = ""
+        try:
+            if os.path.exists(self.account_path):
+                os.unlink(self.account_path)
+        except OSError as exc:
+            raise CloudSyncError(
+                f"Could not remove Nextcloud credentials: {exc}"
+            ) from exc
+
+    def find_file(self) -> Optional[DriveFile]:
+        if not self.is_connected:
+            raise CloudSyncError("Nextcloud is not connected. Connect first.")
+        status, _headers, body = self._dav(
+            self._dav_url(NEXTCLOUD_REMOTE_PATH),
+            "PROPFIND",
+            b'<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop>'
+            b"<d:getlastmodified/><d:getcontentlength/></d:prop></d:propfind>",
+            {"Depth": "0", "Content-Type": "application/xml; charset=utf-8"},
+        )
+        if status == 404:
+            return None
+        if status not in (200, 207):
+            raise CloudSyncError(
+                f"Nextcloud request failed ({status}): {_body_preview(body)}"
+            )
+        text = body.decode("utf-8", "replace")
+        modified = _xml_tag(text, "getlastmodified")
+        size_text = _xml_tag(text, "getcontentlength")
+        try:
+            size = int(size_text) if size_text else 0
+        except ValueError:
+            size = 0
+        return DriveFile(
+            id=NEXTCLOUD_REMOTE_PATH,
+            name=REMOTE_FILE_NAME,
+            modified_time=_http_date_to_iso(modified),
+            size=size,
+        )
+
+    def download(self, file_id: str) -> bytes:
+        if not self.is_connected:
+            raise CloudSyncError("Nextcloud is not connected. Connect first.")
+        status, _headers, body = self._dav(self._dav_url(NEXTCLOUD_REMOTE_PATH))
+        if status != 200:
+            raise CloudSyncError(
+                f"Nextcloud download failed ({status}): {_body_preview(body)}"
+            )
+        return body
+
+    def upload(self, data: bytes, file_id: Optional[str] = None) -> DriveFile:
+        if not self.is_connected:
+            raise CloudSyncError("Nextcloud is not connected. Connect first.")
+        status, _headers, body = self._dav(
+            self._dav_url(NEXTCLOUD_REMOTE_FOLDER), "MKCOL"
+        )
+        if status not in (200, 201, 204, 405, 409):
+            raise CloudSyncError(
+                f"Nextcloud folder creation failed ({status}): {_body_preview(body)}"
+            )
+        status, _headers, body = self._dav(
+            self._dav_url(NEXTCLOUD_REMOTE_PATH),
+            "PUT",
+            data,
+            {"Content-Type": REMOTE_MIME_TYPE},
+        )
+        if status not in (200, 201, 204):
+            raise CloudSyncError(
+                f"Nextcloud upload failed ({status}): {_body_preview(body)}"
+            )
+        remote = self.find_file()
+        if remote is not None:
+            return remote
+        return DriveFile(
+            id=NEXTCLOUD_REMOTE_PATH,
+            name=REMOTE_FILE_NAME,
+            modified_time=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            size=len(data),
+        )
+
+
+class DropboxClient(CloudDrive):
+    """Dropbox API v2 sync client with PKCE OAuth and refresh tokens."""
+
+    TOKEN_URL = "https://api.dropboxapi.com/oauth2/token"
+    API_URL = "https://api.dropboxapi.com/2"
+    CONTENT_URL = "https://content.dropboxapi.com/2"
+
+    def __init__(
+        self,
+        config_dir: str,
+        oauth_config: Optional[DropboxOAuthConfig] = None,
+        timeout: float = 60.0,
+    ):
+        self.config_dir = os.path.abspath(os.path.expanduser(config_dir))
+        self.token_path = os.path.join(self.config_dir, "dropbox_token.json")
+        self._oauth_config = oauth_config
+        self.timeout = timeout
+        self._token = _read_json(self.token_path)
+
+    @property
+    def is_connected(self) -> bool:
+        return bool(
+            self._token.get("refresh_token") or self._token.get("access_token")
+        )
+
+    @property
+    def display_name(self) -> Optional[str]:
+        value = (
+            self._token.get("email")
+            or self._token.get("account_name")
+            or self._token.get("account_id")
+        )
+        return str(value) if value else None
+
+    @property
+    def email(self) -> Optional[str]:
+        return self.display_name
+
+    def _save_token(self) -> None:
+        _write_private_json(self.token_path, self._token)
+
+    def _config(
+        self, oauth_config: Optional[DropboxOAuthConfig]
+    ) -> DropboxOAuthConfig:
+        cfg = oauth_config or self._oauth_config or load_dropbox_oauth_config()
+        if not cfg.configured:
+            stored = str(self._token.get("app_key") or "").strip()
+            if stored:
+                return DropboxOAuthConfig(app_key=stored)
+        return cfg
+
+    @staticmethod
+    def _token_error(body: bytes, status: int) -> str:
+        try:
+            data = json.loads(body.decode("utf-8"))
+            if isinstance(data, dict):
+                detail = (
+                    data.get("error_description")
+                    or data.get("error_summary")
+                    or data.get("error")
+                )
+                if isinstance(detail, dict):
+                    detail = detail.get("summary") or json.dumps(detail)
+                if detail:
+                    return str(detail)
+        except (ValueError, UnicodeDecodeError):
+            pass
+        return _body_preview(body) or f"HTTP {status}"
+
+    def begin_connect(
+        self,
+        open_browser: bool = True,
+        oauth_config: Optional[DropboxOAuthConfig] = None,
+    ) -> Tuple[str, str]:
+        cfg = self._config(oauth_config)
+        if not cfg.configured:
+            raise CloudSyncError(
+                "Dropbox sync is not configured in this build. "
+                "Set OPENAUSBAS_DROPBOX_APP_KEY or add a Dropbox app key."
+            )
+        verifier = secrets.token_urlsafe(64)
+        challenge = (
+            base64.urlsafe_b64encode(
+                hashlib.sha256(verifier.encode("ascii")).digest()
+            )
+            .decode("ascii")
+            .rstrip("=")
+        )
+        params = {
+            "client_id": cfg.app_key,
+            "response_type": "code",
+            "token_access_type": "offline",
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+        }
+        url = "https://www.dropbox.com/oauth2/authorize?" + urllib.parse.urlencode(
+            params
+        )
+        if open_browser:
+            try:
+                webbrowser.open(url)
+            except Exception:
+                pass
+        return url, verifier
+
+    def finish_connect(
+        self,
+        code: str,
+        verifier: str,
+        oauth_config: Optional[DropboxOAuthConfig] = None,
+    ) -> Optional[str]:
+        cfg = self._config(oauth_config)
+        if not cfg.configured:
+            raise CloudSyncError(
+                "Dropbox sync is not configured in this build. "
+                "Set OPENAUSBAS_DROPBOX_APP_KEY or add a Dropbox app key."
+            )
+        cleaned = (code or "").strip()
+        if not cleaned:
+            raise CloudSyncError("Dropbox sign-in was cancelled.")
+        payload = urllib.parse.urlencode(
+            {
+                "client_id": cfg.app_key,
+                "code": cleaned,
+                "code_verifier": verifier,
+                "grant_type": "authorization_code",
+            }
+        ).encode("utf-8")
+        status, _headers, body = _http_request(
+            self.TOKEN_URL,
+            "POST",
+            {"Content-Type": "application/x-www-form-urlencoded"},
+            payload,
+            timeout=self.timeout,
+        )
+        if status != 200:
+            raise CloudSyncError(
+                "Dropbox sign-in failed: " + self._token_error(body, status)
+            )
+        try:
+            token = json.loads(body.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError) as exc:
+            raise CloudSyncError("Could not parse Dropbox sign-in response.") from exc
+        if not isinstance(token, dict) or not token.get("access_token"):
+            raise CloudSyncError("Dropbox sign-in did not return a token.")
+        expires_in = token.get("expires_in")
+        try:
+            expires_at = time.time() + int(expires_in) if expires_in else 0
+        except (TypeError, ValueError):
+            expires_at = 0
+        self._token = {
+            "access_token": str(token.get("access_token") or ""),
+            "refresh_token": str(token.get("refresh_token") or ""),
+            "expires_at": expires_at,
+            "account_id": str(token.get("account_id") or ""),
+            "app_key": cfg.app_key,
+        }
+        self._save_token()
+        self._load_account_info()
+        self._save_token()
+        return self.display_name
+
+    def connect(
+        self,
+        open_browser: bool = True,
+        oauth_config: Optional[DropboxOAuthConfig] = None,
+        code_prompt: Optional[Any] = None,
+    ) -> Optional[str]:
+        url, verifier = self.begin_connect(open_browser, oauth_config)
+        if code_prompt is None:
+            raise CloudSyncError(
+                "Approve OpenAusBAS in Dropbox, then paste the authorisation code."
+            )
+        code = code_prompt(url)
+        return self.finish_connect(str(code or ""), verifier, oauth_config)
+
+    def _load_account_info(self) -> None:
+        try:
+            status, _headers, body = self._dropbox(
+                "/users/get_current_account",
+                "POST",
+                data=b"null",
+                content_type="application/json",
+            )
+            if status != 200:
+                return
+            data = json.loads(body.decode("utf-8"))
+            if not isinstance(data, dict):
+                return
+            email = data.get("email")
+            name = data.get("name") if isinstance(data.get("name"), dict) else {}
+            display = name.get("display_name") or name.get("given_name")
+            if isinstance(email, str) and email:
+                self._token["email"] = email
+            if isinstance(display, str) and display:
+                self._token["account_name"] = display
+            if not self._token.get("account_id") and isinstance(
+                data.get("account_id"), str
+            ):
+                self._token["account_id"] = data["account_id"]
+        except Exception:
+            pass
+
+    def _refresh_token(self) -> None:
+        refresh = str(self._token.get("refresh_token") or "").strip()
+        cfg = self._config(None)
+        if not refresh or not cfg.configured:
+            raise CloudSyncError("Dropbox session expired. Please reconnect.")
+        payload = urllib.parse.urlencode(
+            {
+                "client_id": cfg.app_key,
+                "refresh_token": refresh,
+                "grant_type": "refresh_token",
+            }
+        ).encode("utf-8")
+        status, _headers, body = _http_request(
+            self.TOKEN_URL,
+            "POST",
+            {"Content-Type": "application/x-www-form-urlencoded"},
+            payload,
+            timeout=self.timeout,
+        )
+        if status != 200:
+            raise CloudSyncError("Dropbox session expired. Please reconnect.")
+        try:
+            token = json.loads(body.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError) as exc:
+            raise CloudSyncError("Could not parse Dropbox token refresh response.") from exc
+        if not isinstance(token, dict) or not token.get("access_token"):
+            raise CloudSyncError("Dropbox session expired. Please reconnect.")
+        self._token["access_token"] = str(token.get("access_token") or "")
+        if token.get("refresh_token"):
+            self._token["refresh_token"] = str(token["refresh_token"])
+        expires_in = token.get("expires_in")
+        try:
+            self._token["expires_at"] = (
+                time.time() + int(expires_in) if expires_in else 0
+            )
+        except (TypeError, ValueError):
+            self._token["expires_at"] = 0
+        self._save_token()
+
+    def _ensure_token(self) -> None:
+        access = str(self._token.get("access_token") or "").strip()
+        expires_at = float(self._token.get("expires_at") or 0)
+        if access and (expires_at == 0 or expires_at > time.time() + 60):
+            return
+        if self._token.get("refresh_token"):
+            self._refresh_token()
+            return
+        raise CloudSyncError("Dropbox is not connected. Connect first.")
+
+    def _dropbox(
+        self,
+        path: str,
+        method: str = "POST",
+        data: Optional[bytes] = None,
+        content_type: str = "application/json",
+        headers: Optional[Dict[str, str]] = None,
+        content: bool = False,
+        retry: bool = True,
+    ) -> Tuple[int, Dict[str, str], bytes]:
+        if not self.is_connected:
+            raise CloudSyncError("Dropbox is not connected. Connect first.")
+        self._ensure_token()
+        base = self.CONTENT_URL if content else self.API_URL
+        merged = {
+            "Authorization": "Bearer "
+            + str(self._token.get("access_token") or ""),
+        }
+        if content_type:
+            merged["Content-Type"] = content_type
+        if headers:
+            merged.update(headers)
+        status, resp_headers, body = _http_request(
+            base + path, method, merged, data, timeout=self.timeout
+        )
+        if status == 401 and retry:
+            self._refresh_token()
+            return self._dropbox(
+                path, method, data, content_type, headers, content, retry=False
+            )
+        return status, resp_headers, body
+
+    def find_file(self) -> Optional[DriveFile]:
+        body = json.dumps({"path": DROPBOX_REMOTE_PATH}).encode("utf-8")
+        status, _headers, raw = self._dropbox(
+            "/files/get_metadata", "POST", body, "application/json"
+        )
+        if status == 409 and b"path/not_found" in raw:
+            return None
+        if status != 200:
+            raise CloudSyncError(
+                f"Dropbox request failed ({status}): {_body_preview(raw)}"
+            )
+        try:
+            meta = json.loads(raw.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError) as exc:
+            raise CloudSyncError("Could not parse Dropbox response.") from exc
+        if not isinstance(meta, dict):
+            raise CloudSyncError("Unexpected response from Dropbox.")
+        return DriveFile(
+            id=DROPBOX_REMOTE_PATH,
+            name=REMOTE_FILE_NAME,
+            modified_time=str(
+                meta.get("server_modified") or meta.get("client_modified") or ""
+            ),
+            md5=str(meta.get("content_hash") or ""),
+            size=int(meta.get("size") or 0),
+        )
+
+    def download(self, file_id: str) -> bytes:
+        path = (
+            file_id
+            if file_id and str(file_id).startswith("/")
+            else DROPBOX_REMOTE_PATH
+        )
+        arg = json.dumps({"path": path}, separators=(",", ":"))
+        status, _headers, body = self._dropbox(
+            "/files/download",
+            "POST",
+            None,
+            None,
+            {"Dropbox-API-Arg": arg},
+            content=True,
+        )
+        if status != 200:
+            raise CloudSyncError(
+                f"Dropbox download failed ({status}): {_body_preview(body)}"
+            )
+        return body
+
+    def upload(self, data: bytes, file_id: Optional[str] = None) -> DriveFile:
+        folder_body = json.dumps(
+            {"path": DROPBOX_REMOTE_FOLDER, "autorename": False}
+        ).encode("utf-8")
+        status, _headers, body = self._dropbox(
+            "/files/create_folder_v2", "POST", folder_body, "application/json"
+        )
+        if status not in (200, 409):
+            raise CloudSyncError(
+                f"Dropbox folder creation failed ({status}): {_body_preview(body)}"
+            )
+        arg = json.dumps(
+            {
+                "path": DROPBOX_REMOTE_PATH,
+                "mode": "overwrite",
+                "autorename": False,
+                "mute": True,
+            },
+            separators=(",", ":"),
+        )
+        status, _headers, body = self._dropbox(
+            "/files/upload",
+            "POST",
+            data,
+            REMOTE_MIME_TYPE,
+            {"Dropbox-API-Arg": arg},
+            content=True,
+        )
+        if status != 200:
+            raise CloudSyncError(
+                f"Dropbox upload failed ({status}): {_body_preview(body)}"
+            )
+        try:
+            meta = json.loads(body.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            meta = {}
+        modified = ""
+        size = len(data)
+        if isinstance(meta, dict):
+            modified = str(
+                meta.get("server_modified") or meta.get("client_modified") or ""
+            )
+            try:
+                size = int(meta.get("size") or len(data))
+            except (TypeError, ValueError):
+                size = len(data)
+        if not modified:
+            modified = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return DriveFile(
+            id=DROPBOX_REMOTE_PATH,
+            name=REMOTE_FILE_NAME,
+            modified_time=modified,
+            size=size,
+        )
+
+    def disconnect(self) -> None:
+        try:
+            if self.is_connected and self._token.get("access_token"):
+                self._dropbox(
+                    "/auth/token/revoke",
+                    "POST",
+                    b"null",
+                    "application/json",
+                    retry=False,
+                )
+        except Exception:
+            pass
+        self._token = {}
+        try:
+            if os.path.exists(self.token_path):
+                os.unlink(self.token_path)
+        except OSError as exc:
+            raise CloudSyncError(f"Could not remove Dropbox token: {exc}") from exc
+
+
+def _validate_qbs_bytes(
+    data: bytes, provider_name: str = "Google Drive"
+) -> None:
     """Ensure downloaded bytes are a readable SQLite .qbs database."""
     if not data:
-        raise CloudSyncError("Downloaded Google Drive copy is empty.")
+        raise CloudSyncError(f"Downloaded {provider_name} copy is empty.")
     try:
         fd, tmp_path = tempfile.mkstemp(
             prefix="openausbas-validate-", suffix=".qbs"
@@ -552,12 +1290,12 @@ def _validate_qbs_bytes(data: bytes) -> None:
                 con.close()
         except sqlite3.Error as exc:
             raise CloudSyncError(
-                "Downloaded Google Drive copy is not a valid .qbs database: "
+                f"Downloaded {provider_name} copy is not a valid .qbs database: "
                 f"{exc}"
             ) from exc
         if not row or str(row[0]).lower() != "ok":
             raise CloudSyncError(
-                "Downloaded Google Drive copy failed database validation."
+                f"Downloaded {provider_name} copy failed database validation."
             )
     finally:
         try:
@@ -581,8 +1319,10 @@ class SyncEngine:
         local_path: str,
         state_path: str,
         backup_dir: Optional[str] = None,
+        provider_name: str = "Google Drive",
     ):
         self.drive = drive
+        self.provider_name = provider_name
         self.local_path = os.path.abspath(os.path.expanduser(local_path))
         self.state_path = os.path.abspath(os.path.expanduser(state_path))
         if backup_dir is None:
@@ -740,7 +1480,7 @@ class SyncEngine:
         self._set_state(uploaded.modified_time, local_hash)
         return SyncResult(
             action="uploaded",
-            message="Uploaded local data to Google Drive.",
+            message=f"Uploaded local data to {self.provider_name}.",
             pushed=True,
         )
 
@@ -779,7 +1519,7 @@ class SyncEngine:
             self._set_state(uploaded.modified_time, local_hash)
             return SyncResult(
                 action="uploaded",
-                message="Uploaded local data to Google Drive.",
+                message=f"Uploaded local data to {self.provider_name}.",
                 pushed=True,
             )
 
@@ -789,7 +1529,7 @@ class SyncEngine:
             self._set_state(remote.modified_time, _sha256_bytes(data))
             return SyncResult(
                 action="downloaded",
-                message="Downloaded data from Google Drive.",
+                message=f"Downloaded data from {self.provider_name}.",
                 pulled=True,
             )
 
@@ -810,7 +1550,7 @@ class SyncEngine:
             self._set_state(remote.modified_time, _sha256_bytes(data))
             return SyncResult(
                 action="downloaded",
-                message="Downloaded newer data from Google Drive.",
+                message=f"Downloaded newer data from {self.provider_name}.",
                 pulled=True,
             )
 
@@ -819,7 +1559,7 @@ class SyncEngine:
             self._set_state(uploaded.modified_time, local_hash)
             return SyncResult(
                 action="uploaded",
-                message="Uploaded local changes to Google Drive.",
+                message=f"Uploaded local changes to {self.provider_name}.",
                 pushed=True,
             )
 
@@ -835,8 +1575,8 @@ class SyncEngine:
             return SyncResult(
                 action="conflict",
                 message=(
-                    "Both this device and Google Drive have changed since "
-                    "the last sync."
+                    f"Both this device and {self.provider_name} have changed "
+                    "since the last sync."
                 ),
                 local_modified_time=local_time_text,
                 local_size=local_size,
@@ -856,8 +1596,8 @@ class SyncEngine:
             return SyncResult(
                 action="conflict_downloaded",
                 message=(
-                    "Conflict resolved by keeping the newer Google Drive copy; "
-                    "your local copy was backed up."
+                    f"Conflict resolved by keeping the newer {self.provider_name} "
+                    "copy; your local copy was backed up."
                 ),
                 pulled=True,
                 conflict_path=local_conflict_path,
@@ -874,7 +1614,7 @@ class SyncEngine:
             action="conflict_uploaded",
             message=(
                 "Conflict resolved by keeping the newer local copy; "
-                "the Google Drive copy was backed up."
+                f"the {self.provider_name} copy was backed up."
             ),
             pushed=True,
             conflict_path=remote_conflict_path,
@@ -909,15 +1649,15 @@ class SyncEngine:
             return SyncResult(
                 action="conflict_uploaded",
                 message=(
-                    "Kept this device's copy and uploaded it to Google Drive; "
-                    "the Google Drive copy was backed up."
+                    "Kept this device's copy and uploaded it to "
+                    f"{self.provider_name}; the {self.provider_name} copy was backed up."
                 ),
                 pushed=True,
                 conflict_path=backup_path,
             )
 
         if remote is None:
-            raise CloudSyncError("No Google Drive copy to download.")
+            raise CloudSyncError(f"No {self.provider_name} copy to download.")
         backup_path = None
         if os.path.exists(self.local_path):
             local_bytes = _read_bytes(self.local_path)
@@ -925,14 +1665,14 @@ class SyncEngine:
                 local_bytes, "openausbas-conflict"
             )
         data = self.drive.download(remote.id)
-        _validate_qbs_bytes(data)
+        _validate_qbs_bytes(data, self.provider_name)
         self._write_local(data)
         self._set_state(remote.modified_time, _sha256_bytes(data))
         return SyncResult(
             action="conflict_downloaded",
             message=(
-                "Kept the Google Drive copy and replaced this device's copy; "
-                "your previous local copy was backed up."
+                f"Kept the {self.provider_name} copy and replaced this device's "
+                "copy; your previous local copy was backed up."
             ),
             pulled=True,
             conflict_path=backup_path,

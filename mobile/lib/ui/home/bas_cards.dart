@@ -12,8 +12,6 @@ import '../widgets/common.dart';
 import 'bas_sheets.dart';
 import 'extras_sheet.dart';
 
-const Color _purchaseAccent = Color(0xFFA95F26);
-const Color _paygAccent = Color(0xFF8F710F);
 
 /// GST options in use for the selected view: one for a quarter, the set of
 /// options across the four quarters for the annual view.
@@ -42,79 +40,26 @@ VoidCallback? _editPayg(BuildContext context, AppController c) {
   return () => showPaygSettings(context, c, quarter: c.selectedQuarter);
 }
 
-/// The GST reporting option, chosen per quarter.
-class BasOptionCard extends StatelessWidget {
-  final AppController controller;
-
-  const BasOptionCard({super.key, required this.controller});
-
-  @override
-  Widget build(BuildContext context) {
-    final quarter = controller.selectedQuarter;
-    final current = quarter == 0
-        ? _annualGstOption(controller)
-        : bas.gstOptionFor(controller.extras, quarter);
-    return SectionCard(
-      color: context.tint.bas,
-      borderColor: context.tint.basHead,
-      padding: const EdgeInsets.fromLTRB(15, 13, 15, 13),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _CardTitle(
-            icon: Icons.tune,
-            title: 'Reporting option',
-            caption: quarter == 0
-                ? 'Annual view · pick a quarter to change it'
-                : bas.quarterNames[quarter]!,
-            background: context.scheme.surface.withValues(alpha: 0.7),
-            foreground: context.scheme.primary,
-          ),
-          const SizedBox(height: 10),
-          DropdownButtonFormField<int>(
-            key: const Key('gst-option-picker'),
-            initialValue: current,
-            isExpanded: true,
-            hint: const Text('Mixed across quarters'),
-            decoration: const InputDecoration(
-              labelText: 'GST reporting option',
-              isDense: true,
-            ),
-            items: [
-              for (final value in const [1, 2, 3])
-                DropdownMenuItem(
-                  value: value,
-                  child: Text(
-                    bas.gstOptionLabels[value]!,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-            ],
-            onChanged: quarter == 0
-                ? null
-                : (value) {
-                    if (value == null) return;
-                    guardAction(
-                      context,
-                      () async => controller.saveExtras(quarter, {
-                        'gst_option': value.toDouble(),
-                      }),
-                    );
-                  },
-          ),
-        ],
-      ),
-    );
-  }
+String _optionSummary(AppController c) {
+  final quarter = c.selectedQuarter;
+  final current = quarter == 0
+      ? _annualGstOption(c)
+      : bas.gstOptionFor(c.extras, quarter);
+  return current == null ? 'Mixed option' : 'Option $current';
 }
 
-/// "My BAS Form": the form the person lodges. Fields it does not use are
-/// hidden here and left out of the PDF; every figure is still counted.
-class BasFormCard extends StatelessWidget {
+String _formSummary(AppController c) {
+  final form = bas.formFor(c.extras);
+  return form == bas.defaultForm ? 'All fields' : bas.formNames[form]!;
+}
+
+/// The GST reporting option and BAS form combined into one compact row.
+/// Both are set-and-forget choices, so they open together in a sheet.
+class BasSettingsCard extends StatelessWidget {
   final AppController controller;
   final Map<String, double> values;
 
-  const BasFormCard({
+  const BasSettingsCard({
     super.key,
     required this.controller,
     required this.values,
@@ -122,48 +67,53 @@ class BasFormCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = controller;
-    final form = bas.formFor(c.extras);
+    final form = bas.formFor(controller.extras);
     final hidden = bas.hiddenValues(form, values);
+    final quarter = controller.selectedQuarter;
     return SectionCard(
-      color: context.tint.bas,
-      borderColor: context.tint.basHead,
-      padding: const EdgeInsets.fromLTRB(15, 13, 15, 13),
+      key: const Key('bas-settings-row'),
+      padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+      onTap: () => showBasSettingsSheet(context, controller, values),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _CardTitle(
-            icon: Icons.assignment_outlined,
-            title: 'My BAS Form',
-            caption: 'Saved with this worksheet',
-            background: context.scheme.surface.withValues(alpha: 0.7),
-            foreground: context.scheme.primary,
-          ),
-          const SizedBox(height: 10),
-          DropdownButtonFormField<String>(
-            key: const Key('bas-form-picker'),
-            initialValue: form,
-            isExpanded: true,
-            decoration: const InputDecoration(
-              labelText: 'My BAS Form',
-              isDense: true,
-            ),
-            items: [
-              for (final code in bas.formCodes)
-                DropdownMenuItem(
-                  value: code,
-                  child: Text(bas.formNames[code]!),
+          Row(
+            children: [
+              IconBadge(
+                icon: Icons.tune,
+                background: context.scheme.primaryContainer,
+                foreground: context.scheme.primary,
+                size: 34,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${_optionSummary(controller)} · ${_formSummary(controller)}',
+                      key: const Key('bas-settings-summary'),
+                      style: context.text.bodyMedium!.copyWith(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      quarter == 0
+                          ? 'Annual view · reporting option and BAS form'
+                          : 'Reporting option and BAS form · ${bas.quarterShort[quarter]}',
+                      style: context.text.bodySmall!.copyWith(fontSize: 11),
+                    ),
+                  ],
                 ),
+              ),
+              Icon(
+                Icons.chevron_right,
+                size: 19,
+                color: context.scheme.onSurfaceVariant,
+              ),
             ],
-            onChanged: (code) {
-              if (code == null || code == form) return;
-              guardAction(
-                context,
-                () async => c.saveExtras(0, {
-                  bas.formLabel: bas.formCodes.indexOf(code).toDouble(),
-                }),
-              );
-            },
           ),
           if (hidden.isNotEmpty) ...[
             const SizedBox(height: 8),
@@ -178,6 +128,127 @@ class BasFormCard extends StatelessWidget {
       ),
     );
   }
+}
+
+Future<void> showBasSettingsSheet(
+  BuildContext context,
+  AppController controller,
+  Map<String, double> values,
+) {
+  return showBasSheet<void>(
+    context,
+    builder: (ctx) => AnimatedBuilder(
+      animation: controller,
+      builder: (ctx, _) {
+        final quarter = controller.selectedQuarter;
+        final current = quarter == 0
+            ? _annualGstOption(controller)
+            : bas.gstOptionFor(controller.extras, quarter);
+        final form = bas.formFor(controller.extras);
+        final hidden = bas.hiddenValues(form, values);
+        return SheetBody(
+          children: [
+            SheetHeader(
+              'Reporting option & form',
+              subtitle: quarter == 0
+                  ? 'Annual view · select a quarter to change the GST option'
+                  : bas.quarterNames[quarter]!,
+            ),
+            Text(
+              'GST reporting option',
+              style: context.text.labelMedium!.copyWith(
+                fontWeight: FontWeight.w700,
+                color: context.scheme.onSurface,
+                fontSize: 12.5,
+              ),
+            ),
+            const SizedBox(height: 6),
+            KeyedSubtree(
+              key: ValueKey('gst-option-$quarter-$current'),
+              child: DropdownButtonFormField<int>(
+                key: const Key('gst-option-picker'),
+                initialValue: current,
+                isExpanded: true,
+                hint: const Text('Mixed across quarters'),
+                decoration: const InputDecoration(isDense: true),
+                items: [
+                  for (final value in const [1, 2, 3])
+                    DropdownMenuItem(
+                      value: value,
+                      child: Text(
+                        bas.gstOptionLabels[value]!,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: quarter == 0
+                    ? null
+                    : (value) {
+                        if (value == null) return;
+                        guardAction(
+                          ctx,
+                          () async => controller.saveExtras(quarter, {
+                            'gst_option': value.toDouble(),
+                          }),
+                        );
+                      },
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'My BAS Form',
+              style: context.text.labelMedium!.copyWith(
+                fontWeight: FontWeight.w700,
+                color: context.scheme.onSurface,
+                fontSize: 12.5,
+              ),
+            ),
+            const SizedBox(height: 6),
+            KeyedSubtree(
+              key: ValueKey('bas-form-$form'),
+              child: DropdownButtonFormField<String>(
+                key: const Key('bas-form-picker'),
+                initialValue: form,
+                isExpanded: true,
+                decoration: const InputDecoration(isDense: true),
+                items: [
+                  for (final code in bas.formCodes)
+                    DropdownMenuItem(
+                      value: code,
+                      child: Text(bas.formNames[code]!),
+                    ),
+                ],
+                onChanged: (code) {
+                  if (code == null || code == form) return;
+                  guardAction(
+                    ctx,
+                    () async => controller.saveExtras(0, {
+                      bas.formLabel: bas.formCodes.indexOf(code).toDouble(),
+                    }),
+                  );
+                },
+              ),
+            ),
+            if (hidden.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                'Hidden by this form but still counted: '
+                '${hidden.map((h) => '${h.token} ${money(h.amount)}').join(', ')}',
+                key: const Key('bas-form-hidden-sheet'),
+                style: context.text.bodySmall!.copyWith(fontSize: 11),
+              ),
+            ],
+            const SizedBox(height: 16),
+            FilledButton(
+              key: const Key('bas-settings-done'),
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Done'),
+            ),
+          ],
+        );
+      },
+    ),
+  );
 }
 
 /// Sales and purchases. The lines depend on the GST option in use: option 1
@@ -198,9 +269,6 @@ class BasGstCard extends StatelessWidget {
       icon: Icons.trending_up,
       title: 'GST',
       caption: 'Sales and purchases',
-      background: context.tint.income,
-      head: context.tint.incomeHead,
-      accent: context.scheme.primary,
       note: option3
           ? 'Option 3 reports the instalment (G21, or G23 if varied) at 1A '
                 'and leaves 1B blank.'
@@ -585,9 +653,6 @@ class BasPaygCard extends StatelessWidget {
       icon: Icons.people_outline,
       title: 'PAYG withholding',
       caption: 'Wages and amounts withheld',
-      background: context.tint.wages,
-      head: context.tint.wagesHead,
-      accent: _paygAccent,
       note: 'W2 comes from Withheld PAYG rows, W4 from Withheld No ABN rows '
           'and W3 from Withheld Other rows. W4 can also be entered for the '
           'quarter.',
@@ -653,9 +718,6 @@ class BasOweCard extends StatelessWidget {
       icon: Icons.north_east,
       title: 'Amounts you owe the ATO',
       caption: 'Added into 8A',
-      background: context.tint.expense,
-      head: context.tint.expenseHead,
-      accent: _purchaseAccent,
       note: c.isAnnual
           ? 'The annual view adds the four quarters. Pick a quarter to edit.'
           : 'Tap a row with the pencil to change it for this quarter.',
@@ -744,9 +806,6 @@ class BasOwedCard extends StatelessWidget {
       icon: Icons.south_west,
       title: 'Amounts the ATO owes you',
       caption: 'Added into 8B',
-      background: context.tint.income,
-      head: context.tint.incomeHead,
-      accent: context.scheme.primary,
       note: '1B is the business share of GST on G10 and G11.',
       children: [
         BasRow(label: 'GST on purchases', code: '1B', value: values['1B'] ?? 0),
@@ -820,8 +879,6 @@ class BasPaymentCard extends StatelessWidget {
     final b = values['8B'] ?? 0;
 
     return SectionCard(
-      color: tint.bas,
-      borderColor: tint.basHead,
       padding: const EdgeInsets.fromLTRB(15, 14, 15, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1108,15 +1165,13 @@ class BasSuperCard extends StatelessWidget {
       );
     }
     return SectionCard(
-      color: context.tint.wages,
-      borderColor: context.tint.wagesHead,
       padding: const EdgeInsets.fromLTRB(15, 12, 15, 12),
       child: Row(
         children: [
           IconBadge(
             icon: Icons.savings_outlined,
-            background: context.tint.wagesHead.withValues(alpha: 0.6),
-            foreground: _paygAccent,
+            background: context.tint.sunken,
+            foreground: context.scheme.primary,
             size: 34,
           ),
           const SizedBox(width: 11),
@@ -1147,14 +1202,11 @@ class BasSuperCard extends StatelessWidget {
   }
 }
 
-/// A coloured card with a title row, figure rows and an optional note.
+/// A white card with a title row, figure rows and an optional note.
 class _FigureCard extends StatelessWidget {
   final IconData icon;
   final String title;
   final String caption;
-  final Color background;
-  final Color head;
-  final Color accent;
   final String? note;
   final List<Widget> children;
 
@@ -1162,9 +1214,6 @@ class _FigureCard extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.caption,
-    required this.background,
-    required this.head,
-    required this.accent,
     required this.children,
     this.note,
   });
@@ -1172,8 +1221,6 @@ class _FigureCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SectionCard(
-      color: background,
-      borderColor: head,
       padding: const EdgeInsets.fromLTRB(15, 14, 15, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1182,8 +1229,8 @@ class _FigureCard extends StatelessWidget {
             icon: icon,
             title: title,
             caption: caption,
-            background: head.withValues(alpha: context.isDark ? 0.7 : 0.6),
-            foreground: accent,
+            background: context.scheme.primaryContainer,
+            foreground: context.scheme.primary,
           ),
           const SizedBox(height: 8),
           ...children,

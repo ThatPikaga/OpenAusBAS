@@ -103,9 +103,9 @@ class SmartChecksCard extends StatelessWidget {
     if (missing > 0) {
       items.add((
         icon: Icons.playlist_add,
-        title: '$missing categories not in this file',
-        detail: 'Add the rest of the Australian chart of accounts',
-        color: context.tint.bas,
+        title: 'Add more Australian categories ($missing available)',
+        detail: 'Optional — add the ones you use from Settings',
+        color: context.scheme.primary,
         fix: null,
       ));
     }

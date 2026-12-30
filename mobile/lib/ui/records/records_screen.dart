@@ -7,6 +7,7 @@ import '../../data/app_controller.dart';
 import '../../services/sound_service.dart';
 import '../categories/categories_sheet.dart';
 import '../exporters.dart';
+import '../settings/worksheet_sheets.dart';
 import '../theme/app_theme.dart';
 import '../tutorial/tutorial_keys.dart';
 import '../widgets/common.dart';
@@ -210,15 +211,10 @@ class _RecordsScreenState extends State<RecordsScreen> {
 
   PreferredSizeWidget _appBar(BuildContext context, String fy) {
     return AppBar(
-      title: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('Records'),
-          Text(
-            '$_kindLabel · FY $fy',
-            style: context.text.bodySmall!.copyWith(fontSize: 11.5),
-          ),
-        ],
+      toolbarHeight: 64,
+      title: WorksheetTitle(
+        controller,
+        subtitle: 'Records · FY $fy · $_kindLabel',
       ),
       actions: [
         IconButton(

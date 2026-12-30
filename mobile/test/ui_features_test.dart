@@ -211,8 +211,14 @@ void main() {
     await pumpApp(tester, const Size(430, 900));
     await openSettings(tester);
 
-    await scrollTo(tester, find.textContaining('Optional Google Drive sync'));
-    expect(find.textContaining('Optional Google Drive sync'), findsOneWidget);
+    await scrollTo(
+      tester,
+      find.textContaining('Optional Google Drive, Dropbox or Nextcloud sync'),
+    );
+    expect(
+      find.textContaining('Optional Google Drive, Dropbox or Nextcloud sync'),
+      findsOneWidget,
+    );
     await scrollTo(tester, find.byKey(const Key('cloud-connect')));
     expect(find.text('Not connected'), findsOneWidget);
     expect(find.text('Sign in with Google'), findsOneWidget);
@@ -224,6 +230,28 @@ void main() {
     );
     expect(find.textContaining('Google account'), findsOneWidget);
     expect(find.textContaining('Google Drive'), findsWidgets);
+  });
+
+  testWidgets('cloud provider picker exposes Dropbox and Nextcloud', (
+    tester,
+  ) async {
+    await pumpApp(tester, const Size(430, 900));
+    await openSettings(tester);
+    await scrollTo(tester, find.byKey(const Key('cloud-provider-nextcloud')));
+    await tester.tap(find.byKey(const Key('cloud-provider-nextcloud')));
+    await tester.pumpAndSettle();
+    expect(controller.cloudProvider, 'nextcloud');
+    expect(find.byKey(const Key('nextcloud-server')), findsOneWidget);
+    expect(find.byKey(const Key('nextcloud-username')), findsOneWidget);
+    expect(find.byKey(const Key('nextcloud-password')), findsOneWidget);
+    expect(find.text('Connect Nextcloud'), findsOneWidget);
+
+    await scrollTo(tester, find.byKey(const Key('cloud-provider-dropbox')));
+    await tester.tap(find.byKey(const Key('cloud-provider-dropbox')));
+    await tester.pumpAndSettle();
+    expect(controller.cloudProvider, 'dropbox');
+    expect(find.text('Connect Dropbox'), findsOneWidget);
+    expect(find.textContaining('Dropbox is not configured'), findsNothing);
   });
 
   testWidgets('redundant controls removed while access remains', (

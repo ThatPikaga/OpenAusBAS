@@ -29,8 +29,7 @@ class SectionCard extends StatelessWidget {
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(radius),
       side: BorderSide(
-        color: borderColor ??
-            context.tint.basHead.withValues(alpha: context.isDark ? 1 : 0.55),
+        color: borderColor ?? scheme.outlineVariant,
       ),
     );
     // The background is painted by Material (not a Container decoration) so

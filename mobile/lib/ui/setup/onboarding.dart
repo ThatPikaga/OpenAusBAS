@@ -156,7 +156,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       title: 'Works offline',
                       message:
                           'Nothing leaves the device unless you connect optional '
-                          'Google Drive sync. Backups are made before the first edit.',
+                          'cloud sync (Google Drive, Dropbox or Nextcloud). '
+                          'Backups are made before the first edit.',
                     ),
                     const SizedBox(height: 22),
                     Container(

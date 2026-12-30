@@ -11,6 +11,63 @@ import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 import '../setup/worksheet_setup_page.dart';
 
+/// Tappable business-name header used on BAS, Records and Reports. Tapping it
+/// opens the same worksheet picker everywhere.
+class WorksheetTitle extends StatelessWidget {
+  final AppController controller;
+  final String subtitle;
+
+  const WorksheetTitle(
+    this.controller, {
+    super.key,
+    required this.subtitle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = controller.worksheet;
+    if (ws == null) return const SizedBox.shrink();
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: () => showWorksheetPicker(context, controller),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    ws.businessName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.text.titleMedium!.copyWith(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                const Padding(
+                  padding: EdgeInsets.only(left: 2),
+                  child: Icon(Icons.expand_more, size: 17),
+                ),
+              ],
+            ),
+            const SizedBox(height: 1),
+            Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.text.bodySmall!.copyWith(fontSize: 10.8),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 Future<void> showWorksheetPicker(
   BuildContext context,
   AppController controller,

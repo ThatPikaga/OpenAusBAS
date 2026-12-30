@@ -8,6 +8,7 @@ import '../../data/au_categories.dart';
 import '../../data/platform/web_app.dart';
 import '../../data/qbs_database.dart';
 import '../../receipts/models.dart';
+import '../../services/cloud_sync.dart';
 import '../../services/sound_service.dart';
 import '../exporters.dart';
 import '../theme/app_theme.dart';
@@ -31,6 +32,29 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   AppController get controller => widget.controller;
+  late final TextEditingController _nextcloudServer;
+  late final TextEditingController _nextcloudUser;
+  late final TextEditingController _nextcloudPass;
+
+  @override
+  void initState() {
+    super.initState();
+    _nextcloudServer = TextEditingController(
+      text: controller.config.nextcloudServer,
+    );
+    _nextcloudUser = TextEditingController(
+      text: controller.config.nextcloudUsername,
+    );
+    _nextcloudPass = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _nextcloudServer.dispose();
+    _nextcloudUser.dispose();
+    _nextcloudPass.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -45,7 +69,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (ws != null) _worksheetCard(context, ws),
+                if (ws != null) ...[
+                  const SectionHeading(
+                    'Current worksheet',
+                    caption: 'Details for the open worksheet',
+                  ),
+                  _worksheetCard(context, ws),
+                ],
                 const SectionHeading(
                   'Data',
                   caption: 'Everything stays on this phone',
@@ -104,7 +134,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SectionHeading(
                   'Cloud backup',
-                  caption: 'Optional Google Drive sync between your phone and desktop',
+                  caption:
+                      'Optional Google Drive, Dropbox or Nextcloud sync between your phone and desktop',
                 ),
                 _cloudCard(context),
                 if (ws != null) ...[
@@ -183,8 +214,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
                 const SectionHeading(
-                  'ATO rates',
-                  caption: 'The “up to date” part of the app',
+                  'Rates',
+                  caption: 'Checked against the OpenAusBAS rules.json table',
                 ),
                 _ratesCard(context),
                 if (webAppHosted) ...[
@@ -215,7 +246,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       context,
                       icon: Icons.offline_bolt_outlined,
                       title: 'OpenAusBAS ${appVersionText()}',
-                      subtitle: 'Only rate checks and Google Drive backup use the network',
+                      subtitle: 'Only rate checks and optional cloud backup use the network',
                     ),
                     _tile(
                       context,
@@ -225,6 +256,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           'MIT licensed · github.com/ThatPikaga/OpenAusBAS',
                       onTap: () => launchUrl(
                         Uri.parse('https://github.com/ThatPikaga/OpenAusBAS'),
+                        mode: LaunchMode.externalApplication,
+                      ),
+                    ),
+                    _tile(
+                      context,
+                      icon: Icons.local_cafe_outlined,
+                      title: 'Buy me a coffee',
+                      subtitle: 'Support OpenAusBAS · buymeacoffee.com/pikaga',
+                      onTap: () => launchUrl(
+                        Uri.parse('https://www.buymeacoffee.com/pikaga'),
                         mode: LaunchMode.externalApplication,
                       ),
                     ),
@@ -266,17 +307,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _worksheetCard(BuildContext context, dynamic ws) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: context.tint.bas,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: context.tint.basHead.withValues(
-            alpha: context.isDark ? 1 : 0.6,
-          ),
-        ),
-      ),
+    return SectionCard(
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -284,18 +316,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
             children: [
               IconBadge(
                 icon: Icons.storefront_outlined,
-                background: context.scheme.surface.withValues(alpha: 0.75),
+                background: context.tint.sunken,
                 foreground: context.scheme.primary,
-                size: 40,
+                size: 34,
               ),
-              const SizedBox(width: 11),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       ws.businessName,
-                      style: context.text.titleMedium!.copyWith(fontSize: 15.5),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.text.bodyMedium!.copyWith(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                     const SizedBox(height: 2),
                     Row(
@@ -319,7 +356,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           Row(
             children: [
               _headerStat(context, 'Financial year', 'FY ${ws.fy}'),
@@ -332,26 +369,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 context,
                 'Rows',
                 '${controller.income.length + controller.expenses.length + controller.wages.length}',
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: () => showWorksheetPicker(context, controller),
-                  icon: const Icon(Icons.swap_horiz, size: 18),
-                  label: const Text('Worksheets'),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => openNewWorksheetPage(context, controller),
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('New'),
-                ),
               ),
             ],
           ),
@@ -450,7 +467,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 child: Text(
                   missing == 0
                       ? 'All $total expense categories are in this file'
-                      : '$missing of $total expense categories are missing',
+                      : 'Add more Australian categories ($missing available)',
                   style: context.text.bodySmall!.copyWith(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
@@ -485,7 +502,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 );
               },
               icon: const Icon(Icons.add, size: 18),
-              label: Text('Add the $missing missing categories'),
+              label: Text(
+                'Add $missing categor${missing == 1 ? 'y' : 'ies'}',
+              ),
             ),
           ],
         ],
@@ -682,9 +701,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ],
           const SizedBox(height: 8),
           Text(
-            'Rates come from the OpenAusBAS rules.json table. OpenAusBAS checks '
-            'the published table on launch and when you ask, and never uploads '
-            'anything. The bundled copy is always kept as a fallback.',
+            'Rates come from the OpenAusBAS rules.json table published on '
+            'GitHub (raw.githubusercontent.com/ThatPikaga/OpenAusBAS), which is '
+            'kept up to date from ATO sources — not a live ato.gov.au API. '
+            'OpenAusBAS checks it on launch and when you ask, never uploads '
+            'anything, and keeps the bundled copy as a fallback.',
             style: context.text.bodySmall!.copyWith(
               fontSize: 10.8,
               height: 1.3,
@@ -803,6 +824,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final connected = controller.cloudConnected;
     final busy = controller.cloudBusy;
     final email = controller.cloudEmail;
+    final provider = controller.cloudProvider;
+    final label = controller.cloudProviderLabel;
     final lastSync = _friendlySync(controller.cloudLastSyncAt);
     final error = controller.cloudError;
     final scheme = context.scheme;
@@ -835,15 +858,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       connected
                           ? (email != null && email.isNotEmpty
                                 ? email
-                                : 'Connected to Google Drive')
+                                : 'Connected to $label')
                           : 'Not connected',
                       style: context.text.titleMedium!.copyWith(fontSize: 14),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       connected
-                          ? 'Last sync: $lastSync\nYour .qbs file is backed up to your own Google Drive and auto-pulled/pushed between devices.'
-                          : 'Your .qbs file is backed up to your own Google Drive and auto-pulled/pushed between devices.',
+                          ? 'Last sync: $lastSync\nSynced through your own $label.'
+                          : 'Your .qbs file is backed up to your own $label and auto-pulled/pushed between devices.',
                       style: context.text.bodySmall!.copyWith(
                         fontSize: 11.2,
                         height: 1.35,
@@ -854,25 +877,125 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Text(
-            'Tap Sign in with Google, pick your Google account and allow Drive '
-            'app-data access. Your .qbs file syncs through your own Google Drive '
-            '— no OpenAusBAS server or account.',
-            style: context.text.bodySmall!.copyWith(
-              fontSize: 10.8,
-              height: 1.35,
-            ),
+            'Sync provider',
+            style: context.text.labelSmall!.copyWith(fontSize: 9.5),
           ),
-          if (!controller.googleSignInConfigured) ...[
-            const SizedBox(height: 6),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final key in availableCloudProviders)
+                ChoiceChip(
+                  key: Key('cloud-provider-$key'),
+                  label: Text(cloudProviderDisplayName(key)),
+                  selected: provider == key,
+                  onSelected: busy
+                      ? null
+                      : (_) => controller.setCloudProvider(key),
+                  labelStyle: context.text.bodySmall!.copyWith(
+                    fontSize: 11.5,
+                    fontWeight: provider == key
+                        ? FontWeight.w700
+                        : FontWeight.w500,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (fdroidBuild && provider != googleDriveProvider) ...[
             Text(
-              'Google Sign-In is not configured in this build.',
+              'F-Droid build: Google Drive sign-in is not included; Dropbox and Nextcloud work offline-first in your own storage.',
               style: context.text.bodySmall!.copyWith(
-                fontSize: 10.8,
+                fontSize: 10.5,
                 color: scheme.onSurfaceVariant,
               ),
             ),
+            const SizedBox(height: 6),
+          ],
+          if (provider == googleDriveProvider) ...[
+            Text(
+              'Tap Sign in with Google, pick your Google account and allow '
+              'Drive app-data access. Your .qbs file syncs through your own '
+              'Google Drive — no OpenAusBAS server or account.',
+              style: context.text.bodySmall!.copyWith(
+                fontSize: 10.8,
+                height: 1.35,
+              ),
+            ),
+            if (!controller.googleSignInConfigured) ...[
+              const SizedBox(height: 6),
+              Text(
+                'Google Sign-In is not configured in this build.',
+                style: context.text.bodySmall!.copyWith(
+                  fontSize: 10.8,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ] else if (provider == dropboxProvider) ...[
+            Text(
+              'Connect Dropbox, approve OpenAusBAS in your browser, then paste '
+              'the code Dropbox shows. Files sync to '
+              '/OpenAusBAS/openausbas-sync.qbs in your own Dropbox.',
+              style: context.text.bodySmall!.copyWith(
+                fontSize: 10.8,
+                height: 1.35,
+              ),
+            ),
+            if (!controller.dropboxSignInConfigured) ...[
+              const SizedBox(height: 6),
+              Text(
+                'Dropbox is not configured in this build.',
+                style: context.text.bodySmall!.copyWith(
+                  fontSize: 10.8,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ] else ...[
+            Text(
+              'Sync to OpenAusBAS/openausbas-sync.qbs in your Nextcloud using '
+              'your server URL and a Nextcloud app password.',
+              style: context.text.bodySmall!.copyWith(
+                fontSize: 10.8,
+                height: 1.35,
+              ),
+            ),
+            if (!connected) ...[
+              const SizedBox(height: 8),
+              TextField(
+                key: const Key('nextcloud-server'),
+                controller: _nextcloudServer,
+                keyboardType: TextInputType.url,
+                decoration: const InputDecoration(
+                  labelText: 'Nextcloud server URL',
+                  hintText: 'https://cloud.example.com',
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                key: const Key('nextcloud-username'),
+                controller: _nextcloudUser,
+                decoration: const InputDecoration(
+                  labelText: 'Username',
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                key: const Key('nextcloud-password'),
+                controller: _nextcloudPass,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'App password',
+                  isDense: true,
+                ),
+              ),
+            ],
           ],
           if (busy) ...[
             const SizedBox(height: 12),
@@ -903,7 +1026,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 key: const Key('cloud-connect'),
                 onPressed: busy ? null : _connectCloud,
                 icon: const Icon(Icons.login, size: 19),
-                label: const Text('Sign in with Google'),
+                label: Text(
+                  provider == googleDriveProvider
+                      ? 'Sign in with Google'
+                      : 'Connect $label',
+                ),
               ),
             ),
           ] else ...[
@@ -944,16 +1071,81 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Future<void> _connectCloud() async {
-    await controller.connectCloud();
+  void _cloudSnack(String? error, String success) {
     if (!mounted) return;
-    final error = controller.cloudError;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(error ?? 'Signed in with Google'),
+        content: Text(error ?? success),
         backgroundColor: error != null ? context.scheme.error : null,
       ),
     );
+  }
+
+  Future<void> _connectCloud() async {
+    final provider = controller.cloudProvider;
+    if (provider == dropboxProvider) {
+      final url = await controller.startDropboxConnect();
+      if (!mounted) return;
+      if (url == null) {
+        _cloudSnack(
+          controller.cloudError ?? 'Dropbox sync is not configured.',
+          '',
+        );
+        return;
+      }
+      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      if (!mounted) return;
+      final codeController = TextEditingController();
+      final code = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Connect Dropbox'),
+          content: TextField(
+            key: const Key('dropbox-code'),
+            controller: codeController,
+            autofocus: true,
+            decoration: const InputDecoration(
+              labelText: 'Authorisation code',
+              hintText: 'Paste the code Dropbox shows',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              key: const Key('dropbox-code-submit'),
+              onPressed: () =>
+                  Navigator.of(ctx).pop(codeController.text.trim()),
+              child: const Text('Connect'),
+            ),
+          ],
+        ),
+      );
+      codeController.dispose();
+      if (code == null || code.isEmpty) return;
+      await controller.completeDropboxConnect(code);
+      _cloudSnack(
+        controller.cloudError,
+        'Connected to ${controller.cloudProviderLabel}',
+      );
+      return;
+    }
+    if (provider == nextcloudProvider) {
+      await controller.connectNextcloud(
+        _nextcloudServer.text,
+        _nextcloudUser.text,
+        _nextcloudPass.text,
+      );
+      _cloudSnack(
+        controller.cloudError,
+        'Connected to ${controller.cloudProviderLabel}',
+      );
+      return;
+    }
+    await controller.connectCloud();
+    _cloudSnack(controller.cloudError, 'Signed in with Google');
   }
 
   Future<void> _syncCloud() async {
@@ -973,7 +1165,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final error = controller.cloudError;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(error ?? 'Synced with Google Drive'),
+        content: Text(
+          error ?? 'Synced with ${controller.cloudProviderLabel}',
+        ),
         backgroundColor: error != null ? context.scheme.error : null,
       ),
     );
@@ -996,7 +1190,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final error = controller.cloudError;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(error ?? 'Disconnected from Google Drive'),
+        content: Text(
+          error ?? 'Disconnected from ${controller.cloudProviderLabel}',
+        ),
         backgroundColor: error != null ? context.scheme.error : null,
       ),
     );

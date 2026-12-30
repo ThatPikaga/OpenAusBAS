@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="OpenAusBAS privacy policy: local-first bookkeeping, no tracking, optional Google Drive backup in your own Drive.">
+  <meta name="description" content="OpenAusBAS privacy policy: local-first bookkeeping, no tracking, optional Google Drive, Dropbox or Nextcloud backup in your own storage.">
   <meta name="theme-color" content="#0A5A46">
   <title>OpenAusBAS Privacy Policy</title>
   <style>
@@ -77,8 +77,8 @@
     <h2>Summary</h2>
     <ul>
       <li>OpenAusBAS has <strong>no account system, no developer-operated server, no analytics, no tracking and no telemetry</strong>.</li>
-      <li>Your books stay on your device unless you choose to export them or turn on optional Google Drive backup/sync.</li>
-      <li>If you use Google Drive backup/sync, your data goes directly between your device and <strong>your own Google Drive</strong>. The developer cannot read it.</li>
+      <li>Your books stay on your device unless you choose to export them or turn on optional Google Drive, Dropbox or Nextcloud backup/sync.</li>
+      <li>If you use cloud backup/sync, your data goes directly between your device and <strong>your own Google Drive, Dropbox or Nextcloud account</strong>. The developer cannot read it.</li>
       <li>We do not sell, rent or share personal information, and we do not use Google user data for advertising or AI model training.</li>
     </ul>
   </section>
@@ -90,8 +90,10 @@
   </section>
 
   <section>
-    <h2>Optional Google Drive backup and sync</h2>
-    <p>Google Drive sync is off by default and only runs after you explicitly choose <strong>Sign in with Google</strong>. When connected, OpenAusBAS requests these Google OAuth scopes:</p>
+    <h2>Optional cloud backup and sync</h2>
+    <p>Cloud sync is off by default and only runs after you explicitly connect a provider (Google Drive, Dropbox or Nextcloud). You can switch providers in Settings and disconnect at any time.</p>
+    <h3>Google Drive</h3>
+    <p>When connected, OpenAusBAS requests these Google OAuth scopes:</p>
     <ul>
       <li><code>https://www.googleapis.com/auth/drive.appdata</code> — create, read and update OpenAusBAS's own hidden backup file in your Google Drive's private <code>appDataFolder</code>.</li>
       <li><code>https://www.googleapis.com/auth/userinfo.email</code> and <code>openid</code> — show which Google account is connected.</li>
@@ -99,6 +101,10 @@
     <p>The synced workbook is stored as a single hidden file named <code>openausbas-sync.qbs</code> in your Drive's private <code>appDataFolder</code>. It is not visible to other Drive apps and is not sent to the developer. OpenAusBAS talks directly to Google Drive from your device; there is no OpenAusBAS sync server.</p>
     <p>Your Google sign-in token is stored locally on your device by the platform Google Sign-In library (Android/web) or in an owner-only local file on desktop. You can disconnect at any time in Settings, or revoke access from your Google Account's third-party permissions page.</p>
     <p>OpenAusBAS's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+    <h3>Dropbox</h3>
+    <p>If you connect Dropbox, OpenAusBAS uses Dropbox OAuth (PKCE) to access only its own file at <code>/OpenAusBAS/openausbas-sync.qbs</code>. Access and refresh tokens are stored locally on your device; the file stays in your own Dropbox account.</p>
+    <h3>Nextcloud</h3>
+    <p>If you connect Nextcloud, OpenAusBAS uses the server URL, username and app password you enter to access only <code>OpenAusBAS/openausbas-sync.qbs</code> over WebDAV on your own Nextcloud server. Those credentials stay local and are removed when you disconnect.</p>
   </section>
 
   <section>
@@ -106,7 +112,7 @@
     <ul>
       <li><strong>ATO rate table checks</strong> — downloads the public <code>rules.json</code> rate table from the OpenAusBAS GitHub repository; no personal data is sent.</li>
       <li><strong>Update/version checks</strong> — downloads public version/release information from GitHub or the hosted web app; no personal data is sent.</li>
-      <li><strong>Google Drive sync</strong> — only when you turn it on as described above.</li>
+      <li><strong>Cloud sync</strong> — only when you turn it on as described above.</li>
     </ul>
     <p>Like any internet request, these requests are visible to the hosting provider (GitHub/Google) in the ordinary way.</p>
   </section>

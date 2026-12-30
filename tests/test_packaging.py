@@ -86,6 +86,7 @@ class ReleaseAssetTests(unittest.TestCase):
             "OpenAusBAS-1.2.3-freebsd-aarch64.tar.gz",
             "OpenAusBAS-1.2.3-web.zip",
             "OpenAusBAS-mobile-0.8.0-android-arm64.apk",
+            "OpenAusBAS-mobile-0.8.0-fdroid-android-arm64.apk",
             "OpenAusBAS-demo.qbs",
             "install-linux.sh",
             "install-macos.sh",

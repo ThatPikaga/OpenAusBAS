@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/automation.dart' as automation;
 import '../../core/bas.dart' as bas;
+import '../../core/money.dart';
 import '../../data/app_controller.dart';
 import '../exporters.dart';
 import '../records/add_transaction_flow.dart';
@@ -82,6 +84,8 @@ class BasScreen extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        _BasAnswerHero(controller: controller, values: v),
+                        const SizedBox(height: 12),
                         PeriodBar(
                           selected: controller.selectedQuarter,
                           onChanged: controller.setQuarter,
@@ -98,8 +102,6 @@ class BasScreen extends StatelessWidget {
                             ),
                           ),
                         ],
-                        const SizedBox(height: 14),
-                        DeadlineCard(controller: controller),
                         if (!hasRows) ...[
                           const SizedBox(height: 12),
                           _firstRowsHint(context),
@@ -119,12 +121,13 @@ class BasScreen extends StatelessWidget {
                         const SizedBox(height: 12),
                         KeyedSubtree(
                           key: TutorialKeys.basOptionCard,
-                          child: BasOptionCard(controller: controller),
-                        ),
-                        const SizedBox(height: 12),
-                        KeyedSubtree(
-                          key: TutorialKeys.basFormCard,
-                          child: BasFormCard(controller: controller, values: v),
+                          child: KeyedSubtree(
+                            key: TutorialKeys.basFormCard,
+                            child: BasSettingsCard(
+                              controller: controller,
+                              values: v,
+                            ),
+                          ),
                         ),
                         const SizedBox(height: 12),
                         KeyedSubtree(
@@ -182,8 +185,6 @@ class BasScreen extends StatelessWidget {
               key: const Key('quick-income'),
               icon: Icons.south_west,
               label: 'Income',
-              tint: context.tint.income,
-              ink: context.scheme.primary,
               onTap: () =>
                   openAddTransactionFlow(context, controller, kind: 'income'),
             ),
@@ -197,8 +198,6 @@ class BasScreen extends StatelessWidget {
               key: const Key('quick-expense'),
               icon: Icons.north_east,
               label: 'Expense',
-              tint: context.tint.expense,
-              ink: const Color(0xFFA95F26),
               onTap: () =>
                   openAddTransactionFlow(context, controller, kind: 'expenses'),
             ),
@@ -212,8 +211,6 @@ class BasScreen extends StatelessWidget {
               key: const Key('quick-wages'),
               icon: Icons.person_add_alt_1_outlined,
               label: 'Wage',
-              tint: context.tint.wages,
-              ink: const Color(0xFF8F710F),
               onTap: () =>
                   openAddTransactionFlow(context, controller, kind: 'wages'),
             ),
@@ -225,8 +222,6 @@ class BasScreen extends StatelessWidget {
 
   Widget _firstRowsHint(BuildContext context) {
     return SectionCard(
-      color: context.tint.bas,
-      borderColor: context.tint.basHead,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -274,7 +269,7 @@ class BasScreen extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Calculated from your .qbs data and the ATO $checked. '
+          'Calculated from your .qbs data and the OpenAusBAS $checked. '
           'Every edit makes a timestamped backup inside the app.',
           style: context.text.bodySmall!.copyWith(fontSize: 10.8),
         ),
@@ -318,8 +313,8 @@ class BasScreen extends StatelessWidget {
                 Expanded(
                   child: Text(
                     progress == null
-                        ? 'Checking the ATO rate table…'
-                        : 'Updating ATO rates… ${(progress * 100).round()}%',
+                        ? 'Checking the OpenAusBAS rate table…'
+                        : 'Updating the rate table… ${(progress * 100).round()}%',
                     style: style,
                   ),
                 ),
@@ -344,8 +339,8 @@ class BasScreen extends StatelessWidget {
             Expanded(
               child: Text(
                 status == RulesCheckStatus.updated
-                    ? 'ATO rates updated from the online table.'
-                    : 'ATO rates are up to date.',
+                    ? 'Rate table updated from the online copy.'
+                    : 'Rate table is up to date.',
                 style: style.copyWith(color: context.tint.ok),
               ),
             ),
@@ -375,6 +370,92 @@ class BasScreen extends StatelessWidget {
   }
 }
 
+/// The answer first: GST to pay or refund due, with the period and due date.
+class _BasAnswerHero extends StatelessWidget {
+  final AppController controller;
+  final Map<String, double> values;
+
+  const _BasAnswerHero({required this.controller, required this.values});
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = controller.worksheet!;
+    final nine = values['9'] ?? 0;
+    final owes = nine > 0.005;
+    final refund = nine < -0.005;
+    final title = owes
+        ? 'Amount to pay'
+        : refund
+        ? 'Refund due'
+        : 'Nothing owing or refundable';
+    final quarter = controller.selectedQuarter;
+    final period = quarter == 0
+        ? 'Annual · FY ${ws.fy}'
+        : bas.quarterNames[quarter]!;
+    final deadlines = automation.basDeadlines(ws.taxYear);
+    final deadline = quarter == 0
+        ? controller.nextBasDeadline
+        : (quarter >= 1 && quarter <= deadlines.length
+              ? deadlines[quarter - 1]
+              : null);
+    final due = deadline == null
+        ? ''
+        : ' · ${deadline.statusAt(DateTime.now())} · due ${_dayLabel(deadline.due)}';
+    final tone = refund ? context.tint.ok : context.scheme.onSurface;
+    return SectionCard(
+      key: const Key('bas-answer'),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 15),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: context.text.labelMedium!.copyWith(
+              fontWeight: FontWeight.w700,
+              color: context.scheme.onSurfaceVariant,
+              letterSpacing: 0.2,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            money(nine.abs()),
+            key: const Key('bas-answer-amount'),
+            style: moneyStyle(
+              context,
+              size: 34,
+              weight: FontWeight.w800,
+              color: tone,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '$period$due',
+            style: context.text.bodySmall!.copyWith(fontSize: 11.5),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _dayLabel(DateTime date) {
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  return '${date.day} ${months[date.month - 1]} ${date.year}';
+}
+
 /// Business name (tap to switch worksheet), then FY and the selected period.
 class _Header extends StatelessWidget {
   final AppController controller;
@@ -386,43 +467,9 @@ class _Header extends StatelessWidget {
     final ws = controller.worksheet!;
     final quarter = controller.selectedQuarter;
     final period = quarter == 0 ? 'Annual' : bas.quarterNames[quarter]!;
-    return InkWell(
-      borderRadius: BorderRadius.circular(10),
-      onTap: () => showWorksheetPicker(context, controller),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Flexible(
-                  child: Text(
-                    ws.businessName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.text.titleMedium!.copyWith(
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                const Padding(
-                  padding: EdgeInsets.only(left: 2),
-                  child: Icon(Icons.expand_more, size: 17),
-                ),
-              ],
-            ),
-            const SizedBox(height: 1),
-            Text(
-              'Business Activity Statement · FY ${ws.fy} · $period',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: context.text.bodySmall!.copyWith(fontSize: 10.8),
-            ),
-          ],
-        ),
-      ),
+    return WorksheetTitle(
+      controller,
+      subtitle: 'BAS · FY ${ws.fy} · $period',
     );
   }
 }
@@ -430,47 +477,38 @@ class _Header extends StatelessWidget {
 class _QuickAction extends StatelessWidget {
   final IconData icon;
   final String label;
-  final Color tint;
-  final Color ink;
   final VoidCallback onTap;
 
   const _QuickAction({
     super.key,
     required this.icon,
     required this.label,
-    required this.tint,
-    required this.ink,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.transparent,
+      color: context.scheme.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: context.scheme.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 8),
-          decoration: BoxDecoration(
-            color: tint,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: context.tint.basHead.withValues(
-                alpha: context.isDark ? 1 : 0.35,
-              ),
-            ),
-          ),
           child: Column(
             children: [
-              Icon(icon, size: 19, color: ink),
+              Icon(icon, size: 19, color: context.scheme.primary),
               const SizedBox(height: 4),
               Text(
                 label,
                 style: context.text.labelMedium!.copyWith(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w800,
-                  color: ink,
+                  color: context.scheme.onSurface,
                 ),
               ),
             ],

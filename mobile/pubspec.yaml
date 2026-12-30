@@ -36,6 +36,7 @@ flutter:
   assets:
     - assets/rules.json
     - assets/google_auth.json
+    - assets/dropbox_auth.json
     - assets/branding/icon.png
     - assets/sounds/tap.wav
     - assets/sounds/success.wav

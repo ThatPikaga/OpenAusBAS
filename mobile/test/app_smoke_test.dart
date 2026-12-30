@@ -56,7 +56,7 @@ void main() {
     // Records tab.
     await tester.tap(find.byIcon(Icons.list_alt_outlined));
     await tester.pumpAndSettle();
-    expect(find.text('Records'), findsWidgets);
+    expect(find.textContaining('Records'), findsWidgets);
     expect(find.text('Income'), findsWidgets);
 
     // The add sheet opens and closes.
@@ -82,7 +82,7 @@ void main() {
     expect(find.text('Settings'), findsWidgets);
     controller.setThemeMode(ThemeMode.light);
     await tester.pumpAndSettle();
-    expect(find.text('Worksheets'), findsWidgets);
+    expect(find.text('CURRENT WORKSHEET'), findsWidgets);
   });
 
   testWidgets('renders on a narrow 360dp phone', (tester) async {

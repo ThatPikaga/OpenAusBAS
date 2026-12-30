@@ -1,14 +1,14 @@
-# Google Drive backup & sync (OpenAusBAS and OpenAusBAS Desktop)
+# Cloud backup & sync (Google Drive, Dropbox and Nextcloud)
 
 > **Monorepo note:** mobile commands and paths in this guide are relative to
 > `mobile/` in the [OpenAusBAS repository](https://github.com/ThatPikaga/OpenAusBAS).
 > Desktop paths are relative to the repository root.
 
-OpenAusBAS is local and offline by default. **Cloud backup** is optional: when
-you connect it, the mobile app (Android or web/PWA) and
-**OpenAusBAS Desktop** share one hidden file in **your own Google Drive**, so
-you can move between your phone and computer without exporting and importing
-`.qbs` files by hand.
+OpenAusBAS is local and offline by default. **Cloud backup** is optional: choose
+**Google Drive**, **Dropbox** or **Nextcloud** and the mobile app (Android or
+web/PWA) and **OpenAusBAS Desktop** share one hidden `openausbas-sync.qbs` file
+in **your own storage**, so you can move between your phone and computer
+without exporting and importing `.qbs` files by hand.
 
 Signing in is a single tap: **Sign in with Google**. The OAuth client is owned
 and configured by the app's publisher at build time, so end users never need a
@@ -17,25 +17,27 @@ server in the middle.
 
 The sync protocol is shared:
 
-- **Scopes:** `https://www.googleapis.com/auth/drive.appdata`,
-  `https://www.googleapis.com/auth/userinfo.email`, `openid`
-- **Remote file:** a single hidden Drive file named `openausbas-sync.qbs`
-  (`application/octet-stream`) in Drive's private `appDataFolder` containing
-  the raw SQLite `.qbs` bytes.
-- Because it lives in `appDataFolder`, it does not clutter your normal Google
-  Drive view and other Drive apps cannot see it.
+- **Google Drive:** scopes `https://www.googleapis.com/auth/drive.appdata`,
+  `https://www.googleapis.com/auth/userinfo.email`, `openid`; remote file is
+  `openausbas-sync.qbs` (`application/octet-stream`) in Drive's private
+  `appDataFolder`.
+- **Dropbox:** OAuth PKCE with offline refresh tokens; remote file is
+  `/OpenAusBAS/openausbas-sync.qbs` in your own Dropbox.
+- **Nextcloud:** WebDAV with your server URL, username and a Nextcloud app
+  password; remote file is `OpenAusBAS/openausbas-sync.qbs` in your own
+  Nextcloud.
+- In every case the file contains the raw SQLite `.qbs` bytes and stays in your
+  own cloud storage; there is no OpenAusBAS server.
 
 ---
 
 ## 1. End user: connect and sync
 
-1. Open **Settings → Cloud backup**.
-2. Tap **Sign in with Google**.
-3. Choose your Google account and allow OpenAusBAS to access Google Drive app
-   data (`drive.appdata`). On desktop the system browser opens to Google's
-   sign-in/account chooser; on the phone the Google account picker appears. If
-   you are already signed in, just choose the account and approve.
-4. Done — the status card shows the connected account email and last sync time.
+1. Open **Settings → Cloud backup** and choose **Google Drive**, **Dropbox** or **Nextcloud**.
+2. For **Google Drive**, tap **Sign in with Google** and approve Drive app-data access.
+   For **Dropbox**, tap **Connect Dropbox**, approve in your browser, then paste the authorisation code Dropbox shows.
+   For **Nextcloud**, enter the server URL, username and a Nextcloud app password, then tap **Connect Nextcloud**.
+3. Done — the status card shows the connected account/label and last sync time.
 
 Once connected:
 
@@ -73,6 +75,8 @@ Where credentials and data live:
 ---
 
 ## 2. Publisher / release builder setup (one-time, NOT for end users)
+
+Nextcloud needs no publisher credentials: users enter their own server URL and app password.
 
 End users only ever tap **Sign in with Google**. The following is a one-time
 setup for whoever builds and distributes OpenAusBAS (or the desktop companion).
@@ -186,7 +190,11 @@ Alternatively, set the GitHub repository secrets `GOOGLE_OAUTH_CLIENT_ID` and
 `GOOGLE_OAUTH_CLIENT_SECRET` for desktop release builds. Per Google's docs, an
 installed-app client secret is public/non-confidential; it is never logged.
 
-### 2.5 Building without credentials
+### 2.5 Dropbox publisher setup
+
+Create a public PKCE app in the [Dropbox App Console](https://www.dropbox.com/developers/apps) with **App Folder** access and the scopes `files.content.read`, `files.content.write` and `account_info.read`. Put its **App key** in `mobile/assets/dropbox_auth.json` (`{"app_key":"..."}`), `open_ausbas/assets/dropbox_oauth.json`, or the build environment/repository secret `DROPBOX_APP_KEY` (desktop also accepts `OPENAUSBAS_DROPBOX_APP_KEY`). No client secret is needed. End users only click **Connect Dropbox**.
+
+### 2.6 Building without credentials
 
 `assets/google_auth.json` is committed as an empty template. A build made
 without app-owned credentials still works; if the user taps **Sign in with
