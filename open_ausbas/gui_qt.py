@@ -508,14 +508,35 @@ class TransactionDialog(QDialog):
 class RulesUpdateThread(QThread):
     """Fetch the project rules table off the UI thread."""
 
+    progress = Signal(int, int)
     done = Signal(object)
 
     def run(self):
+        def on_progress(downloaded, total):
+            try:
+                self.progress.emit(int(downloaded or 0), int(total or 0))
+            except RuntimeError:
+                pass
+
         try:
-            path = rules_mod.check_for_update()
-        except Exception:
-            path = None
-        self.done.emit(path)
+            try:
+                path = rules_mod.check_for_update(progress=on_progress)
+            except TypeError as exc:
+                # Backwards compatibility for tests/older hooks that only
+                # accept the original url/timeout arguments.
+                if "progress" not in str(exc):
+                    raise
+                path = rules_mod.check_for_update()
+        except Exception as exc:
+            self.done.emit({"status": "error", "path": None,
+                            "error": str(exc)})
+            return
+        if path:
+            self.done.emit({"status": "updated", "path": path,
+                            "error": None})
+        else:
+            self.done.emit({"status": "up_to_date", "path": None,
+                            "error": None})
 
 
 class CloudUploadThread(QThread):
@@ -713,6 +734,8 @@ class App(QMainWindow):
         self.rules_banner = self.bas_sheet.rules_banner
         self.auto_update_rules = self.bas_sheet.auto_update_rules
         self.rules_check_btn = self.bas_sheet.rules_check_btn
+        self.rules_progress = self.bas_sheet.rules_progress
+        self.rules_status = self.bas_sheet.rules_status
         self.rules_check_btn.clicked.connect(self._check_rules_now)
         self.tabs.addTab(page, icons.tab_icon("bas"), "BAS")
 
@@ -1207,6 +1230,9 @@ class App(QMainWindow):
         thread = getattr(self, "_cloud_upload_thread", None)
         if thread is not None and thread.isRunning():
             thread.wait(3000)
+        rules_thread = getattr(self, "_rules_thread", None)
+        if rules_thread is not None and rules_thread.isRunning():
+            rules_thread.wait(2000)
         super().closeEvent(event)
 
     def _toggle_theme(self):
@@ -2232,18 +2258,65 @@ class App(QMainWindow):
         if self._rules_thread is not None and self._rules_thread.isRunning():
             self.statusBar().showMessage("ATO rate check already running")
             return
+        try:
+            self.bas_sheet.rules_check_started()
+        except RuntimeError:
+            pass
         self._rules_thread = RulesUpdateThread(self)
+        if hasattr(self._rules_thread, "progress"):
+            self._rules_thread.progress.connect(self._rules_progress)
         self._rules_thread.done.connect(self._rules_checked)
         self._rules_thread.start()
 
-    def _rules_checked(self, path):
-        if path:
-            try:
-                checked = rules_mod.load(path).get("checked_on", "unknown")
-            except Exception:
-                checked = "unknown"
-            self.statusBar().showMessage(f"ATO rates updated - checked {checked}", 8000)
-            self._refresh_rules_banner()
+    def _rules_progress(self, downloaded, total):
+        try:
+            self.bas_sheet.rules_check_progress(downloaded, total)
+        except RuntimeError:
+            pass
+
+    def _rules_checked(self, result):
+        # New threads emit a structured dict; older callers/tests may pass a
+        # path string (updated) or None (already up to date).
+        structured = isinstance(result, dict)
+        status = result.get("status") if structured else None
+        if structured:
+            path = result.get("path")
+            if status == "error":
+                try:
+                    self.bas_sheet.rules_check_failed()
+                except RuntimeError:
+                    pass
+                try:
+                    self.statusBar().showMessage("Could not reach ATO rates", 6000)
+                except RuntimeError:
+                    pass
+                return
+            updated = status == "updated" or (status is None and bool(path))
+        else:
+            path = result
+            updated = bool(path)
+        checked_on = "unknown"
+        try:
+            data = rules_mod.load(path) if path else rules_mod.load()
+            checked_on = data.get("checked_on", "unknown")
+        except Exception:
+            pass
+        try:
+            self.bas_sheet.rules_check_finished(
+                updated=updated, checked_on=checked_on)
+        except RuntimeError:
+            pass
+        try:
+            if updated:
+                self.statusBar().showMessage(
+                    f"ATO rates updated - checked {checked_on}", 8000)
+            else:
+                self.statusBar().showMessage(
+                    f"ATO rates up to date - checked {checked_on}", 6000)
+            if not structured or updated or status == "up_to_date":
+                self._refresh_rules_banner()
+        except RuntimeError:
+            pass
 
     # ---- BAS ------------------------------------------------------------
     def _values(self, quarter):

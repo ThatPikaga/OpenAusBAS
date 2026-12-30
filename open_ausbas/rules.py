@@ -54,13 +54,52 @@ def load(path=None):
     return best
 
 
-def check_for_update(url=DEFAULT_URL, timeout=6):
-    """Fetch the project rules table. Returns the new path, or None if up to date."""
+def _content_length(resp):
+    """Best-effort Content-Length from a response, or 0 when unknown."""
+    headers = getattr(resp, "headers", None)
+    value = None
+    if headers is not None:
+        try:
+            value = headers.get("Content-Length")
+        except AttributeError:
+            value = None
+    if value is None:
+        try:
+            value = resp.getheader("Content-Length")
+        except AttributeError:
+            value = None
+    try:
+        total = int(value)
+    except (TypeError, ValueError):
+        return 0
+    return total if total > 0 else 0
+
+
+def check_for_update(url=DEFAULT_URL, timeout=6, progress=None):
+    """Fetch the project rules table. Returns the new path, or None if up to date.
+
+    The response is streamed in chunks. When ``progress`` is given it is called
+    as ``progress(downloaded_bytes, total_bytes_or_0)`` as data arrives; total
+    is 0 when the server does not send a usable Content-Length.
+    """
     req = urllib.request.Request(url, headers={"User-Agent": "OpenAusBAS"})
     with urllib.request.urlopen(
             req, timeout=timeout, context=ssl_context()
         ) as resp:
-        raw = resp.read()
+        total = _content_length(resp)
+        chunks = []
+        downloaded = 0
+        while True:
+            chunk = resp.read(8192)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            downloaded += len(chunk)
+            if progress is not None:
+                progress(downloaded, total)
+            if total and downloaded >= total:
+                break
+        raw = b"".join(chunks)
     remote = json.loads(raw)
     if not _valid(remote):
         raise ValueError("remote rules.json is malformed")

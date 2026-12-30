@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QProgressBar,
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
@@ -401,8 +402,20 @@ class BasSheet(QWidget):
         rate_row.addWidget(self.auto_update_rules)
         self.rules_check_btn = QPushButton("Check now")
         rate_row.addWidget(self.rules_check_btn)
+        self.rules_progress = QProgressBar()
+        self.rules_progress.setObjectName("rulesProgress")
+        self.rules_progress.setFixedWidth(140)
+        self.rules_progress.setTextVisible(False)
+        self.rules_progress.setRange(0, 0)
+        self.rules_progress.hide()
+        rate_row.addWidget(self.rules_progress)
+        self.rules_status = QLabel("")
+        self.rules_status.setObjectName("rulesStatus")
+        self.rules_status.hide()
+        rate_row.addWidget(self.rules_status)
         rate_row.addStretch(1)
         outer.addLayout(rate_row)
+        self._rules_state = "idle"
 
         self.edit_hint = QLabel("Choose a quarter to edit the amounts marked Edit. "
                                 "Annual shows the four quarters added together.")
@@ -443,6 +456,7 @@ class BasSheet(QWidget):
         body.addLayout(main, 1)
         outer.addLayout(body, 1)
         self._apply_metrics()
+        self._apply_rules_styles()
 
     def _button(self, text, icon_name, callback):
         button = QPushButton(text)
@@ -765,9 +779,80 @@ class BasSheet(QWidget):
     def apply_theme(self):
         self._apply_metrics()
         self.heading.setStyleSheet(_banner_qss("bas_head"))
+        self._apply_rules_styles()
         for button, name, size in self._icon_buttons:
             button.setIcon(icons.action_icon(name, size, theme.colors()["text"]))
         self.refresh()
+
+    def _apply_rules_styles(self):
+        c = theme.colors()
+        self.rules_progress.setStyleSheet(
+            f"QProgressBar {{ background-color: {c['border_soft']}; border: none;"
+            f" border-radius: 4px; max-height: 10px; }}"
+            f"QProgressBar::chunk {{ background-color: {c['ok']};"
+            f" border-radius: 4px; }}")
+        if self._rules_state == "ok":
+            color, weight = c["ok"], 700
+        elif self._rules_state == "error":
+            color, weight = c["bad"], 700
+        elif self._rules_state == "checking":
+            color, weight = c["muted"], 600
+        else:
+            color, weight = c["muted"], 400
+        self.rules_status.setStyleSheet(
+            f"QLabel {{ color: {color}; font-weight: {weight}; }}")
+
+    # ---- ATO rate check status -----------------------------------------
+    def rules_check_started(self):
+        self._rules_state = "checking"
+        self._apply_rules_styles()
+        self.rules_progress.setRange(0, 0)
+        self.rules_progress.setValue(0)
+        self.rules_progress.show()
+        self.rules_status.setText("Checking ATO rates…")
+        self.rules_status.setToolTip(
+            "Downloading the online ATO rate table (rules.json)")
+        self.rules_status.show()
+
+    def rules_check_progress(self, downloaded, total=0):
+        if self._rules_state != "checking":
+            self.rules_check_started()
+        downloaded = max(0, int(downloaded or 0))
+        total = max(0, int(total or 0))
+        if total > 0:
+            self.rules_progress.setRange(0, total)
+            self.rules_progress.setValue(min(downloaded, total))
+        else:
+            self.rules_progress.setRange(0, 0)
+        self.rules_progress.show()
+
+    def rules_check_finished(self, updated=False, checked_on=None):
+        self._rules_state = "ok"
+        self.rules_progress.setRange(0, 100)
+        self.rules_progress.setValue(100)
+        self.rules_progress.hide()
+        self.rules_status.setText("✓ Up to Date")
+        if updated:
+            tip = "Updated from the online ATO rate table"
+            if checked_on:
+                tip += f" (checked {checked_on})"
+        else:
+            tip = "ATO rates are already up to date"
+            if checked_on:
+                tip += f" (checked {checked_on})"
+        self.rules_status.setToolTip(tip)
+        self._apply_rules_styles()
+        self.rules_status.show()
+
+    def rules_check_failed(self, message="Could not reach ATO rates"):
+        self._rules_state = "error"
+        self.rules_progress.hide()
+        self.rules_status.setText(message or "Could not reach ATO rates")
+        self.rules_status.setToolTip(
+            "The online ATO rate table could not be downloaded. "
+            "Check your internet connection and try again.")
+        self._apply_rules_styles()
+        self.rules_status.show()
 
     def _apply_metrics(self):
         m = theme.metrics()
