@@ -1,21 +1,33 @@
 """Minimal dependency-free PDF writer (PDF 1.4, Helvetica).
 
 Used for BAS summaries and transaction/report tables so PDF export works from
-both the CLI and the GUI without Qt or third-party packages.
+both the CLI and the GUI without Qt or third-party packages. Every page gets
+the OpenAusBAS branding footer (app icon, name, version, print time, URL) via
+``brand_footer``; the icon is a PNG decoded with the standard library.
 
 Text is measured with the standard Helvetica and Helvetica-Bold AFM widths, so
 wrapping, right alignment and column sizing match what the viewer draws.
 """
+import functools
+import struct
 import zlib
 from datetime import datetime
 
-from . import __app_name__, __version__
+from . import __app_name__, __version__, paths
 from . import bas as bas_mod
 
 PAGE_W, PAGE_H = 595.0, 842.0  # A4 points
-M_LEFT, M_RIGHT, M_TOP, M_BOTTOM = 42.0, 42.0, 48.0, 46.0
+M_LEFT, M_RIGHT, M_TOP, M_BOTTOM = 42.0, 42.0, 48.0, 86.0  # M_BOTTOM: keep clear of the footer
 GRID_MARGIN = 36.0             # side margin for bordered tables
-FOOTER_BASELINE = 26.0         # distance from the bottom edge to the footer text
+# Footer, measured from the bottom edge: a rule, the branding block (app icon on
+# the left, text on the right), then the page title and "Page N of M" line.
+FOOTER_RULE = 74.0
+FOOTER_BASELINE = 20.0
+BRAND_ICON_SIZE = 34.0
+BRAND_ICON_TOP = 68.0          # top edge of the icon, from the bottom edge
+BRAND_TEXT_X = M_LEFT + BRAND_ICON_SIZE + 9.0
+BRAND_URL = "https://github.com/ThatPikaga/OpenAusBAS"
+ICON_FILE = ("open_ausbas", "assets", "icon_128.png")
 
 _WINANSI = {
     "\u2013": "-", "\u2014": "-", "\u2018": "'", "\u2019": "'",
@@ -75,14 +87,192 @@ def text_width(s, size=10.0, bold=False):
     return total * size / 1000.0
 
 
+# ---------------------------------------------------------------------------
+# PNG decoding for image XObjects. Standard library only: zlib for the
+# DEFLATE stream and struct for the chunk headers. Supports every colour type
+# and bit depth in the PNG spec, all five scanline filters, palette
+# transparency (tRNS) and colour-key transparency. Interlaced files are rejected.
+# ---------------------------------------------------------------------------
+_PNG_SIG = b"\x89PNG\r\n\x1a\n"
+_PNG_CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}          # colour type -> samples/pixel
+_PNG_DEPTHS = {0: (1, 2, 4, 8, 16), 2: (8, 16), 3: (1, 2, 4, 8),
+               4: (8, 16), 6: (8, 16)}
+
+
+class PNGImage:
+    """8-bit RGB pixels (row-major, 3 bytes each) and optional 8-bit alpha."""
+
+    def __init__(self, width, height, rgb, alpha=None):
+        self.width = width
+        self.height = height
+        self.rgb = rgb
+        self.alpha = alpha
+
+
+def _unfilter(raw, height, stride, bpp):
+    """Undo the per-scanline PNG filters; returns the packed pixel rows."""
+    out = bytearray(height * stride)
+    prev = bytearray(stride)
+    pos = 0
+    for y in range(height):
+        if pos >= len(raw):
+            raise ValueError("PNG image data is truncated")
+        ftype = raw[pos]
+        line = bytearray(raw[pos + 1:pos + 1 + stride])
+        pos += stride + 1
+        if len(line) != stride:
+            raise ValueError("PNG image data is truncated")
+        if ftype == 1:            # Sub
+            for i in range(bpp, stride):
+                line[i] = (line[i] + line[i - bpp]) & 0xFF
+        elif ftype == 2:          # Up
+            for i in range(stride):
+                line[i] = (line[i] + prev[i]) & 0xFF
+        elif ftype == 3:          # Average
+            for i in range(stride):
+                left = line[i - bpp] if i >= bpp else 0
+                line[i] = (line[i] + (left + prev[i]) // 2) & 0xFF
+        elif ftype == 4:          # Paeth
+            for i in range(stride):
+                a = line[i - bpp] if i >= bpp else 0
+                b = prev[i]
+                c = prev[i - bpp] if i >= bpp else 0
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                pred = a if pa <= pb and pa <= pc else (b if pb <= pc else c)
+                line[i] = (line[i] + pred) & 0xFF
+        elif ftype != 0:
+            raise ValueError(f"unknown PNG filter type {ftype}")
+        out[y * stride:(y + 1) * stride] = line
+        prev = line
+    return out
+
+
+def _samples(row, count, depth):
+    """Sample values of one packed scanline at full depth (16-bit kept whole)."""
+    if depth == 8:
+        return list(row[:count])
+    if depth == 16:
+        return [(row[2 * i] << 8) | row[2 * i + 1] for i in range(count)]
+    mask = (1 << depth) - 1
+    out = []
+    for byte in row:
+        for shift in range(8 - depth, -1, -depth):
+            out.append((byte >> shift) & mask)
+    return out[:count]
+
+
+def _to8(v, depth):
+    if depth == 16:
+        return v >> 8
+    if depth == 8:
+        return v
+    return v * 255 // ((1 << depth) - 1)
+
+
+def decode_png(data):
+    """Decode PNG bytes to a ``PNGImage`` (8 bits per channel)."""
+    if data[:8] != _PNG_SIG:
+        raise ValueError("not a PNG file")
+    pos, ihdr, plte, trns, idat = 8, None, None, None, []
+    while pos + 12 <= len(data):
+        length, ctype = struct.unpack(">I4s", data[pos:pos + 8])
+        body = data[pos + 8:pos + 8 + length]
+        if len(body) != length or pos + 12 + length > len(data):
+            raise ValueError("PNG chunk is truncated")
+        (crc,) = struct.unpack(">I", data[pos + 8 + length:pos + 12 + length])
+        if zlib.crc32(ctype + body) & 0xFFFFFFFF != crc:
+            raise ValueError(f"PNG {ctype!r} chunk fails its CRC")
+        pos += 12 + length
+        if ctype == b"IHDR":
+            ihdr = struct.unpack(">IIBBBBB", body)
+        elif ctype == b"PLTE":
+            plte = body
+        elif ctype == b"tRNS":
+            trns = body
+        elif ctype == b"IDAT":
+            idat.append(body)
+        elif ctype == b"IEND":
+            break
+    if ihdr is None or not idat:
+        raise ValueError("PNG has no header or image data")
+    width, height, depth, color, compression, method, interlace = ihdr
+    if color not in _PNG_CHANNELS or depth not in _PNG_DEPTHS[color]:
+        raise ValueError(f"unsupported PNG colour type {color} / depth {depth}")
+    if compression or method or interlace:
+        raise ValueError("unsupported PNG (interlaced or non-standard)")
+    if color == 3 and plte is None:
+        raise ValueError("palette PNG without PLTE")
+    channels = _PNG_CHANNELS[color]
+    stride = (width * channels * depth + 7) // 8
+    bpp = max(1, channels * depth // 8)
+    packed = _unfilter(zlib.decompress(b"".join(idat)), height, stride, bpp)
+
+    palette = [tuple(plte[i:i + 3]) for i in range(0, len(plte or b""), 3)]
+    pal_alpha = list(trns or b"") if color == 3 else []
+    key = None
+    if color in (0, 2) and trns:
+        key = list(struct.unpack(f">{len(trns) // 2}H", trns))
+
+    rgb = bytearray()
+    alpha = bytearray()
+    for y in range(height):
+        row = packed[y * stride:(y + 1) * stride]
+        vals = _samples(row, width * channels, depth)
+        for x in range(width):
+            px = vals[x * channels:(x + 1) * channels]
+            if color == 3:
+                idx = px[0]
+                if idx >= len(palette):
+                    raise ValueError("PNG palette index out of range")
+                r, g, b = palette[idx]
+                a = pal_alpha[idx] if idx < len(pal_alpha) else 255
+            elif color in (0, 4):
+                r = g = b = _to8(px[0], depth)
+                if color == 4:
+                    a = _to8(px[1], depth)
+                else:
+                    a = 0 if key and px[0] == key[0] else 255
+            else:
+                r, g, b = (_to8(v, depth) for v in px[:3])
+                if color == 6:
+                    a = _to8(px[3], depth)
+                else:
+                    a = 0 if key and px[:3] == key else 255
+            rgb += bytes((r, g, b))
+            alpha.append(a)
+    has_alpha = any(v != 255 for v in alpha)
+    return PNGImage(width, height, bytes(rgb), bytes(alpha) if has_alpha else None)
+
+
+@functools.lru_cache(maxsize=1)
+def brand_icon():
+    """The app icon (128 px) decoded once per process."""
+    with open(paths.resource_path(*ICON_FILE), "rb") as f:
+        return decode_png(f.read())
+
+
+def _image_object(width, height, space, samples, compress, smask=None):
+    """Body of an image XObject (or soft mask) stream, Flate-compressed."""
+    data = zlib.compress(samples, 9) if compress else samples
+    filt = " /Filter /FlateDecode" if compress else ""
+    mask = f" /SMask {smask} 0 R" if smask is not None else ""
+    head = (f"<< /Type /XObject /Subtype /Image /Width {width} /Height {height} "
+            f"/ColorSpace /{space} /BitsPerComponent 8{filt}{mask} "
+            f"/Length {len(data)} >>\nstream\n").encode()
+    return head + data + b"\nendstream"
+
+
 class PDF:
     def __init__(self, width=PAGE_W, height=PAGE_H):
         self.w = float(width)
         self.h = float(height)
         self.pages = []
+        self.images = []        # PNGImage objects, one XObject each (see image())
         self.title = ""
         self.subject = ""
         self.compress = True
+        self._draw_to = -1      # page index that _op appends to (-1 = last page)
 
     def new_page(self):
         self.pages.append([])
@@ -91,7 +281,23 @@ class PDF:
     def _op(self, s):
         if not self.pages:
             self.new_page()
-        self.pages[-1].append(s.encode("latin-1", "replace"))
+        self.pages[self._draw_to].append(s.encode("latin-1", "replace"))
+
+    def image(self, x, y_top, w, h, img):
+        """Draw a decoded PNG (``decode_png``) with its top-left corner at (x, y_top).
+
+        The same image object is shared by every use in this document.
+        """
+        name = f"Im{self._image_index(img) + 1}"
+        self._op(f"q {w:.2f} 0 0 {h:.2f} {x:.2f} {self.h - y_top - h:.2f} cm /{name} Do Q")
+
+    def _image_index(self, img):
+        for i, other in enumerate(self.images):
+            if other is img or (other.width, other.height, other.rgb, other.alpha) == (
+                    img.width, img.height, img.rgb, img.alpha):
+                return i
+        self.images.append(img)
+        return len(self.images) - 1
 
     def text(self, x, y_top, s, size=10.0, bold=False, gray=0.0):
         """Draw text with its baseline at ``y_top`` (distance from the top edge)."""
@@ -126,20 +332,25 @@ class PDF:
         self._op(" ".join(ops))
 
     def finish(self, title):
-        """Add the footer (title on the left, ``Page N of M`` on the right)."""
+        """Add the shared footer to every page and set the document title.
+
+        Every page gets the OpenAusBAS branding block (see ``brand_footer``) and
+        the title on the left with ``Page N of M`` on the right.
+        """
         self.title = title
         n = len(self.pages)
-        y = FOOTER_BASELINE  # PDF y is measured from the bottom edge
-        for i, ops in enumerate(self.pages):
+        stamp = _print_stamp(datetime.now())
+        for i in range(n):
+            self._draw_to = i
             label = f"Page {i + 1} of {n}"
             label_w = text_width(label, 7.5)
             room = self.w - M_LEFT - M_RIGHT - label_w - 12
             shown = _fit_text(title, room, 7.0)
-            ops.append((f"BT /F1 7 Tf 0.45 g 1 0 0 1 {M_LEFT:.2f} {y:.2f} Tm "
-                        f"({_esc(shown)}) Tj ET").encode("latin-1", "replace"))
-            x = self.w - M_RIGHT - label_w
-            ops.append((f"BT /F1 7.5 Tf 0.45 g 1 0 0 1 {x:.2f} {y:.2f} Tm "
-                        f"({_esc(label)}) Tj ET").encode("latin-1", "replace"))
+            base = self.h - FOOTER_BASELINE
+            self.text(M_LEFT, base, shown, size=7.0, gray=0.45)
+            self.text_right(self.w - M_RIGHT, base, label, size=7.5, gray=0.45)
+            brand_footer(self, stamp)
+        self._draw_to = -1
 
     def save(self, path):
         if not self.pages:
@@ -148,6 +359,20 @@ class PDF:
         f1, f2 = 3 + 2 * n, 4 + 2 * n
         objs = {}
         kids = []
+        info_num = 5 + 2 * n
+        # Image XObjects (and their soft masks) follow the info dictionary.
+        image_refs = []
+        next_num = info_num + 1
+        for img in self.images:
+            num = next_num
+            next_num += 1
+            smask = None
+            if img.alpha is not None:
+                smask = next_num
+                next_num += 1
+            image_refs.append((num, smask))
+        xobjects = " ".join(f"/Im{i + 1} {num} 0 R" for i, (num, _s) in enumerate(image_refs))
+        xobject_res = f" /XObject << {xobjects} >>" if image_refs else ""
         for i, ops in enumerate(self.pages):
             pid, cid = 3 + 2 * i, 4 + 2 * i
             kids.append(pid)
@@ -160,14 +385,19 @@ class PDF:
             objs[cid] = (b"<< /Length " + str(len(content)).encode() + filt
                          + b" >>\nstream\n" + content + b"\nendstream")
             objs[pid] = (f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {self.w:.0f} {self.h:.0f}] "
-                         f"/Resources << /Font << /F1 {f1} 0 R /F2 {f2} 0 R >> >> "
+                         f"/Resources << /Font << /F1 {f1} 0 R /F2 {f2} 0 R >>{xobject_res} >> "
                          f"/Contents {cid} 0 R >>").encode()
+        for img, (num, smask) in zip(self.images, image_refs):
+            if smask is not None:
+                objs[smask] = _image_object(img.width, img.height, "DeviceGray",
+                                            img.alpha, self.compress)
+            objs[num] = _image_object(img.width, img.height, "DeviceRGB", img.rgb,
+                                      self.compress, smask=smask)
         objs[1] = b"<< /Type /Catalog /Pages 2 0 R >>"
         objs[2] = (f"<< /Type /Pages /Kids [{' '.join(f'{k} 0 R' for k in kids)}] "
                    f"/Count {n} >>").encode()
         objs[f1] = b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
         objs[f2] = b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"
-        info_num = 5 + 2 * n
         objs[info_num] = (
             f"<< /Title ({_esc(self.title)}) /Author ({_esc(__app_name__)}) "
             f"/Creator ({_esc(__app_name__)} {__version__}) "
@@ -298,7 +528,6 @@ BAS_COL_W = 198.0          # length of a rule under one column
 BAS_ROW = 17.0             # line height of a figure row
 BAS_TEXT_SIZE = 9.5
 BAS_HEAD_SIZE = 11.5
-BAS_URL = "https://github.com/ThatPikaga/OpenAusBAS"
 
 # Owed and owing rows, paired by position as on the form. None = no entry.
 _OWE_ROWS = [("1A", "GST on sales"), ("1C", "Wine Equalisation Tax"),
@@ -376,21 +605,33 @@ def _bas_header(c, ws, title, period):
     c.y += 14
 
 
-def _bas_footer(c):
-    """OpenAusBAS branding, version, the print time and the project address."""
-    pdf = c.pdf
-    c.ensure(70)
-    now = datetime.now()
+def _print_stamp(now):
+    """'Monday, January 5, 2026 3:04 PM' for the footer."""
     hour = now.hour % 12 or 12
-    stamp = f"{now:%A}, {now:%B} {now.day}, {now.year} {hour}:{now:%M} {now:%p}"
-    c.y += 6
-    for text, size, bold, gray in (
-            (__app_name__, 9.5, True, 0.2),
-            (f"{__app_name__} version {__version__}", 8, False, 0.35),
-            (stamp, 8, False, 0.35),
-            (BAS_URL, 8, False, 0.35)):
-        pdf.text(M_LEFT, c.y, text, size=size, bold=bold, gray=gray)
-        c.y += 11
+    return f"{now:%A}, {now:%B} {now.day}, {now.year} {hour}:{now:%M} {now:%p}"
+
+
+def brand_footer(pdf, stamp):
+    """The OpenAusBAS branding block shared by every PDF export.
+
+    Draws, on the page that ``pdf`` is currently targeting: a rule, the app
+    icon on the left and, to its right, the app name, the app name with its
+    version, the print time and the project address.
+    """
+    rule_y = pdf.h - FOOTER_RULE
+    pdf.line(M_LEFT, rule_y, pdf.w - M_RIGHT, rule_y, width=0.5, gray=0.7)
+    pdf.image(M_LEFT, pdf.h - BRAND_ICON_TOP, BRAND_ICON_SIZE, BRAND_ICON_SIZE,
+              brand_icon())
+    lines = (
+        (__app_name__, 9.5, True, 0.2),
+        (f"{__app_name__} version {__version__}", 7.5, False, 0.35),
+        (stamp, 7.5, False, 0.35),
+        (BRAND_URL, 7.5, False, 0.35),
+    )
+    base = BRAND_ICON_TOP - 7.0  # distances from the bottom edge; lines step down
+    for text, size, bold, gray in lines:
+        pdf.text(BRAND_TEXT_X, pdf.h - base, text, size=size, bold=bold, gray=gray)
+        base -= 9.5
 
 
 def bas_pdf(ws, values, quarter=None, form=bas_mod.DEFAULT_FORM, gst_options=None,
@@ -550,7 +791,6 @@ def bas_pdf(ws, values, quarter=None, form=bas_mod.DEFAULT_FORM, gst_options=Non
     _bas_rule(pdf, c.y)
     c.y += 14
 
-    _bas_footer(c)
     pdf.finish(title)
     pdf.save(path)
     return path
@@ -609,7 +849,6 @@ def monthly_pdf(ws, month, values, path="BAS_monthly.pdf"):
     _bas_rule(pdf, c.y)
     c.y += 14
 
-    _bas_footer(c)
     pdf.finish(f"Monthly BAS - {ws.business_name} - FY {ws.fy} - {month}")
     pdf.save(path)
     return path

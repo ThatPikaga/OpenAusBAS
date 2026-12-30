@@ -20,11 +20,13 @@ from open_ausbas.db import DataFile
 
 
 def pdf_pages(path):
-    """Decoded content of each page, in page order."""
+    """Decoded content of each page, in page order (image XObjects skipped)."""
     with open(path, "rb") as f:
         data = f.read()
     pages = []
-    for stream in re.findall(rb"stream\n(.*?)\nendstream", data, re.S):
+    for head, stream in re.findall(rb"obj\n(<<.*?>>)\nstream\n(.*?)\nendstream", data, re.S):
+        if b"/Subtype /Image" in head:
+            continue
         try:
             pages.append(zlib.decompress(stream).decode("latin-1", "replace"))
         except zlib.error:
