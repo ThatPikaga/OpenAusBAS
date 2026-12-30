@@ -5,10 +5,15 @@
 #   curl -fsSL https://raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/packaging/install-linux.sh | sh
 #
 # What it does (no root/sudo needed):
-#   1. downloads the latest OpenAusBAS source from GitHub (or uses OPENBAS_SOURCE)
-#   2. installs it to ~/.local/opt/openausbas (or $XDG_DATA_HOME/openausbas)
-#   3. creates/updates a Python virtual environment and installs requirements.txt
-#   4. writes ~/.local/bin/OpenAusBAS and a desktop-menu entry
+#   1. finds the best available Python 3 (newest found; native architecture
+#      preferred, so a 32-bit or emulated Python is skipped)
+#   2. downloads the latest OpenAusBAS source from GitHub (or uses OPENBAS_SOURCE)
+#   3. installs it to ~/.local/opt/openausbas (or $XDG_DATA_HOME/openausbas)
+#   4. creates/updates a Python virtual environment and installs requirements.txt
+#      with pip constraints so every dependency comes from a prebuilt wheel
+#      (cryptography 49+ dropped Python 3.9 wheels and older distros should not
+#      need Rust + OpenSSL headers to build it)
+#   5. writes ~/.local/bin/OpenAusBAS and a desktop-menu entry
 #
 # Safe to re-run to update or reinstall. Your data, backups and exports live in
 # ~/Documents/OpenAusBAS (or the folder you chose on first run), not in the app.
@@ -39,37 +44,116 @@ fi
 DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
 BIN_DIR="${OPENBAS_BIN_DIR:-$HOME/.local/bin}"
 APPS_DIR="$DATA_HOME/applications"
-PYTHON="${OPENBAS_PYTHON:-python3}"
+HOST_ARCH=$(uname -m 2>/dev/null || echo "")
 
-if ! command -v "$PYTHON" >/dev/null 2>&1; then
-    cat >&2 <<'EOF'
-OpenAusBAS needs Python 3.9 or newer (with the venv module).
+work=$(mktemp -d 2>/dev/null || mktemp -d -t openausbas)
+cleanup() { rm -rf "$work"; }
+trap cleanup 0 1 2 15
+
+python_usable() {
+    [ -x "$1" ] || return 1
+    "$1" -c 'import sys, venv, ensurepip; raise SystemExit(0 if sys.version_info >= (3, 9) else 1)' >/dev/null 2>&1
+}
+
+python_arch() {
+    "$1" -c 'import platform; print(platform.machine())' 2>/dev/null || echo ""
+}
+
+normalize_arch() {
+    case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in
+        x86_64|amd64) echo "x86_64" ;;
+        arm64|aarch64|armv8l) echo "aarch64" ;;
+        *) printf '%s' "$1" | tr '[:upper:]' '[:lower:]' ;;
+    esac
+}
+
+python_arch_ok() {
+    host=$(normalize_arch "$HOST_ARCH")
+    p_arch=$(normalize_arch "$(python_arch "$1")")
+    [ -n "$host" ] && [ -n "$p_arch" ] || return 0
+    [ "$host" = "$p_arch" ]
+}
+
+python_version() {
+    "$1" -c 'import sys; print("%d.%d.%d" % sys.version_info[:3])' 2>/dev/null || echo "0.0.0"
+}
+
+version_key() {
+    printf '%s' "$1" | awk -F. '{ printf "%d", ($1 * 10000) + ($2 * 100) + $3 }'
+}
+
+list_python_candidates() {
+    # Common names on PATH first (system, distro packages, uv, pyenv).
+    for name in python3.14 python3.13 python3.12 python3.11 python3.10 python3.9 python3; do
+        found=$(command -v "$name" 2>/dev/null || true)
+        [ -n "$found" ] && printf '%s\n' "$found"
+    done
+    # Standard install locations, so a Python that is not on PATH still counts.
+    for dir in /usr/local/bin /usr/bin /opt/local/bin "$HOME/.local/bin"; do
+        for v in 3.14 3.13 3.12 3.11 3.10 3.9; do
+            [ -x "$dir/python$v" ] && printf '%s\n' "$dir/python$v"
+        done
+        [ -x "$dir/python3" ] && printf '%s\n' "$dir/python3"
+    done
+    for candidate in "$HOME"/.pyenv/versions/3.*/bin/python3; do
+        [ -x "$candidate" ] && printf '%s\n' "$candidate"
+    done
+    for candidate in "$HOME"/.local/share/uv/python/cpython-3.*/bin/python3; do
+        [ -x "$candidate" ] && printf '%s\n' "$candidate"
+    done
+}
+
+pick_python() {
+    # $1 = "native" to require the host architecture, "any" to allow any.
+    best=""
+    best_key=0
+    while IFS= read -r candidate; do
+        python_usable "$candidate" || continue
+        if [ "$1" = "native" ]; then
+            python_arch_ok "$candidate" || continue
+        fi
+        key=$(version_key "$(python_version "$candidate")")
+        if [ "${key:-0}" -gt "$best_key" ]; then
+            best=$candidate
+            best_key=$key
+        fi
+    done < "$work/python-candidates"
+    [ -n "$best" ] || return 1
+    printf '%s\n' "$best"
+}
+
+if [ -n "${OPENBAS_PYTHON:-}" ]; then
+    PYTHON=$(command -v "$OPENBAS_PYTHON" 2>/dev/null || true)
+    [ -n "$PYTHON" ] || die "OPENBAS_PYTHON=$OPENBAS_PYTHON was not found or is not executable."
+    if ! python_usable "$PYTHON"; then
+        VERSION_STR=$(python_version "$PYTHON")
+        die "OPENBAS_PYTHON=$OPENBAS_PYTHON is not usable (found Python $VERSION_STR). OpenAusBAS needs Python 3.9 or newer with the venv module."
+    fi
+else
+    list_python_candidates | awk 'NF && !seen[$0]++' > "$work/python-candidates"
+    if ! PYTHON=$(pick_python native); then
+        if PYTHON=$(pick_python any); then
+            say "Note: only a $(python_arch "$PYTHON") Python was found on this $HOST_ARCH machine; using $PYTHON."
+        else
+            cat >&2 <<'EOF'
+OpenAusBAS needs Python 3.9 or newer (with the venv module), and none was found.
 Install python3 first, then run this installer again:
   Omarchy / Arch:  sudo pacman -S python
   Debian / Ubuntu: sudo apt install python3 python3-venv
   Fedora:          sudo dnf install python3
 EOF
-    exit 1
+            exit 1
+        fi
+    fi
 fi
 
-if ! "$PYTHON" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 9) else 1)' >/dev/null 2>&1; then
-    VERSION_STR=$("$PYTHON" -c 'import sys; print(".".join(map(str, sys.version_info[:3])))' 2>/dev/null || echo unknown)
-    die "Python 3.9 or newer is required (found $VERSION_STR from $PYTHON)."
-fi
-
-if ! "$PYTHON" -c 'import venv, ensurepip' >/dev/null 2>&1; then
-    cat >&2 <<'EOF'
-OpenAusBAS needs Python's venv module. Install it, then run this installer again:
-  Debian / Ubuntu: sudo apt install python3-venv
-  Fedora:          sudo dnf install python3
-  Omarchy / Arch:  the python package includes venv
-EOF
-    exit 1
-fi
-
-work=$(mktemp -d 2>/dev/null || mktemp -d -t openausbas)
-cleanup() { rm -rf "$work"; }
-trap cleanup 0 1 2 15
+PY_VERSION=$(python_version "$PYTHON")
+say "Using Python $PY_VERSION ($PYTHON)."
+case "$PY_VERSION" in
+    3.9.*|3.10.*)
+        say "Note: Python $PY_VERSION is past end of life; a newer Python 3.11+ is recommended but not required."
+        ;;
+esac
 
 prepare_source() {
     mkdir -p "$work/extract"
@@ -166,20 +250,47 @@ fi
 rm -rf "$OLD"
 
 VENV="$APP_DIR/venv"
+NEED_NEW_VENV=0
 if [ ! -x "$VENV/bin/python" ] || ! "$VENV/bin/python" -c 'import sys' >/dev/null 2>&1; then
+    NEED_NEW_VENV=1
+else
+    VENV_VERSION=$("$VENV/bin/python" -c 'import sys; print("%d.%d.%d" % sys.version_info[:3])' 2>/dev/null || echo "0.0.0")
+    VENV_KEY=$(version_key "$VENV_VERSION")
+    PY_KEY=$(version_key "$PY_VERSION")
+    if [ "$VENV_KEY" -lt "$PY_KEY" ]; then
+        say "Upgrading the virtual environment from Python $VENV_VERSION to $PY_VERSION ..."
+        NEED_NEW_VENV=1
+    elif [ "$(normalize_arch "$(python_arch "$VENV/bin/python")")" != "$(normalize_arch "$HOST_ARCH")" ]; then
+        say "Recreating the virtual environment for $HOST_ARCH ..."
+        NEED_NEW_VENV=1
+    fi
+fi
+
+if [ "$NEED_NEW_VENV" = "1" ]; then
     say "Creating Python virtual environment in $VENV ..."
     rm -rf "$VENV"
     if ! "$PYTHON" -m venv "$VENV"; then
-        die "Could not create a virtual environment. On Debian/Ubuntu install python3-venv and try again."
+        die "Could not create a virtual environment with $PYTHON. On Debian/Ubuntu install python3-venv and try again."
     fi
 fi
+
+# Keep dependencies on prebuilt wheels: cryptography 49+ has no Python 3.9
+# wheels (and no Intel-macOS wheels), so pip would try to compile it from
+# source and fail without Rust + OpenSSL headers. 48.x ships wheels everywhere.
+CONSTRAINTS="$work/pip-constraints.txt"
+{
+    printf 'cryptography<49\n'
+    if [ -n "${PIP_CONSTRAINT:-}" ] && [ -f "${PIP_CONSTRAINT:-}" ]; then
+        cat "$PIP_CONSTRAINT"
+    fi
+} > "$CONSTRAINTS"
 
 say "Installing dependencies (PySide6, google-auth-oauthlib, certifi) ..."
 if ! "$VENV/bin/python" -m pip install --disable-pip-version-check --quiet --upgrade pip; then
     say "Note: could not upgrade pip; continuing with the existing pip."
 fi
-if ! "$VENV/bin/python" -m pip install --disable-pip-version-check --quiet -r "$APP_SRC/requirements.txt"; then
-    die "Installing the OpenAusBAS dependencies failed. Check your internet connection and try again."
+if ! PIP_CONSTRAINT="$CONSTRAINTS" "$VENV/bin/python" -m pip install --disable-pip-version-check --quiet -r "$APP_SRC/requirements.txt"; then
+    die "Installing the OpenAusBAS dependencies failed. Check your internet connection (about 500 MB is downloaded on the first run) and try again."
 fi
 
 ICON_SRC="$APP_SRC/open_ausbas/assets/icon_512.png"
@@ -240,3 +351,12 @@ Open it from the app launcher, or run: OpenAusBAS
 Your data, backups and exports are kept in ~/Documents/OpenAusBAS (or the
 folder you choose on first run).
 EOF
+
+case ":$PATH:" in
+    *":$BIN_DIR:"*) ;;
+    *)
+        say ""
+        say "Note: $BIN_DIR is not on your PATH yet. Add it to ~/.bashrc or ~/.zshrc:"
+        say "  export PATH=\"$BIN_DIR:\$PATH\""
+        ;;
+esac
