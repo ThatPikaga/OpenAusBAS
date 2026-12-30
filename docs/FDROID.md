@@ -53,7 +53,7 @@ root tags are `v0.2.0` through `v0.11.0`; for example
 Therefore **do not use plain `UpdateCheckMode: Tags` or a tag-derived version
 name**: a root tag `v0.11.0` is not an app version and must never become
 `CurrentVersion: 0.11.0`. Instead, use mobile-only release tags named
-`mobile-vX.Y.Z` (for example `mobile-v0.9.0`) and tell F-Droid to read the
+`mobile-vX.Y.Z` (for example `mobile-v0.9.1`) and tell F-Droid to read the
 version from `mobile/pubspec.yaml`:
 
 ```yaml
@@ -85,8 +85,8 @@ The existing desktop `v0.11.0` tag cannot build the F-Droid app because it
 predates the F-Droid flavour and the application ID change to
 `au.openausbas.app`. The F-Droid flavour (`mobile/pubspec_fdroid.yaml`,
 `mobile/fdroid/`, root `fastlane/` metadata) and `docs/FDROID.md` are committed,
-and the mobile release tag `mobile-v0.9.0` exists at
-`9494a536691933c6f04d883199f959e1f66fe2f6`. That full commit hash is used in
+and the mobile release tag `mobile-v0.9.1` exists at
+`7ecdbc8e8d549609a4c5c6db6d65bb15a59ddca2`. That full commit hash is used in
 every `Builds[].commit` entry below.
 
 For a future mobile release:
@@ -121,7 +121,7 @@ Ready in this repo:
 
 - Public source code and MIT licence (`LICENSE`, `pyproject.toml`, `mobile/`).
 - Upstream metadata in `fastlane/metadata/android/en-US/`:
-  - `short_description.txt`, `full_description.txt`, `changelogs/101.txt`–`103.txt`
+  - `short_description.txt`, `full_description.txt`, `changelogs/111.txt`–`113.txt`
     (F-Droid's version codes; `10.txt` is the build-number changelog)
   - `images/icon.png`, `images/phoneScreenshots/1.png`–`5.png`
 - Donation link: `https://www.buymeacoffee.com/pikaga`.
@@ -134,7 +134,7 @@ copy the metadata below. `Categories` must be one of the names in
 the valid F-Droid category for this app is **`Finance Manager`** (there is no
 `Office` or `Finance` category).
 
-The `commit` entries below are the full hash of `mobile-v0.9.0`; for a newer
+The `commit` entries below are the full hash of `mobile-v0.9.1`; for a newer
 release tag, replace them with `git rev-parse mobile-vX.Y.Z`.
 
 ```yaml
@@ -157,9 +157,9 @@ RepoType: git
 Repo: https://github.com/ThatPikaga/OpenAusBAS.git
 
 Builds:
-  - versionName: '0.9.0'
-    versionCode: 101
-    commit: 9494a536691933c6f04d883199f959e1f66fe2f6
+  - versionName: '0.9.1'
+    versionCode: 111
+    commit: 7ecdbc8e8d549609a4c5c6db6d65bb15a59ddca2
     subdir: mobile
     output: build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
     srclibs:
@@ -184,9 +184,9 @@ Builds:
       export PUB_CACHE=$(pwd)/.pub-cache
       $$flutter$$/bin/flutter build apk --release --split-per-abi --target-platform="android-arm" --build-number $$VERCODE$$ -P force-version-code-ignoring-abi=true --dart-define=FDROID_BUILD=true --dart-define=DROPBOX_APP_KEY=ol54y8dvh6egd27
 
-  - versionName: '0.9.0'
-    versionCode: 102
-    commit: 9494a536691933c6f04d883199f959e1f66fe2f6
+  - versionName: '0.9.1'
+    versionCode: 112
+    commit: 7ecdbc8e8d549609a4c5c6db6d65bb15a59ddca2
     subdir: mobile
     output: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
     srclibs:
@@ -211,9 +211,9 @@ Builds:
       export PUB_CACHE=$(pwd)/.pub-cache
       $$flutter$$/bin/flutter build apk --release --split-per-abi --target-platform="android-arm64" --build-number $$VERCODE$$ -P force-version-code-ignoring-abi=true --dart-define=FDROID_BUILD=true --dart-define=DROPBOX_APP_KEY=ol54y8dvh6egd27
 
-  - versionName: '0.9.0'
-    versionCode: 103
-    commit: 9494a536691933c6f04d883199f959e1f66fe2f6
+  - versionName: '0.9.1'
+    versionCode: 113
+    commit: 7ecdbc8e8d549609a4c5c6db6d65bb15a59ddca2
     subdir: mobile
     output: build/app/outputs/flutter-apk/app-x86_64-release.apk
     srclibs:
@@ -245,8 +245,8 @@ VercodeOperation:
   - '%c * 10 + 2'
   - '%c * 10 + 3'
 UpdateCheckData: mobile/pubspec.yaml|version:\s.+\+(\d+)|.|version:\s(.+)\+
-CurrentVersion: '0.9.0'
-CurrentVersionCode: 103
+CurrentVersion: '0.9.1'
+CurrentVersionCode: 113
 ```
 
 ### Why the build recipe is written this way
