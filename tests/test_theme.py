@@ -172,3 +172,33 @@ class TestTheme(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestTabIcons(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import os
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtWidgets import QApplication
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_health_icon_distinct_and_non_null(self):
+        from PySide6.QtGui import QImage
+        from open_ausbas import icons
+
+        health = icons.tab_icon("health")
+        categories = icons.tab_icon("categories")
+        self.assertFalse(health.isNull())
+        self.assertNotEqual(icons.TAB_COLORS["health"],
+                            icons.TAB_COLORS["categories"])
+        a = health.pixmap(64, 64).toImage().convertToFormat(
+            QImage.Format.Format_ARGB32)
+        b = categories.pixmap(64, 64).toImage().convertToFormat(
+            QImage.Format.Format_ARGB32)
+        self.assertNotEqual(a, b)
+        # The white glyph pixels should be present on the coloured tile.
+        white = sum(1 for x in range(64) for y in range(64)
+                    if a.pixelColor(x, y).red() > 240
+                    and a.pixelColor(x, y).green() > 240
+                    and a.pixelColor(x, y).blue() > 240)
+        self.assertGreater(white, 50)

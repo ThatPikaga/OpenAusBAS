@@ -718,7 +718,7 @@ class App(QMainWindow):
 
     def _build_health_tab(self):
         self.health_tab = DataHealthTab(get_data=lambda: (self.db, self.ws))
-        self.tabs.addTab(self.health_tab, icons.tab_icon("categories"), "Data Health")
+        self.tabs.addTab(self.health_tab, icons.tab_icon("health"), "Data Health")
 
     def _build_worksheets_tab(self):
         self.worksheets_tab = WorksheetsTab(

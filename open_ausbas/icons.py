@@ -27,6 +27,7 @@ TAB_COLORS = {
     "worksheets": "#0a5a46",
     "calculator": "#d8974a",
     "help": "#9c7714",
+    "health": "#2b7f8f",
 }
 
 WHITE = QColor("#ffffff")
@@ -168,6 +169,37 @@ def tab_icon(kind, size=64):
         # equals key
         p.drawRoundedRect(QRectF(s * 0.61, s * 0.71, s * 0.10, s * 0.09),
                           s * 0.02, s * 0.02)
+    elif kind == "health":
+        # A syringe (needle, hub, graduated barrel and plunger). Drawn tilted
+        # up-right so it still reads at the 16-22 px tab/nav sizes.
+        p.save()
+        p.translate(s * 0.50, s * 0.50)
+        p.rotate(45)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(WHITE)
+        # needle
+        p.setPen(QPen(WHITE, s * 0.065, Qt.PenStyle.SolidLine,
+                      Qt.PenCapStyle.RoundCap))
+        p.drawLine(QPointF(0, -s * 0.36), QPointF(0, -s * 0.19))
+        p.setPen(Qt.PenStyle.NoPen)
+        # hub
+        p.drawRoundedRect(QRectF(-s * 0.075, -s * 0.22, s * 0.15, s * 0.11),
+                          s * 0.025, s * 0.025)
+        # barrel with three graduation marks cut out of the left edge
+        barrel = QPainterPath()
+        barrel.addRoundedRect(QRectF(-s * 0.13, -s * 0.12, s * 0.26, s * 0.35),
+                              s * 0.045, s * 0.045)
+        for y in (-0.045, 0.025, 0.095):
+            tick = QPainterPath()
+            tick.addRect(QRectF(-s * 0.14, s * y, s * 0.095, s * 0.028))
+            barrel = barrel.subtracted(tick)
+        p.drawPath(barrel)
+        # plunger rod and thumb flange
+        p.drawRoundedRect(QRectF(-s * 0.04, s * 0.21, s * 0.08, s * 0.12),
+                          s * 0.015, s * 0.015)
+        p.drawRoundedRect(QRectF(-s * 0.115, s * 0.30, s * 0.23, s * 0.06),
+                          s * 0.025, s * 0.025)
+        p.restore()
     elif kind == "help":
         p.setPen(QPen(WHITE, s * 0.08))
         p.setBrush(Qt.BrushStyle.NoBrush)
