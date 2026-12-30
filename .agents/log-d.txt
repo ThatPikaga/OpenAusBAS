@@ -1,0 +1,68 @@
+Done. Committed on branch `agent-d` as `9fc1911`.
+
+## Files
+
+| File | Contents |
+|---|---|
+| `lib/receipts/capture.dart` | camera/gallery capture, downscale to ≤1600 px, JPEG q80 re-encode (incl. a small self-contained baseline-JPEG encoder) |
+| `lib/receipts/ocr/ocr.dart` | conditional facade (`fallback` → `android` if `dart.library.io` → `web` if `dart.library.js_interop`) |
+| `lib/receipts/ocr/ocr_android.dart` | ML Kit Text Recognition v2, temp file + always-closed recogniser, block reading-order helper |
+| `lib/receipts/ocr/ocr_web.dart` | Tesseract.js via `dart:js_interop`, data URL, progress logger |
+| `lib/receipts/ocr/ocr_fallback.dart` | desktop/no-op engine + shared pure text helpers |
+| `test/receipt_ocr_test.dart` | 22 VM tests |
+
+## API
+
+```dart
+// capture.dart
+class ReceiptCaptureException implements Exception { final String message; }
+const int kReceiptImageMaxEdge = 1600;
+const int kReceiptJpegQuality = 80;
+Future<ReceiptImage?> captureReceipt({bool preferCamera = true});
+Future<ReceiptImage> prepareReceiptImage(Uint8List bytes, {String? mimeType});
+
+// ocr/ocr.dart (all implementations expose the same four names)
+const bool kReceiptOcrSupported;
+const String receiptOcrEngineName;   // 'ML Kit (on device)' / 'Tesseract (in browser)'
+Future<bool> get receiptOcrAvailable;
+Future<OcrResult> readReceiptText(ReceiptImage image,
+    {void Function(double progress)? onProgress});
+```
+
+Test hooks (`@visibleForTesting`): `fitWithin`, `encodeJpegRgba` (capture), `orderOcrBlocks`/`OcrBlockBox` (android), `normaliseOcrText`, `normaliseConfidence` (fallback).
+
+## Verification
+
+- `flutter test test/receipt_ocr_test.dart` → **22 passed**
+- full `flutter test` → **175 passed**
+- `flutter analyze lib/receipts` → **No issues found**
+- `flutter build web --release` → **✓ Built build/web** (also compiled a throwaway web entrypoint that actually imports the facade, proving `ocr_web`/`js_interop` compiles; probe deleted, not committed)
+- JPEG output decoded successfully by `dart:ui`, `file`, ImageMagick and Pillow.
+
+## Deviations recorded
+
+1. **Conditional export can't select the fallback on desktop.** Dart has `dart.library.io` on both Android and Linux, so desktop resolves the Android implementation. It reports `receiptOcrAvailable == false` and returns the warning result there. The UI must gate scanning on the **async getter**; `kReceiptOcrSupported` is true on all native builds. Fallback is the default for targets with neither `io` nor `js_interop`, and is directly tested.
+2. **`dart:ui` cannot encode JPEG** (PNG/raw only), so `capture.dart` contains a small baseline JPEG encoder (Annex K Huffman tables, 4:2:0, quality 80) instead of adding an image package. It is tested by decoding its output.
+3. `prepareReceiptImage` always re-encodes, even an already-small JPEG, per the brief's "re-encode before storing"; `mimeType` is advisory.
+4. The two pure text helpers shared by both engines live in `ocr_fallback.dart` so they are VM-testable; the engine files share them (file-level `invalid_use_of_visible_for_testing_member` ignore with an explanatory comment).
+
+## What the lead must wire up
+
+1. **UI** (`lib/ui/...`, not touched): import `receipts/ocr/ocr.dart` + `receipts/capture.dart`.
+   - Show scan when `await receiptOcrAvailable` (or `kReceiptOcrSupported` for a compile-time check).
+   - Camera/gallery → `captureReceipt(preferCamera: …)`; `null` = cancelled; catch `ReceiptCaptureException` and show `toString()`.
+   - Then `readReceiptText(image, onProgress: …)` → feed `result.text` to `parseReceipt`, attach `image.bytes` to the record.
+2. **Web shell** (owned by the web agent): vendor `web/tesseract/` exactly as the brief lists — `worker.min.js`, `tesseract-core-simd.wasm.js`, `tesseract-core.wasm.js`, `eng.traineddata.gz`, and load `tesseract.min.js` as a classic script publishing the global `Tesseract` in `web/index.html`.
+3. **Android manifest** — add after the existing `INTERNET` permission:
+
+```xml
+<uses-permission android:name="android.permission.CAMERA"/>
+```
+
+No ML Kit permission is needed (Latin model is bundled in the APK). Optionally add so Play allows camera-less devices:
+
+```xml
+<uses-feature android:name="android.hardware.camera" android:required="false"/>
+```
+
+4. **minSdk**: no bump needed. ML Kit needs 21; the app's effective `flutter.minSdkVersion` is **24**, `compileSdk`/`targetSdk` are **36**, matching the plugin's stated requirements. No Gradle change required. (An Android APK build was not run — only the web build is in scope here.)

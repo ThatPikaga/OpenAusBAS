@@ -1,0 +1,37 @@
+Done. Summary:
+
+## Files created (and committed)
+- `lib/receipts/receipt_parser.dart` — 1,180 lines, pure Dart (`dart:core`, `dart:math`, plus `models.dart` only)
+- `test/receipt_parser_test.dart` — 646 lines
+
+Commit: `0020293 receipts: pure-Dart receipt/tax-invoice text parser` (branch `agent-a`, not merged/pushed).
+
+## API shipped
+```dart
+ParsedReceipt parseReceipt(String rawText, {DateTime? now});
+String? validateAbn(String? digits);        // returns digits or null
+DateTime? parseReceiptDate(String text);     // returns DateTime or null
+```
+
+Behaviour highlights:
+- Total priority: `TOTAL AMOUNT DUE` → `AMOUNT DUE` → `TOTAL INC/INCL GST` → `TOTAL` → `BALANCE DUE` → `BALANCE` → `GRAND TOTAL` → `AMOUNT PAID`; subtotal/ex-GST only as last resort. GST/tender/discount/savings/change/cash/EFTPOS lines never become the total.
+- Amounts: `$1,234.56`, `1 234,56`, `1234.56`, `(12.34)`, `-12.34`, `12.34-`, `12,34`; OCR `O→0` / `l→1` folding; dates/times/ABNs/phones/card runs excluded; never returns `0.00`.
+- GST: explicit `GST`, `TOTAL GST`, `GST 10%`, per-rate `GST 10.00% 2.31`; `GST FREE`/`NO GST`/`GST EXEMPT` → `0.0` + warning; derives from `TOTAL EX GST`/`SUBTOTAL` vs total when within 0.02 of `total/11`.
+- Dates: `12/07/2026`, `12/07/26`, `12-07-2026`, `2026-07-12`, `12 JUL 2026`, `12 JULY 26`, `12.07.26`, `20260712`, times stripped; `<70`→2000s else 1900s; prefers `DATE`/`TIME`/weekday lines and rejects expiry-date hints.
+- Merchant: first ~8 meaningful lines, invoice/address/phone/ABN/amount/time rejection, title-casing only for all-caps, 48-char cap, 26 AU chain aliases with OCR mangling (`WOOLW0RTHS` → Woolworths).
+- ABN checksum, `card`/`cash` payment detection, item lines (cap 40), human warnings, weighted confidence (`0.30` merchant / `0.30` date / `0.40` total, `-0.10` total issue, 2dp).
+
+## Metrics / test results
+- **73 tests, all green**: `flutter test test/receipt_parser_test.dart` → `+73: All tests passed!`
+- `flutter analyze lib/receipts test/receipt_parser_test.dart` → **No issues found**
+- 20+ realistic receipt scenarios (Woolworths, Coles, 2× Bunnings, Ampol, cafe, Uber Eats, GST-free, refund, OCR garbage, no total, card-only, zero total, unusual total, Laybuy duplicates), date variants, ABN valid/invalid, broken input plus a 5,000-input fuzz run with no exceptions.
+- Note: the repo-wide `flutter test` still has 2 pre-existing failures in `test/app_smoke_test.dart` (Material/ListTile background assertions in untouched UI files); unrelated to this module.
+
+## Deviation to note
+`parseReceiptDate(String)` is intentionally time-independent (no `now` argument), so it does **not** drop future dates. The brief's “clamp later than `now + 1 day`” rule is applied inside `parseReceipt`, which has `now`; future-only dates are dropped and a warning is emitted. This keeps `parseReceiptDate` deterministic and testable.
+
+## Lead wiring needed
+- Nothing required for compilation: no new packages, no pubspec changes.
+- To use it, call `parseReceipt(ocrResult.text, now: ...)` from the OCR flow (`import 'receipts/receipt_parser.dart';`) and feed the resulting `ParsedReceipt` into the record editor.
+- `validateAbn` returns bare 11 digits; format with `formatAbn` from `core/abn.dart` if displaying.
+- Negative refund totals are preserved (`total < 0`) — the model's `hasTotal` is false in that case, so the editor should treat `total != null` as “found”.

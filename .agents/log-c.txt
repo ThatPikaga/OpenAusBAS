@@ -1,0 +1,54 @@
+Committed as `e0a7873` on the `wt-c` branch worktree. Working tree clean, nothing merged/pushed/deleted.
+
+## Files (all within my allowed set)
+
+| File | Size |
+|---|---|
+| `web/index.html` | 16 KB (rewritten shell: loader, error panel, install hooks, SW registration) |
+| `web/flutter_bootstrap.js` | 4 KB (new; template with the two Flutter placeholders) |
+| `web/manifest.json` | 4 KB |
+| `web/sw.js` | 12 KB (new) |
+| `web/sqlite3.wasm` | 760 KB (new) |
+| `web/favicon.png`, `web/apple-touch-icon-180.png`, `web/icons/Icon-{192,512}.png`, `web/icons/Icon-maskable-{192,512}.png` | 12 KB / 48 KB / 56 KB / 328 KB / 28 KB / 160 KB |
+| `web/tesseract/{tesseract.min.js, worker.min.js, tesseract-core-simd.wasm.js, tesseract-core.wasm.js, eng.traineddata.gz, README.md}` | 64 KB / 112 KB / 4.6 MB / 4.6 MB / 1.9 MB / 8 KB (≈11.6 MB) |
+| `tools/serve.py` | 40 KB (1,107 lines incl. CA/certs, QR, headers, `--check`) |
+| `tools/build-web.sh` | 4 KB |
+| `tools/test-web.sh` + `tools/test-sw.mjs` | 16 KB + 12 KB (new tests) |
+| `docs/WEB.md` (277 lines), `docs/HOSTING.md` (329 lines); `README.md` web section appended | 32 KB |
+
+`web/` total 13 MB, `tools/` 72 KB, `docs/` 32 KB.
+
+## Versions / tooling
+- **Tesseract.js 6.0.1** UMD + worker, **tesseract.js-core 6.1.2** SIMD **and** non-SIMD, `eng.traineddata` from `tessdata_fast` (gzipped locally; `gunzip -t` passes). Exact URLs/checksums recorded in `web/tesseract/README.md`. No `.md5` exists upstream (404).
+- **Icons generated with ImageMagick** (`magick`) from `assets/branding/icon.png`; maskable variants composed on `#0A5A46` with 12 % padding per side (λ 76 % content). Pillow not needed.
+- `web/sqlite3.wasm` is the **sqlite3-3.9.4** release asset, matching `pubspec.lock`.
+
+## Verification (all green)
+`bash tools/test-web.sh` → **52 PASS, 0 FAIL**, and it covers the brief's checklist: `node --check` on `sw.js`/bootstrap/OCR bundles, `tools/test-sw.mjs` **38 assertions** (install survives 404s + network errors, activate deletes old caches + claims clients, navigation network-first with shell fallback, cache-first assets, SWR for `main.dart.js`, cross-origin/POST/`sw.js` untouched), manifest + real icon dimensions + `index.html` contract, tesseract size/gzip, `serve.py --check` pass/fail, HTTP headers (`no-store`, `application/wasm`, `text/javascript`, SPA fallback, 404s), HTTPS (`openssl ... Verify return code: 0 (ok)`, SANs `localhost`/`*.local`/`127.0.0.1`/LAN IP, CA download, CA fingerprint stable when the leaf is re-signed after a simulated LAN change), shell served standalone, `bash -n`.
+Also verified in headless Chromium: `sw.js` registers and controls the page on localhost; the branded loader is removed on `flutter-first-frame`; the "could not start" panel appears (and is auto-dismissed on a late first frame). `python3 tools/serve.py --check` fails today only because `build/web` doesn't exist — `flutter build web` is still blocked by the lead's `dart:io`/`path_provider` refactor, as expected; I did not touch `lib/`.
+
+## Commands the user runs
+```bash
+bash tools/build-web.sh            # -> build/web
+python3 tools/serve.py --check     # PASS/FAIL table
+python3 tools/serve.py             # HTTPS :8443, QR + cert/install steps
+# tests (no Dart build needed):  bash tools/test-web.sh
+# desktop-only peek:             python3 tools/serve.py --http --port 8080
+```
+`certs/` is already in `.gitignore`; test certs were removed.
+
+## For the lead to wire in Dart
+1. **Web storage backend** (the ongoing refactor): load `sqlite3.wasm` from the site root (`/sqlite3.wasm` is now shipped); expect `BAS_MATE_WEB=true` (set by `build-web.sh`) via `bool.fromEnvironment`.
+2. **Shortcuts/deep links**: manifest shortcuts open `?screen=add-expense` and `?screen=bas` — map `Uri.base.queryParameters['screen']` to routes.
+3. **Install UI**: call `window.basMatePromptInstall()` (returns `accepted`/`dismissed`/`unavailable`), listen for `basmate:install-available`/`basmate:installed`, gate on `window.basMateInstallAvailable`; hide install UI when `window.basMateIsStandalone`; show the iOS "Share → Add to Home Screen" text when no prompt is available.
+4. **OCR**: `window.Tesseract` is globally loaded; create the worker with `workerPath: 'tesseract/worker.min.js'`, `corePath: 'tesseract'`, `langPath: 'tesseract'`, `workerBlobURL: false`, `gzip: true` (both full cores vendored, SIMD auto-selected).
+5. **Receipts/backups**: receipt photos must live in browser storage (IndexedDB/OPFS), not `path_provider`; `.qbs` export should be a Blob download and import via file-picker bytes (`share_plus` is not a reliable web path). Consider `navigator.storage.persist()` and a loud "clearing site data deletes your books" note near backups.
+6. No Flutter-side service-worker work: `flutter_bootstrap.js` passes `serviceWorkerSettings: null` and `index.html` registers `sw.js`.
+
+## Deviations (recorded)
+- Loader option is `serviceWorkerSettings: null` for Flutter 3.50 (the current key); I also pass the brief's legacy spelling `serviceWorker: null`, which 3.50 ignores and older loaders understand.
+- `sw.js` uses stale-while-revalidate for stable-named entrypoints (`main.dart.js`, `flutter_bootstrap.js`, `sqlite3.wasm`, tesseract), not only wasm/OCR: without `--web-content-hash` those names are stable, so pure cache-first would pin users to an old app forever.
+- The built-in pure-Python QR fallback is ~200 lines (over the "~150" suggestion) rather than dropping QR support; it was validated **byte-for-byte** against the `qrcode` reference for masks 0–7 and versions 1–10. `qrcode`/`segno` are used when installed.
+- I sourced and committed `web/sqlite3.wasm` myself, so `build-web.sh` fully passes instead of warning that the lead must drop the binary in.
+- Precache also lists `assets/assets/rules.json` and `assets/AssetManifest.bin` (real Flutter asset paths) alongside the brief's `assets/rules.json`.
+- Deliberate: no `skipWaiting()` in the worker (avoids page/engine version mismatch); `activate` still claims clients. No COOP/COEP headers (commented in `serve.py`).

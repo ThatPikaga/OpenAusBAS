@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+
+  <!-- Change the base href only if you serve the app from a sub-path. It must
+       start and end with a slash. Flutter replaces $FLUTTER_BASE_HREF at build
+       time with the value of --base-href (a single "/" by default). -->
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="description" content="Australian BAS, GST and PAYG bookkeeping that stays on your device. Optional Google Drive backup/sync uses your own Drive; no app account, no subscription.">
+  <meta name="theme-color" content="#0A5A46">
+  <meta name="color-scheme" content="light">
+  <meta name="format-detection" content="telephone=no">
+
+  <!-- Web app / home screen installation -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="OpenAusBAS">
+
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon-180.png">
+
+  <title>OpenAusBAS</title>
+
+  <style>
+    :root {
+      --bas-green: #0A5A46;   /* primary brand */
+      --bas-accent: #2E7D5B;  /* accent */
+      --bas-surface: #EEF5F4; /* background */
+      --bas-ink: #0E1F1A;     /* text */
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bas-surface);
+      color: var(--bas-ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+                   "Helvetica Neue", Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      overscroll-behavior-y: none;
+      /* Flutter draws its own UI; this is only the pre-flutter shell. */
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* ---------- Loading screen (replaced by Flutter's first frame) ---------- */
+
+    #bas-mate-loader {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      padding: 32px;
+      box-sizing: border-box;
+      background:
+        radial-gradient(circle at 50% 38%, #ffffff 0%, var(--bas-surface) 62%),
+        var(--bas-surface);
+      transition: opacity 260ms ease-out;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    #bas-mate-loader.bas-mate-hide {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .bas-mate-mark {
+      font-size: 34px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+      color: var(--bas-ink);
+    }
+
+    .bas-mate-mark span {
+      color: var(--bas-accent);
+    }
+
+    .bas-mate-tagline {
+      max-width: 23rem;
+      margin: 0;
+      font-size: 14px;
+      line-height: 1.5;
+      text-align: center;
+      color: var(--bas-green);
+      opacity: 0.82;
+    }
+
+    .bas-mate-track {
+      position: relative;
+      width: 148px;
+      height: 3px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: rgba(10, 90, 70, 0.14);
+    }
+
+    .bas-mate-track::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: 38%;
+      border-radius: 999px;
+      background: var(--bas-accent);
+      animation: bas-mate-slide 1.25s cubic-bezier(0.65, 0.05, 0.36, 1) infinite;
+    }
+
+    @keyframes bas-mate-slide {
+      0%   { transform: translateX(-105%); }
+      100% { transform: translateX(268%); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .bas-mate-track::after { animation-duration: 3s; }
+    }
+
+    /* ---------- "Could not start" panel ---------- */
+
+    #bas-mate-error {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      box-sizing: border-box;
+      background: var(--bas-surface);
+    }
+
+    #bas-mate-error[data-visible="true"] { display: flex; }
+
+    .bas-mate-error-card {
+      width: 100%;
+      max-width: 26rem;
+      padding: 26px 22px 22px;
+      border-radius: 18px;
+      background: #ffffff;
+      box-shadow: 0 12px 40px rgba(10, 90, 70, 0.14);
+      text-align: left;
+    }
+
+    .bas-mate-error-card h1 {
+      margin: 0 0 8px;
+      font-size: 20px;
+      line-height: 1.25;
+      color: var(--bas-green);
+    }
+
+    .bas-mate-error-card p {
+      margin: 0 0 12px;
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--bas-ink);
+    }
+
+    .bas-mate-error-card p.bas-mate-error-detail {
+      font-size: 12px;
+      color: #5B6B66;
+      overflow-wrap: anywhere;
+    }
+
+    .bas-mate-error-card button {
+      display: inline-block;
+      width: 100%;
+      margin-top: 4px;
+      padding: 13px 18px;
+      border: 0;
+      border-radius: 12px;
+      background: var(--bas-green);
+      color: #ffffff;
+      font-size: 16px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    .bas-mate-error-card button:active { background: var(--bas-accent); }
+
+    .bas-mate-noscript {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      box-sizing: border-box;
+      background: var(--bas-surface);
+      text-align: center;
+      font-size: 15px;
+      line-height: 1.6;
+      color: var(--bas-ink);
+    }
+  </style>
+</head>
+<body>
+  <!-- The branded loading screen. Flutter paints its own first frame over the
+       top of this and it is faded out from flutter_bootstrap.js. -->
+  <div id="bas-mate-loader" role="status" aria-live="polite" aria-label="Loading OpenAusBAS">
+    <div class="bas-mate-mark">Open<span>AusBAS</span></div>
+    <div class="bas-mate-track" aria-hidden="true"></div>
+    <p class="bas-mate-tagline">Australian BAS, GST and PAYG bookkeeping that stays on your device.</p>
+  </div>
+
+  <!-- Shown only if the app bundle cannot be loaded at all. -->
+  <div id="bas-mate-error" role="alertdialog" aria-labelledby="bas-mate-error-title">
+    <div class="bas-mate-error-card">
+      <h1 id="bas-mate-error-title">OpenAusBAS could not start</h1>
+      <p>The app files did not load. This usually means the computer hosting OpenAusBAS is
+         not running, or the phone dropped off the Wi-Fi network.</p>
+      <p>Check that the computer is switched on and serving OpenAusBAS, then try again.</p>
+      <p class="bas-mate-error-detail" id="bas-mate-error-detail"></p>
+      <button type="button" id="bas-mate-reload">Reload</button>
+    </div>
+  </div>
+
+  <noscript>
+    <div class="bas-mate-noscript">
+      <div>
+        <strong>OpenAusBAS needs JavaScript.</strong><br>
+        Turn JavaScript on in your browser settings, then reload this page.
+        Your bookkeeping data stays on this device either way.
+      </div>
+    </div>
+  </noscript>
+
+  <script>
+    /* OpenAusBAS web shell. No framework, no dependencies: this only sets up the
+       install prompt hand-off and the service worker, and shows a friendly
+       panel if the Flutter bundle never arrives. */
+
+    (function () {
+      'use strict';
+
+      var doc = document;
+      var root = doc.documentElement;
+
+      window.basMateIsStandalone =
+        (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+        window.navigator.standalone === true;
+
+      window.basMateInstallAvailable = false;
+      window.basMateInstallPrompt = null;
+
+      // ---- Install prompt (Android/Chrome, and installed-PWA browsers) --------
+      // Chrome fires beforeinstallprompt only once the installability checklist
+      // passes (manifest + icons + a service worker with a fetch handler).
+      window.addEventListener('beforeinstallprompt', function (event) {
+        event.preventDefault();
+        window.basMateInstallPrompt = event;
+        window.basMateInstallAvailable = true;
+        try {
+          window.dispatchEvent(new CustomEvent('basmate:install-available'));
+        } catch (e) { /* very old browsers */ }
+      });
+
+      window.addEventListener('appinstalled', function () {
+        window.basMateInstallPrompt = null;
+        window.basMateInstallAvailable = false;
+        try {
+          window.dispatchEvent(new CustomEvent('basmate:installed'));
+        } catch (e) { /* ignore */ }
+      });
+
+      // Convenience for the Dart side (JS interop): shows the saved prompt.
+      // Resolves to 'accepted', 'dismissed' or 'unavailable'.
+      window.basMatePromptInstall = function () {
+        var prompt = window.basMateInstallPrompt;
+        if (!prompt) {
+          return Promise.resolve('unavailable');
+        }
+        window.basMateInstallPrompt = null;
+        window.basMateInstallAvailable = false;
+        return prompt.prompt().then(function () {
+          return prompt.userChoice;
+        }).then(function (choice) {
+          return (choice && choice.outcome) || 'dismissed';
+        }).catch(function () {
+          return 'dismissed';
+        });
+      };
+
+      // ---- Startup failure handling ------------------------------------------
+      window.basMateFirstFrame = false;
+
+      function showStartError(detail) {
+        if (window.basMateFirstFrame) { return; }
+        var panel = doc.getElementById('bas-mate-error');
+        var detailNode = doc.getElementById('bas-mate-error-detail');
+        if (detailNode && detail) { detailNode.textContent = detail; }
+        if (panel) { panel.setAttribute('data-visible', 'true'); }
+        var loader = doc.getElementById('bas-mate-loader');
+        if (loader) { loader.parentNode && loader.parentNode.removeChild(loader); }
+      }
+      window.basMateShowStartError = showStartError;
+
+      window.addEventListener('error', function (event) {
+        // Resource errors (a <script> that 404s) have no event.message.
+        if (window.basMateFirstFrame) { return; }
+        var target = event && event.target;
+        if (target && target !== window && (target.src || target.href)) {
+          var src = target.src || target.href || '';
+          // Optional extras (receipt OCR) are allowed to be absent: the app
+          // itself still runs, the expense is just typed by hand.
+          if (src.indexOf('/tesseract/') !== -1) { return; }
+          showStartError('Could not load ' + src);
+          return;
+        }
+        showStartError((event && event.message) ? String(event.message) : '');
+      }, true);
+
+      window.addEventListener('unhandledrejection', function (event) {
+        if (window.basMateFirstFrame) { return; }
+        var reason = event && event.reason;
+        showStartError(reason ? String(reason.message || reason) : '');
+      });
+
+      // Safety net: if nothing has painted after 30s, say something useful
+      // rather than leaving a spinner forever on a slow or broken connection.
+      window.setTimeout(function () {
+        if (!window.basMateFirstFrame) {
+          showStartError('The app took too long to load. Check your connection to the computer.');
+        }
+      }, 30000);
+
+      // ---- First frame: dismiss the loading screen ---------------------------
+      function hideLoader() {
+        if (window.basMateFirstFrame) { return; }
+        window.basMateFirstFrame = true;
+        // If the slow-start watchdog fired while the app was actually still
+        // loading, a successful first frame takes the panel back down.
+        var panel = doc.getElementById('bas-mate-error');
+        if (panel) { panel.removeAttribute('data-visible'); }
+        var loader = doc.getElementById('bas-mate-loader');
+        if (!loader) { return; }
+        loader.className += ' bas-mate-hide';
+        window.setTimeout(function () {
+          if (loader.parentNode) { loader.parentNode.removeChild(loader); }
+        }, 400);
+      }
+      window.basMateFirstFrameReady = hideLoader;
+      window.addEventListener('flutter-first-frame', hideLoader, { once: true });
+
+      doc.getElementById('bas-mate-reload').addEventListener('click', function () {
+        window.location.reload();
+      });
+
+      // ---- Service worker ----------------------------------------------------
+      // Our own sw.js (web/sw.js) owns all caching: the Flutter build is made
+      // with --pwa-strategy=none and the bootstrap passes
+      // serviceWorkerSettings: null so Flutter never registers its worker.
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('sw.js').catch(function (error) {
+            // A failed registration must never stop the app from running: it is
+            // simply online-only until the next successful visit.
+            if (window.console && console.warn) {
+              console.warn('OpenAusBAS: service worker registration failed', error);
+            }
+          });
+        });
+      }
+    })();
+  </script>
+
+  <!-- Tesseract.js for reading receipt photos. Self-hosted under tesseract/ so
+       it works on a LAN with no internet. A missing file must not break the
+       app: the Dart side falls back to typing amounts by hand. -->
+  <script src="tesseract/tesseract.min.js" defer
+          onerror="window.console && console.warn('OpenAusBAS: local OCR engine missing (tesseract/tesseract.min.js)')"></script>
+
+  <!-- The Flutter loader. build/web/generated bootstrap script; onerror shows
+       the "could not start" panel instead of a blank screen. -->
+  <script src="flutter_bootstrap.js" async
+          onerror="window.basMateShowStartError && window.basMateShowStartError('flutter_bootstrap.js did not load')"></script>
+</body>
+</html>

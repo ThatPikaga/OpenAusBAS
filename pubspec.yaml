@@ -1,0 +1,54 @@
+name: bas_mate
+description: "Australian BAS, GST and PAYG bookkeeping that stays on your phone."
+publish_to: 'none'
+version: 0.8.0+9
+
+environment:
+  sdk: ^3.14.4
+
+dependencies:
+  audioplayers: ^6.1.0
+  crypto: ^3.0.6
+  file_picker: ^13.6.3
+  google_sign_in: ^6.2.1
+  flutter:
+    sdk: flutter
+  google_mlkit_text_recognition: ^1.0.3
+  http: ^1.7.0
+  image_picker: ^1.2.4
+  intl: ^0.20.3
+  material_ui: ^1.14.0
+  path: ^1.9.1
+  path_provider: ^2.1.7
+  share_plus: ^13.3.1
+  sqlite3: ^3.9.4
+  url_launcher: ^6.3.3
+  web: ^1.1.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/rules.json
+    - assets/google_auth.json
+    - assets/branding/icon.png
+    - assets/sounds/tap.wav
+    - assets/sounds/success.wav
+    - assets/sounds/delete.wav
+  fonts:
+    - family: Manrope
+      fonts:
+        - asset: assets/fonts/Manrope-Variable.ttf
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/branding/icon.png"
+  adaptive_icon_background: "#0A5A46"
+  adaptive_icon_foreground: "assets/branding/icon_foreground.png"
+  min_sdk_android: 23
