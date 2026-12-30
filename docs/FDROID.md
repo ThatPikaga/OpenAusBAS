@@ -52,12 +52,13 @@ root tags are `v0.2.0` through `v0.11.0`; for example
 
 Therefore **do not use plain `UpdateCheckMode: Tags` or a tag-derived version
 name**: a root tag `v0.11.0` is not an app version and must never become
-`CurrentVersion: 0.11.0`. Instead, keep using root release tags and tell
-F-Droid to read the mobile version from `mobile/pubspec.yaml`:
+`CurrentVersion: 0.11.0`. Instead, use mobile-only release tags named
+`mobile-vX.Y.Z` (for example `mobile-v0.9.0`) and tell F-Droid to read the
+version from `mobile/pubspec.yaml`:
 
 ```yaml
 AutoUpdateMode: Version
-UpdateCheckMode: Tags ^v[0-9.]+$
+UpdateCheckMode: Tags ^mobile-v[0-9.]+$
 VercodeOperation:
   - '%c * 10 + 1'
   - '%c * 10 + 2'
@@ -72,11 +73,11 @@ With `UpdateCheckMode: Tags`, `UpdateCheckData` extracts:
   `101`, `102`, `103`;
 - `versionName`: the part before `+` (`0.9.0` at `v0.11.0`).
 
-The checked root tag is still used as the commit for auto-generated updates; a
-new root tag only produces a new F-Droid version when `mobile/pubspec.yaml`
-inside it bumps the mobile version/build number. Run
-`fdroid checkupdates au.openausbas.app` before submitting and confirm it reports
-`CurrentVersion: 0.9.0`, not `0.11.0`.
+Only `mobile-vX.Y.Z` tags are considered; desktop root tags such as `v0.11.0`
+are ignored. When a new `mobile-vX.Y.Z` tag is pushed, F-Droid uses it as the
+commit for the next build and reads `versionName`/`versionCode` from
+`mobile/pubspec.yaml` inside it. Run `fdroid checkupdates au.openausbas.app`
+before submitting and confirm it reports `CurrentVersion: 0.9.0`, not `0.11.0`.
 
 ### Tag the F-Droid flavour before submitting
 
@@ -89,14 +90,14 @@ root `fastlane/` metadata are currently uncommitted/untracked). Before opening a
 
 1. Commit the F-Droid flavour, `mobile/android` package ID change, `fastlane/`
    metadata and `docs/FDROID.md`.
-2. Tag that commit with a root release tag (for example `v0.12.0`) or, if you
-   prefer mobile-only tags, a tag such as `mobile-v0.9.0+10` and change
-   `UpdateCheckMode` to `Tags ^mobile-v[0-9.]+\+[0-9]+$`.
+2. Tag that commit with a mobile release tag: `git tag mobile-v0.9.0`
+   (root `v*` tags trigger the desktop release workflow and are ignored by
+   F-Droid's update check).
 3. Put the **full commit hash** of that tag in every `Builds[].commit` entry
-   (`git rev-parse v0.12.0`), as required by the Build Metadata Reference.
+   (`git rev-parse mobile-v0.9.0`), as required by the Build Metadata Reference.
 
-If you use per-mobile tags instead, every mobile release needs its own
-`mobile-vX.Y.Z+C` tag; F-Droid will then ignore the desktop-only root tags.
+Every future mobile release needs its own `mobile-vX.Y.Z` tag; F-Droid will then
+ignore the desktop-only root tags.
 
 ## Submission checklist
 
@@ -221,7 +222,7 @@ Builds:
       $$flutter$$/bin/flutter build apk --release --split-per-abi --target-platform="android-x64" --build-number $$VERCODE$$ -P force-version-code-ignoring-abi=true --dart-define=FDROID_BUILD=true --dart-define=DROPBOX_APP_KEY=ol54y8dvh6egd27
 
 AutoUpdateMode: Version
-UpdateCheckMode: Tags ^v[0-9.]+$
+UpdateCheckMode: Tags ^mobile-v[0-9.]+$
 VercodeOperation:
   - '%c * 10 + 1'
   - '%c * 10 + 2'
