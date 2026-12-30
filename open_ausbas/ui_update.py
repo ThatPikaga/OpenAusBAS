@@ -1,10 +1,15 @@
 """Non-blocking PySide6 update prompt and worker threads for OpenAusBAS.
 
-The network check, download and install work all run on QThreads so the UI
-never blocks.  The dialog shows the new version and release notes with
-**Update now** / **Later** buttons, a progress bar once downloading, and falls
-back to opening the release page when self-installation is not safe (running
-from source, read-only install folder, missing asset or failed download).
+The network check and install work run on QThreads so the UI never blocks.
+The dialog shows the new version and release notes with **Update now** /
+**Later** buttons and a progress bar. **Update now** installs in place: it uses
+a packaged build attached to the release when there is one, otherwise it
+downloads the official install script for this operating system and runs it
+(macOS ``install-macos.sh``, Linux ``install-linux.sh``, Windows
+``install-windows.ps1``). The OS is detected automatically; when it cannot be
+detected a small picker asks the user and the answer is saved to
+``user-device.json`` (in the OpenAusBAS config folder) for future updates.
+Failures fall back to the **Open release page** button.
 
 Startup hook for ``open_ausbas/gui_qt.py`` (one line, after the window is
 created/shown)::
@@ -28,6 +33,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
     QLabel,
+    QMessageBox,
     QPlainTextEdit,
     QProgressBar,
     QPushButton,
@@ -59,22 +65,26 @@ class UpdateCheckThread(QThread):
 
 
 class UpdateInstallThread(QThread):
-    """Download and install the selected release asset off the UI thread."""
+    """Install the update off the UI thread (packaged asset or install script)."""
 
     progress = Signal(int, int)
     done = Signal(object)
 
-    def __init__(self, check: updates.UpdateCheck, parent=None):
+    def __init__(self, check: updates.UpdateCheck, os_name: Optional[str] = None,
+                 parent=None):
         super().__init__(parent)
         self.check = check
+        self.os_name = os_name
         self.fallback_url = (
             check.release.html_url if check.release else updates.RELEASES_URL
         )
 
     def run(self):
         try:
-            result = updates.download_and_install(
-                self.check.asset,
+            result = updates.install_release(
+                release=self.check.release,
+                os_name=self.os_name,
+                asset=self.check.asset,
                 fallback_url=self.fallback_url,
                 progress=lambda downloaded, total: self.progress.emit(
                     int(downloaded), int(total or 0)
@@ -88,6 +98,53 @@ class UpdateInstallThread(QThread):
                 url=self.fallback_url,
             )
         self.done.emit(result)
+
+
+class PlatformPickerDialog(QDialog):
+    """Ask which system the user is on when the OS could not be detected."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.chosen: Optional[str] = None
+        self.setWindowTitle("Choose your system")
+        self.setMinimumWidth(380)
+        layout = QVBoxLayout(self)
+        intro = QLabel(
+            "OpenAusBAS could not tell which operating system this device is "
+            "running. Choose your system so the right installer can be used. "
+            "Your choice is saved to user-device.json for future updates."
+        )
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+        for os_name in updates.KNOWN_OSES:
+            button = QPushButton(updates.OS_LABELS.get(os_name, os_name))
+            button.setMinimumHeight(34)
+            button.clicked.connect(
+                lambda _checked=False, name=os_name: self._choose(name)
+            )
+            layout.addWidget(button)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        cancel = QPushButton("Cancel")
+        cancel.clicked.connect(self.reject)
+        row.addWidget(cancel)
+        layout.addLayout(row)
+
+    def _choose(self, os_name: str):
+        self.chosen = os_name
+        self.accept()
+
+
+def ask_platform(parent=None) -> Optional[str]:
+    """Show the OS picker and save the answer in ``user-device.json``."""
+    dialog = PlatformPickerDialog(parent)
+    if dialog.exec() != QDialog.DialogCode.Accepted or not dialog.chosen:
+        return None
+    try:
+        updates.save_device_os(dialog.chosen)
+    except Exception:  # the update still works; it will just ask again next time
+        pass
+    return dialog.chosen
 
 
 class UpdateDialog(QDialog):
@@ -154,24 +211,28 @@ class UpdateDialog(QDialog):
     def start_install(self):
         if self._busy:
             return
-        if not self.check.asset:
-            self._open_release_page()
-            return
+        os_name = updates.resolve_os()
+        if os_name is None:
+            os_name = ask_platform(self)
+            if os_name is None:
+                return
         self._busy = True
+        self._os_name = os_name
         self.update_btn.setEnabled(False)
         self.later_btn.setEnabled(False)
         self.open_btn.hide()
         self.progress.setRange(0, 0)
         self.progress.show()
-        self.status.setText("Starting download...")
-        thread = UpdateInstallThread(self.check, self)
+        label = updates.OS_LABELS.get(os_name, os_name)
+        self.status.setText(f"Updating OpenAusBAS for {label}...")
+        thread = UpdateInstallThread(self.check, os_name=os_name, parent=self)
         thread.progress.connect(self._on_progress)
         thread.done.connect(self._on_install_done)
         self._install_thread = thread
         thread.start()
 
     def _on_progress(self, downloaded: int, total: int):
-        if total > 0:
+        if total >= 1048576:
             self.progress.setRange(0, 100)
             self.progress.setValue(min(100, int(downloaded * 100 / total)))
             self.status.setText(
@@ -179,10 +240,9 @@ class UpdateDialog(QDialog):
                 f"{total / 1048576:.1f} MB"
             )
         else:
+            # Small downloads (the install script itself) keep the status text
+            # set by start_install and show an indeterminate bar.
             self.progress.setRange(0, 0)
-            self.status.setText(
-                f"Downloading update... {downloaded / 1048576:.1f} MB"
-            )
 
     def _on_install_done(self, result: updates.InstallResult):
         thread = self._install_thread
@@ -214,7 +274,13 @@ class UpdateDialog(QDialog):
             return
         if result.ok and result.action == "none":
             self._busy = False
+            self.progress.hide()
+            if result.message:
+                QMessageBox.information(self, "OpenAusBAS", result.message)
             self.accept()
+            app = QApplication.instance()
+            if app is not None:
+                QTimer.singleShot(0, app.quit)
             return
         self._show_failure(
             result.message or "The update could not be installed.",
@@ -297,10 +363,12 @@ def check_for_updates_on_startup(parent=None) -> UpdateController:
 
 
 __all__ = [
+    "PlatformPickerDialog",
     "UpdateCheckThread",
     "UpdateController",
     "UpdateDialog",
     "UpdateInstallThread",
+    "ask_platform",
     "check_for_updates_on_startup",
 ]
 

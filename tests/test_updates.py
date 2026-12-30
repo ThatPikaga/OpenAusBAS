@@ -172,7 +172,7 @@ class TestCheckForUpdate(unittest.TestCase):
         self.assertEqual(result.status, "up_to_date")
         self.assertIsNone(result.asset)
 
-    def test_newer_without_matching_asset_offers_release_page(self):
+    def test_newer_without_matching_asset_uses_installer_script(self):
         payload = release_json("0.7.0", assets=[asset("OpenAusBAS-Linux-arm64.tar.gz")])
         response = FakeResponse(json.dumps(payload).encode("utf-8"))
         with mock.patch("urllib.request.urlopen", return_value=response):
@@ -180,7 +180,7 @@ class TestCheckForUpdate(unittest.TestCase):
                 current_version="0.6.0", os_name="linux", arch="x86_64")
         self.assertTrue(result.available)
         self.assertIsNone(result.asset)
-        self.assertIn("releases page", result.message)
+        self.assertIn("installer script", result.message)
 
     def test_offline_or_timeout_is_handled_gracefully(self):
         with mock.patch(
@@ -219,6 +219,231 @@ class TestCheckForUpdate(unittest.TestCase):
         with mock.patch("urllib.request.urlopen", return_value=response):
             result = updates.check_for_update(current_version="0.6.0")
         self.assertEqual(result.status, "error")
+
+
+class TestDeviceOsAndInstallerScripts(unittest.TestCase):
+    def test_detect_os_and_unknown_platforms(self):
+        self.assertEqual(updates.detect_os(platform_name="darwin", system=""), "macos")
+        self.assertEqual(updates.detect_os(platform_name="win32", system=""), "windows")
+        self.assertEqual(updates.detect_os(platform_name="cygwin", system=""), "windows")
+        self.assertEqual(updates.detect_os(platform_name="linux", system=""), "linux")
+        self.assertEqual(updates.detect_os(platform_name="freebsd14", system=""), None)
+        self.assertEqual(updates.detect_os(platform_name="sunos5", system="SunOS"), None)
+        # sys.platform unrecognised but platform.system() known
+        self.assertEqual(updates.detect_os(platform_name="unknown", system="Darwin"), "macos")
+
+    def test_save_and_load_user_device_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "user-device.json")
+            self.assertIsNone(updates.load_saved_os(path))
+            saved = updates.save_device_os("macos", path=path, arch="x86_64")
+            self.assertEqual(saved, path)
+            with open(path, encoding="utf-8") as handle:
+                data = json.load(handle)
+            self.assertEqual(data["os"], "macos")
+            self.assertEqual(data["os_label"], "macOS")
+            self.assertEqual(data["arch"], "x86_64")
+            self.assertEqual(data["source"], "user")
+            self.assertEqual(updates.load_saved_os(path), "macos")
+            self.assertEqual(updates.device_file(path), path)
+
+    def test_invalid_device_json_and_selection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "user-device.json")
+            with self.assertRaises(updates.UpdateError):
+                updates.save_device_os("beos", path=path)
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write("not json")
+            self.assertIsNone(updates.load_saved_os(path))
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump({"os": "plan9"}, handle)
+            self.assertIsNone(updates.load_saved_os(path))
+
+    def test_resolve_os_detects_then_uses_saved_choice(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "user-device.json")
+            # Detection wins when it works.
+            self.assertEqual(
+                updates.resolve_os(platform_name="darwin", system="", path=path),
+                "macos")
+            # Unknown system without a saved choice.
+            self.assertIsNone(
+                updates.resolve_os(platform_name="freebsd14", system="FreeBSD", path=path))
+            # Unknown system with a saved choice from an earlier popup.
+            updates.save_device_os("windows", path=path)
+            self.assertEqual(
+                updates.resolve_os(platform_name="freebsd14", system="FreeBSD", path=path),
+                "windows")
+
+    def test_installer_script_url_and_command(self):
+        payload = release_json("0.10.0", assets=[
+            asset("install-linux.sh", "https://example.test/install-linux.sh"),
+            asset("install-macos.sh", "https://example.test/install-macos.sh"),
+            asset("install-windows.ps1", "https://example.test/install-windows.ps1"),
+            asset("OpenAusBAS-demo.qbs"),
+        ])
+        release = updates.Release.from_api(payload)
+        self.assertEqual(
+            updates.select_installer_asset(release, "macos")["name"],
+            "install-macos.sh")
+        # master first (installer fixes), the release asset as fallback
+        self.assertEqual(
+            updates.installer_downloads("windows", release),
+            [(updates.INSTALL_SCRIPT_URLS["windows"], "install-windows.ps1"),
+             ("https://example.test/install-windows.ps1", "install-windows.ps1")])
+        self.assertEqual(
+            updates.installer_download("windows", release),
+            (updates.INSTALL_SCRIPT_URLS["windows"], "install-windows.ps1"))
+        bare = updates.Release.from_api(release_json("0.10.0", assets=[]))
+        self.assertIsNone(updates.select_installer_asset(bare, "macos"))
+        self.assertEqual(
+            updates.installer_download("linux", bare),
+            (updates.INSTALL_SCRIPT_URLS["linux"], "install-linux.sh"))
+        self.assertIsNone(updates.installer_download("beos", bare))
+        self.assertEqual(
+            updates.installer_command("macos", "/tmp/install-macos.sh"),
+            ["/bin/sh", "/tmp/install-macos.sh"])
+        ps = updates.installer_command("windows", "C:/tmp/install-windows.ps1")
+        self.assertEqual(ps[0], "powershell")
+        self.assertIn("-ExecutionPolicy", ps)
+        self.assertEqual(ps[-1], "C:/tmp/install-windows.ps1")
+        env = updates.installer_env(
+            "macos", release=release, base_env={"PATH": "/usr/bin"})
+        self.assertEqual(env["OPENBAS_VERSION"], "v0.10.0")
+        self.assertNotIn("OPENBAS_VERSION", updates.installer_env("macos", base_env={}))
+
+    def test_run_installer_runs_script_and_relaunches(self):
+        release = updates.Release.from_api(release_json("0.10.0", assets=[
+            asset("install-macos.sh", "https://example.test/install-macos.sh"),
+        ]))
+
+        def fake_download(url, dest, **kwargs):
+            with open(dest, "w", encoding="utf-8") as handle:
+                handle.write("#!/bin/sh\necho installing\n")
+            return dest
+
+        calls = {}
+
+        def fake_run(command, **kwargs):
+            calls["command"] = command
+            calls["env"] = kwargs.get("env") or {}
+            return mock.Mock(returncode=0, stdout="OpenAusBAS 0.10.0 installed from source.\n")
+
+        with mock.patch("open_ausbas.updates.download_asset", side_effect=fake_download), \
+             mock.patch("open_ausbas.updates.relaunch_command", return_value=["/home/u/.local/bin/OpenAusBAS"]):
+            result = updates.run_installer("macos", release=release, run=fake_run)
+        self.assertTrue(result.ok, result.message)
+        self.assertEqual(result.action, "relaunch")
+        self.assertEqual(result.command, ["/home/u/.local/bin/OpenAusBAS"])
+        self.assertEqual(calls["command"][0], "/bin/sh")
+        self.assertTrue(calls["command"][1].endswith("install-macos.sh"))
+        self.assertEqual(calls["env"]["OPENBAS_VERSION"], "v0.10.0")
+
+    def test_run_installer_failure_returns_output_and_fallback(self):
+        release = updates.Release.from_api(release_json("0.10.0", assets=[
+            asset("install-macos.sh", "https://example.test/install-macos.sh"),
+        ]))
+
+        def fake_download(url, dest, **kwargs):
+            with open(dest, "w", encoding="utf-8") as handle:
+                handle.write("#!/bin/sh\n")
+            return dest
+
+        def failing_run(command, **kwargs):
+            return mock.Mock(
+                returncode=1,
+                stdout="Installing dependencies ...\n"
+                       "OpenAusBAS installer: Installing the dependencies failed.\n",
+            )
+
+        with mock.patch("open_ausbas.updates.download_asset", side_effect=fake_download):
+            result = updates.run_installer("macos", release=release, run=failing_run)
+        self.assertFalse(result.ok)
+        self.assertEqual(result.action, "fallback")
+        self.assertEqual(result.url, release.html_url)
+        self.assertIn("Installing the dependencies failed", result.message)
+        self.assertIn(release.html_url, result.message)
+
+    def test_run_installer_falls_back_to_release_script_asset(self):
+        release = updates.Release.from_api(release_json("0.10.0", assets=[
+            asset("install-macos.sh", "https://example.test/install-macos.sh"),
+        ]))
+        seen = []
+
+        def fake_download(url, dest, **kwargs):
+            seen.append(url)
+            if url == updates.INSTALL_SCRIPT_URLS["macos"]:
+                raise updates.UpdateError("raw branch unreachable")
+            with open(dest, "w", encoding="utf-8") as handle:
+                handle.write("#!/bin/sh\n")
+            return dest
+
+        def ok_run(command, **kwargs):
+            return mock.Mock(returncode=0, stdout="installed\n")
+
+        with mock.patch("open_ausbas.updates.download_asset", side_effect=fake_download), \
+             mock.patch("open_ausbas.updates.relaunch_command", return_value=None):
+            result = updates.run_installer("macos", release=release, run=ok_run)
+        self.assertTrue(result.ok, result.message)
+        self.assertEqual(result.action, "none")
+        self.assertEqual(seen, [updates.INSTALL_SCRIPT_URLS["macos"],
+                                "https://example.test/install-macos.sh"])
+
+    def test_run_installer_download_error_and_unknown_os(self):
+        with mock.patch(
+            "open_ausbas.updates.download_asset",
+            side_effect=updates.UpdateError("offline"),
+        ):
+            result = updates.run_installer("linux")
+        self.assertFalse(result.ok)
+        self.assertEqual(result.action, "fallback")
+        self.assertIn("offline", result.message)
+        bad = updates.run_installer("beos")
+        self.assertFalse(bad.ok)
+        self.assertEqual(bad.action, "fallback")
+
+    def test_relaunch_command_finds_launcher(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bin_dir = os.path.join(tmp, ".local", "bin")
+            os.makedirs(bin_dir)
+            launcher = os.path.join(bin_dir, "OpenAusBAS")
+            with open(launcher, "w", encoding="utf-8") as handle:
+                handle.write("#!/bin/sh\n")
+            os.chmod(launcher, 0o755)
+            self.assertEqual(updates.relaunch_command("linux", home=tmp), [launcher])
+            self.assertEqual(updates.relaunch_command("macos", home=tmp), [launcher])
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertIsNone(updates.relaunch_command("linux", home=tmp))
+            bundle = os.path.join(tmp, "Applications", "OpenAusBAS.app")
+            os.makedirs(bundle)
+            self.assertEqual(
+                updates.relaunch_command("macos", home=tmp), ["open", bundle])
+
+    def test_install_release_prefers_packaged_asset_then_script(self):
+        payload = release_json("0.10.0", assets=[
+            asset("OpenAusBAS-Linux-x86_64.tar.gz", "https://example.test/linux.tgz"),
+            asset("install-linux.sh", "https://example.test/install-linux.sh"),
+        ])
+        release = updates.Release.from_api(payload)
+        with mock.patch("open_ausbas.updates.download_and_install") as d_and_i:
+            d_and_i.return_value = updates.InstallResult(True, "ok", action="relaunch")
+            result = updates.install_release(release=release, os_name="linux", arch="x86_64")
+        self.assertTrue(result.ok)
+        self.assertEqual(d_and_i.call_args[0][0]["name"], "OpenAusBAS-Linux-x86_64.tar.gz")
+        script_only = updates.Release.from_api(release_json("0.10.0", assets=[
+            asset("install-macos.sh", "https://example.test/install-macos.sh"),
+        ]))
+        with mock.patch("open_ausbas.updates.run_installer") as run_installer:
+            run_installer.return_value = updates.InstallResult(True, "ok", action="relaunch")
+            result = updates.install_release(release=script_only, os_name="macos")
+        self.assertTrue(result.ok)
+        self.assertEqual(run_installer.call_args[0][0], "macos")
+        self.assertIs(run_installer.call_args[1]["release"], script_only)
+        with mock.patch.object(updates, "resolve_os", return_value=None):
+            unknown = updates.install_release(release=script_only, os_name="")
+        self.assertFalse(unknown.ok)
+        self.assertEqual(unknown.action, "fallback")
+        self.assertIn("operating system", unknown.message)
 
 
 class TestDownloadAsset(unittest.TestCase):
@@ -526,21 +751,127 @@ class TestUpdateDialogOffscreen(unittest.TestCase):
         finally:
             dialog.close()
 
-    def test_missing_asset_update_now_opens_release_page(self):
+    class FakeInstallThread:
+        started = []
+
+        def __init__(self, check, os_name=None, parent=None):
+            self.os_name = os_name
+            self.progress = mock.Mock()
+            self.done = mock.Mock()
+            TestUpdateDialogOffscreen.FakeInstallThread.started.append(os_name)
+
+        def start(self):
+            pass
+
+        def wait(self, *args):
+            return True
+
+        def deleteLater(self):
+            pass
+
+    def test_missing_asset_update_now_runs_installer_script(self):
+        from open_ausbas import ui_update
         from open_ausbas.ui_update import UpdateDialog
+        TestUpdateDialogOffscreen.FakeInstallThread.started = []
         dialog = UpdateDialog(self.make_check(with_asset=False))
         try:
             dialog.show()
             self.app.processEvents()
-            with mock.patch(
-                "open_ausbas.ui_update.QDesktopServices.openUrl"
-            ) as open_url:
+            with mock.patch.object(updates, "resolve_os", return_value="macos"), \
+                 mock.patch.object(ui_update, "UpdateInstallThread",
+                                   TestUpdateDialogOffscreen.FakeInstallThread):
                 dialog.update_btn.click()
                 self.app.processEvents()
-            self.assertTrue(open_url.called)
-            self.assertTrue(dialog.isVisible())
+            self.assertEqual(TestUpdateDialogOffscreen.FakeInstallThread.started,
+                             ["macos"])
+            self.assertIn("macOS", dialog.status.text())
+            self.assertFalse(dialog.update_btn.isEnabled())
+            self.assertFalse(dialog.progress.isHidden())
         finally:
             dialog.close()
+
+    def test_unknown_os_prompts_and_uses_choice(self):
+        from open_ausbas import ui_update
+        from open_ausbas.ui_update import UpdateDialog
+        TestUpdateDialogOffscreen.FakeInstallThread.started = []
+        dialog = UpdateDialog(self.make_check(with_asset=False))
+        try:
+            dialog.show()
+            self.app.processEvents()
+            with mock.patch.object(updates, "resolve_os", return_value=None), \
+                 mock.patch.object(ui_update, "ask_platform", return_value="windows") as ask, \
+                 mock.patch.object(ui_update, "UpdateInstallThread",
+                                   TestUpdateDialogOffscreen.FakeInstallThread):
+                dialog.update_btn.click()
+                self.app.processEvents()
+            ask.assert_called_once()
+            self.assertEqual(TestUpdateDialogOffscreen.FakeInstallThread.started,
+                             ["windows"])
+            self.assertIn("Windows", dialog.status.text())
+        finally:
+            dialog.close()
+
+    def test_unknown_os_cancelled_prompt_changes_nothing(self):
+        from open_ausbas import ui_update
+        from open_ausbas.ui_update import UpdateDialog
+        TestUpdateDialogOffscreen.FakeInstallThread.started = []
+        dialog = UpdateDialog(self.make_check(with_asset=False))
+        try:
+            dialog.show()
+            self.app.processEvents()
+            with mock.patch.object(updates, "resolve_os", return_value=None), \
+                 mock.patch.object(ui_update, "ask_platform", return_value=None), \
+                 mock.patch.object(ui_update, "UpdateInstallThread",
+                                   TestUpdateDialogOffscreen.FakeInstallThread):
+                dialog.update_btn.click()
+                self.app.processEvents()
+            self.assertEqual(TestUpdateDialogOffscreen.FakeInstallThread.started, [])
+            self.assertTrue(dialog.update_btn.isEnabled())
+        finally:
+            dialog.close()
+
+    def test_platform_picker_and_user_device_json(self):
+        from open_ausbas import ui_update
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(updates.paths, "config_dir", return_value=tmp):
+                dialog = ui_update.PlatformPickerDialog()
+                self.assertEqual(dialog.windowTitle(), "Choose your system")
+                labels = [b.text() for b in dialog.findChildren(
+                    ui_update.QPushButton)]
+                self.assertIn("macOS", labels)
+                self.assertIn("Windows", labels)
+                self.assertIn("Linux", labels)
+                dialog._choose("macos")
+                self.assertEqual(dialog.chosen, "macos")
+                picker = mock.Mock()
+                picker.exec.return_value = ui_update.QDialog.DialogCode.Accepted
+                picker.chosen = "linux"
+                with mock.patch.object(ui_update, "PlatformPickerDialog",
+                                       return_value=picker):
+                    chosen = ui_update.ask_platform()
+                self.assertEqual(chosen, "linux")
+                self.assertEqual(
+                    updates.load_saved_os(os.path.join(tmp, "user-device.json")),
+                    "linux")
+                picker.exec.return_value = ui_update.QDialog.DialogCode.Rejected
+                picker.chosen = None
+                with mock.patch.object(ui_update, "PlatformPickerDialog",
+                                       return_value=picker):
+                    self.assertIsNone(ui_update.ask_platform())
+
+    def test_install_thread_uses_install_release(self):
+        from open_ausbas import ui_update
+        check = self.make_check(with_asset=False)
+        thread = ui_update.UpdateInstallThread(check, os_name="macos")
+        results = []
+        thread.done.connect(results.append)
+        expected = updates.InstallResult(True, "done", action="relaunch",
+                                         command=["/tmp/OpenAusBAS"])
+        with mock.patch.object(updates, "install_release", return_value=expected) as ir:
+            thread.run()
+        self.assertEqual(results, [expected])
+        self.assertEqual(ir.call_args[1]["os_name"], "macos")
+        self.assertIs(ir.call_args[1]["release"], check.release)
 
 
 if __name__ == "__main__":

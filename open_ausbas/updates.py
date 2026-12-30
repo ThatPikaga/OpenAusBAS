@@ -11,6 +11,14 @@ public GitHub Releases API for ``ThatPikaga/OpenAusBAS``:
 * ``install_linux``, ``install_windows`` and ``install_macos`` install the
   downloaded artifact and return an ``InstallResult`` describing how to
   relaunch (or a release-page fallback when self-replacement is not safe).
+* ``detect_os``/``resolve_os``/``save_device_os`` work out the operating
+  system (macOS, Windows or Linux) and remember a user's manual choice in
+  ``user-device.json`` next to ``config.json``.
+* ``run_installer`` downloads the official install script for that system
+  (``install-macos.sh``, ``install-linux.sh``, ``install-windows.ps1``),
+  runs it pinned to the release tag and returns how to restart; and
+  ``install_release`` chooses a packaged build when a release publishes one,
+  otherwise the install script.
 
 Nothing here touches user data: installs only replace files next to the
 running executable / app bundle.  There is no telemetry.
@@ -34,13 +42,27 @@ import zipfile
 from dataclasses import dataclass, field
 from typing import Callable, Iterable, List, Optional, Sequence, Tuple
 
-from . import __version__
+from . import __version__, paths
 from .certs import ssl_context
 
 REPO = "ThatPikaga/OpenAusBAS"
 LATEST_RELEASE_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
 RELEASES_URL = f"https://github.com/{REPO}/releases"
 USER_AGENT = f"OpenAusBAS/{__version__}"
+
+# Systems the source installers cover, in the order shown in the picker.
+KNOWN_OSES = ("macos", "windows", "linux")
+OS_LABELS = {"macos": "macOS", "windows": "Windows", "linux": "Linux"}
+DEVICE_FILE_NAME = "user-device.json"
+INSTALL_SCRIPTS = {
+    "macos": "install-macos.sh",
+    "windows": "install-windows.ps1",
+    "linux": "install-linux.sh",
+}
+INSTALL_SCRIPT_URLS = {
+    os_name: f"https://raw.githubusercontent.com/{REPO}/master/packaging/{name}"
+    for os_name, name in INSTALL_SCRIPTS.items()
+}
 
 APP_NAME = "OpenAusBAS"
 LEGACY_APP_NAME = "OpenAusBAS-Desktop"
@@ -269,6 +291,324 @@ def select_asset(
 
 
 # ---------------------------------------------------------------------------
+# Platform detection, user-device.json and the installer-script update path
+
+
+def detect_os(platform_name: Optional[str] = None, system: Optional[str] = None) -> Optional[str]:
+    """Best-effort OS detection; ``None`` when the platform is not recognised.
+
+    Unlike :func:`normalize_os` this never guesses ``linux`` for an unknown
+    system, so the caller can ask the user instead of running the wrong
+    installer script.
+    """
+    plat = str(platform_name if platform_name is not None else sys.platform or "")
+    plat = plat.strip().lower()
+    if plat.startswith("win") or plat in ("nt", "cygwin", "msys"):
+        return "windows"
+    if plat in ("darwin", "macos", "mac", "osx") or plat.startswith("darwin"):
+        return "macos"
+    if plat.startswith("linux"):
+        return "linux"
+    sysname = str(system if system is not None else platform.system() or "")
+    sysname = sysname.strip().lower()
+    if sysname == "windows":
+        return "windows"
+    if sysname == "darwin":
+        return "macos"
+    if sysname == "linux":
+        return "linux"
+    return None
+
+
+def device_file(path: Optional[str] = None) -> str:
+    """Path of ``user-device.json`` inside the OpenAusBAS config folder."""
+    return path or os.path.join(paths.config_dir(), DEVICE_FILE_NAME)
+
+
+def load_saved_os(path: Optional[str] = None) -> Optional[str]:
+    """The OS the user picked earlier, or ``None`` if there is no valid file."""
+    try:
+        with open(device_file(path), encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError, TypeError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    value = str(data.get("os") or "").strip().lower()
+    return value if value in KNOWN_OSES else None
+
+
+def save_device_os(
+    os_name: str,
+    path: Optional[str] = None,
+    arch: Optional[str] = None,
+) -> str:
+    """Remember the OS the user picked so later updates do not ask again."""
+    value = str(os_name or "").strip().lower()
+    if value not in KNOWN_OSES:
+        raise UpdateError(f"Unsupported system: {os_name!r}")
+    target = device_file(path)
+    data = {
+        "os": value,
+        "os_label": OS_LABELS[value],
+        "arch": normalize_arch(arch if arch is not None else platform.machine()),
+        "source": "user",
+        "app_version": __version__,
+    }
+    try:
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        tmp = target + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as handle:
+            json.dump(data, handle, indent=2)
+            handle.write("\n")
+        os.replace(tmp, target)
+    except OSError as exc:
+        raise UpdateError(f"Could not save {target}: {exc}") from exc
+    return target
+
+
+def resolve_os(
+    platform_name: Optional[str] = None,
+    system: Optional[str] = None,
+    path: Optional[str] = None,
+) -> Optional[str]:
+    """Detect the OS, falling back to the saved ``user-device.json`` choice."""
+    detected = detect_os(platform_name=platform_name, system=system)
+    if detected:
+        return detected
+    return load_saved_os(path)
+
+
+def select_installer_asset(release_or_assets, os_name: str) -> Optional[dict]:
+    """The install-script asset attached to a release for ``os_name``."""
+    filename = INSTALL_SCRIPTS.get(str(os_name or "").strip().lower())
+    if not filename:
+        return None
+    assets = (
+        release_or_assets.assets
+        if isinstance(release_or_assets, Release)
+        else release_or_assets
+    )
+    if not isinstance(assets, Iterable):
+        return None
+    for asset in assets:
+        if isinstance(asset, dict) and str(asset.get("name") or "") == filename:
+            return asset
+    return None
+
+
+def installer_downloads(
+    os_name: str, release: Optional[Release] = None
+) -> List[Tuple[str, str]]:
+    """``(url, filename)`` candidates for the install script of ``os_name``.
+
+    The script from ``master`` comes first so installer fixes reach everyone
+    (it still installs the exact release through ``OPENBAS_VERSION``); the
+    copy attached to the release is the fallback when the branch URL is not
+    reachable.
+    """
+    target_os = str(os_name or "").strip().lower()
+    filename = INSTALL_SCRIPTS.get(target_os)
+    if not filename:
+        return []
+    urls = [INSTALL_SCRIPT_URLS[target_os]]
+    asset = select_installer_asset(release, target_os) if release is not None else None
+    if asset and asset.get("browser_download_url"):
+        asset_url = str(asset["browser_download_url"])
+        if asset_url not in urls:
+            urls.append(asset_url)
+    return [(url, filename) for url in urls]
+
+
+def installer_download(
+    os_name: str, release: Optional[Release] = None
+) -> Optional[Tuple[str, str]]:
+    """Preferred ``(url, filename)`` of the install script for ``os_name``."""
+    choices = installer_downloads(os_name, release)
+    return choices[0] if choices else None
+
+
+def installer_command(os_name: str, script_path: str) -> List[str]:
+    """Command that runs the downloaded install script for ``os_name``."""
+    target_os = str(os_name or "").strip().lower()
+    if target_os == "windows":
+        return [
+            "powershell",
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            script_path,
+        ]
+    return ["/bin/sh", script_path]
+
+
+def installer_env(
+    os_name: str,
+    release: Optional[Release] = None,
+    base_env: Optional[dict] = None,
+) -> dict:
+    """Environment for the install script, pinned to the release tag if known."""
+    env = dict(os.environ if base_env is None else base_env)
+    tag = getattr(release, "tag", "") if release is not None else ""
+    if tag:
+        env["OPENBAS_VERSION"] = tag
+    return env
+
+
+def relaunch_command(os_name: str, home: Optional[str] = None) -> Optional[List[str]]:
+    """Command that starts the freshly installed app again, when it is known."""
+    target_os = str(os_name or "").strip().lower()
+    home = home or os.path.expanduser("~")
+    if target_os == "windows":
+        base = os.environ.get("LOCALAPPDATA") or os.path.join(home, "AppData", "Local")
+        launcher = os.path.join(base, "Programs", "OpenAusBAS", "OpenAusBAS.cmd")
+        if os.path.exists(launcher):
+            return ["cmd", "/c", launcher]
+        return None
+    launcher = os.path.join(home, ".local", "bin", APP_NAME)
+    if os.path.exists(launcher) and os.access(launcher, os.X_OK):
+        return [launcher]
+    if target_os == "macos":
+        bundle = os.path.join(home, "Applications", "OpenAusBAS.app")
+        if os.path.isdir(bundle):
+            return ["open", bundle]
+    return None
+
+
+def run_installer(
+    os_name: str,
+    release: Optional[Release] = None,
+    progress: Optional[Callable[[int, int], None]] = None,
+    timeout: float = 1800,
+    env: Optional[dict] = None,
+    run: Callable[..., object] = subprocess.run,
+    fallback_url: Optional[str] = None,
+) -> InstallResult:
+    """Download the official install script for ``os_name`` and run it.
+
+    The script updates the source, virtual environment and launchers in place
+    and keeps the user's data. Returns an ``InstallResult`` describing how to
+    restart OpenAusBAS, or a release-page fallback when anything fails.
+    """
+    target_os = str(os_name or "").strip().lower()
+    fallback = fallback_url or (release.html_url if release else RELEASES_URL)
+    if target_os not in KNOWN_OSES:
+        return InstallResult(
+            False,
+            f"No OpenAusBAS installer is available for {os_name!r}.",
+            action="fallback",
+            url=fallback,
+        )
+    choices = installer_downloads(target_os, release)
+    if not choices:
+        return InstallResult(
+            False,
+            f"No OpenAusBAS installer script was found for {OS_LABELS[target_os]}.",
+            action="fallback",
+            url=fallback,
+        )
+    tmpdir = tempfile.mkdtemp(prefix="openausbas-installer-")
+    try:
+        script_path = None
+        download_error = None
+        for url, filename in choices:
+            candidate = os.path.join(tmpdir, filename)
+            try:
+                download_asset(url, candidate, progress=progress, timeout=60)
+            except UpdateError as exc:
+                download_error = exc
+                continue
+            script_path = candidate
+            break
+        if script_path is None:
+            return InstallResult(
+                False,
+                f"Could not download the OpenAusBAS installer script: {download_error}",
+                action="fallback",
+                url=fallback,
+            )
+        command = installer_command(target_os, script_path)
+        try:
+            completed = run(
+                command,
+                env=installer_env(target_os, release=release, base_env=env),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                timeout=timeout,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            return InstallResult(
+                False,
+                f"Could not run the OpenAusBAS installer: {exc}",
+                action="fallback",
+                url=fallback,
+            )
+        output = str(getattr(completed, "stdout", "") or "").strip()
+        if getattr(completed, "returncode", 1) != 0:
+            tail = "\n".join(output.splitlines()[-6:])
+            message = "The OpenAusBAS installer did not finish successfully."
+            if tail:
+                message += f"\n\n{tail}"
+            message += f"\n\nYou can also install manually from {fallback}"
+            return InstallResult(False, message, action="fallback", url=fallback)
+        relaunch = relaunch_command(target_os)
+        if relaunch:
+            return InstallResult(
+                True,
+                f"Updated OpenAusBAS for {OS_LABELS[target_os]}. Restarting OpenAusBAS.",
+                action="relaunch",
+                command=relaunch,
+            )
+        return InstallResult(
+            True,
+            "Update installed. Open OpenAusBAS again from your app menu.",
+            action="none",
+        )
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+
+
+def install_release(
+    release: Optional[Release] = None,
+    os_name: Optional[str] = None,
+    arch: Optional[str] = None,
+    progress: Optional[Callable[[int, int], None]] = None,
+    platform_name: Optional[str] = None,
+    fallback_url: Optional[str] = None,
+    asset: Optional[dict] = None,
+    **kwargs,
+) -> InstallResult:
+    """Install an update for the running system.
+
+    Uses a packaged build attached to the release when one exists (the old
+    binary self-update), otherwise downloads and runs the release's official
+    install script for this OS (macOS ``install-macos.sh``, Linux
+    ``install-linux.sh``, Windows ``install-windows.ps1``).
+    """
+    fallback = fallback_url or (release.html_url if release else RELEASES_URL)
+    target_os = os_name or resolve_os(platform_name=platform_name)
+    if not target_os:
+        return InstallResult(
+            False,
+            "Could not tell which operating system this device runs.",
+            action="fallback",
+            url=fallback,
+        )
+    if release is not None and asset is None:
+        asset = select_asset(release, target_os, arch or platform.machine())
+    if asset:
+        return download_and_install(
+            asset, fallback_url=fallback, progress=progress, **kwargs
+        )
+    return run_installer(
+        target_os, release=release, progress=progress, fallback_url=fallback
+    )
+
+
+# ---------------------------------------------------------------------------
 # GitHub release check
 
 
@@ -372,8 +712,8 @@ def check_for_update(
     message = f"OpenAusBAS {release.version} is available."
     if asset is None:
         message += (
-            f" No build is published for {target_os}/{target_arch}; "
-            "open the releases page to download one manually."
+            f" No packaged build is published for {target_os}/{target_arch}; "
+            "the official installer script will update OpenAusBAS in place."
         )
     return UpdateCheck(
         "update_available", current,
