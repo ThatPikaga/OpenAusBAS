@@ -668,6 +668,47 @@ class TestWorksheetsUI(unittest.TestCase):
         self.assertTrue(manager.empty_label.isHidden())
         self.assertFalse(win.no_worksheet_banner.isVisible())
 
+    def test_contrast_dark_selected_row_actions_are_black_on_yellow(self):
+        def seed(db):
+            ws = db.create_worksheet(
+                "Alpha", abn="51824753556", tax_year=2025,
+                copy_categories=False)
+            db.set_worksheet_complete(ws, True)
+
+        win = self._open_app(seed)
+        try:
+            theme.set_theme("dark")
+            theme.set_color_theme("contrast")
+            win._apply_theme()
+            manager = win.worksheets_tab
+            manager.table.selectRow(0)
+            self.app.processEvents()
+            self.assertEqual(theme.colors()["selection_bg"], "#ffff00")
+            self.assertEqual(theme.colors()["selection_text"], "#000000")
+            for action in ("open", "done", "edit", "delete"):
+                button = manager.row_button(0, action)
+                self.assertTrue(button.property("rowSelected"))
+                img = button.icon().pixmap(24, 24).toImage()
+                dark = sum(1 for x in range(24) for y in range(24)
+                           if img.pixelColor(x, y).alpha() > 200
+                           and img.pixelColor(x, y).lightness() < 40)
+                white = sum(1 for x in range(24) for y in range(24)
+                            if img.pixelColor(x, y).alpha() > 200
+                            and img.pixelColor(x, y).red() > 240
+                            and img.pixelColor(x, y).green() > 240
+                            and img.pixelColor(x, y).blue() > 240)
+                yellow = sum(1 for x in range(24) for y in range(24)
+                             if img.pixelColor(x, y).alpha() > 200
+                             and img.pixelColor(x, y).red() > 240
+                             and img.pixelColor(x, y).green() > 240
+                             and img.pixelColor(x, y).blue() < 50)
+                self.assertGreater(dark, 0, action)
+                self.assertEqual(white, 0, action)
+                self.assertEqual(yellow, 0, action)
+        finally:
+            theme.set_color_theme("classic")
+            theme.set_theme("light")
+
     def test_manager_theme_switch_rebuilds_action_icons(self):
         def seed(db):
             db.create_worksheet(

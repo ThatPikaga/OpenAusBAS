@@ -144,7 +144,8 @@ class SettingsDialog(QDialog):
         v.addLayout(form)
         hint = ui_common.muted_label(
             "Theme chooses the colour scheme (Classic, Emerald, Ocean, Sunset, "
-            "Violet or High Contrast), independent of Layout (Classic, Compact "
+            "Violet, Rose, Forest, Nord, Amber or High Contrast), independent "
+            "of Layout (Classic, Compact "
             "or Spacious) and UI style (Rounded, Flat, Sharp or Outlined). "
             "Theme and layout preview immediately; Cancel restores the "
             "previous look. The light/dark switch stays in the bottom bar. "

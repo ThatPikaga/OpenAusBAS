@@ -159,6 +159,26 @@ class TestAppearanceSettingsPersistence(unittest.TestCase):
         self.assertEqual(theme.ui_style_name(), "outlined")
         self.assertIsNotNone(win2)
 
+    def test_new_colour_themes_load_and_preview_in_settings(self):
+        win = self._open_app()
+        dlg = SettingsDialog(win)
+        dlg.show()
+        self.app.processEvents()
+        self.assertEqual(dlg.theme_combo.count(), len(theme.COLOR_THEMES))
+        for key in ("rose", "forest", "nord", "amber"):
+            idx = dlg.theme_combo.findData(key)
+            self.assertGreaterEqual(idx, 0, f"{key} missing from Theme dropdown")
+            dlg.theme_combo.setCurrentIndex(idx)
+            self.app.processEvents()
+            self.assertEqual(theme.color_theme_name(), key)
+            self.assertEqual(theme.colors()["theme"], key)
+            self.assertIn(theme.colors()["selected_tab_bg"],
+                          win.styleSheet())
+        dlg.accept()
+        self.app.processEvents()
+        self.assertEqual(self.settings.value("color_theme"), "amber")
+        self.assertEqual(self.settings.value("theme"), "amber")
+
     def test_theme_toggle_persists_mode_without_overwriting_colour_theme(self):
         win = self._open_app()
         win.preview_theme("violet")

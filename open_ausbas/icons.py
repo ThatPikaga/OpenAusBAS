@@ -22,15 +22,35 @@ TAB_COLORS = {
     "income": "#1f9d78",
     "expenses": "#a8552b",
     "wages": "#a67c1a",
-    "bas": "#24324a",
-    "reports": "#33486b",
-    "worksheets": "#0a5a46",
-    "calculator": "#d8974a",
+    "bas": "#4b699b",
+    "reports": "#7a5aa8",
+    "worksheets": "#0d775c",
+    "calculator": "#ce842c",
     "help": "#9c7714",
     "health": "#2b7f8f",
 }
 
-WHITE = QColor("#ffffff")
+def _luminance(color):
+    """Relative luminance of a QColor for readable mark contrast decisions."""
+    def linear(channel):
+        channel /= 255.0
+        return (channel / 12.92 if channel <= 0.03928
+                else ((channel + 0.055) / 1.055) ** 2.4)
+    return (0.2126 * linear(color.red()) + 0.7152 * linear(color.green())
+            + 0.0722 * linear(color.blue()))
+
+
+def _contrast_ratio(a, b):
+    light, dark = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (light + 0.05) / (dark + 0.05)
+
+
+def _glyph_ink(ink=None):
+    """The requested ink, or the active theme's icon glyph colour."""
+    if ink is not None:
+        return ink
+    c = theme.colors()
+    return QColor(c.get("icon_glyph") or c["text"])
 
 
 def _start(size):
@@ -41,7 +61,23 @@ def _start(size):
     return pm, p
 
 
-def _star(p, cx, cy, r, inner=0.28, ink=WHITE):
+def _icon(pm):
+    """Build a QIcon that keeps the same glyph in every widget state.
+
+    Qt otherwise renders disabled/selected modes as empty or washed out, which
+    would hide the black-on-yellow High Contrast icons on checked tabs or
+    disabled controls.
+    """
+    icon = QIcon()
+    for mode in (QIcon.Mode.Normal, QIcon.Mode.Disabled,
+                 QIcon.Mode.Active, QIcon.Mode.Selected):
+        icon.addPixmap(pm, mode, QIcon.State.Off)
+        icon.addPixmap(pm, mode, QIcon.State.On)
+    return icon
+
+
+def _star(p, cx, cy, r, inner=0.28, ink=None):
+    ink = _glyph_ink(ink)
     pts = [(0, -r), (r * inner, -r * inner), (r, 0), (r * inner, r * inner),
            (0, r), (-r * inner, r * inner), (-r, 0), (-r * inner, -r * inner)]
     path = QPainterPath()
@@ -54,7 +90,8 @@ def _star(p, cx, cy, r, inner=0.28, ink=WHITE):
     p.drawPath(path)
 
 
-def _tray(p, s=64, ink=WHITE):
+def _tray(p, s=64, ink=None):
+    ink = _glyph_ink(ink)
     pen = QPen(ink, s * 0.075, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
                Qt.PenJoinStyle.RoundJoin)
     p.setPen(pen)
@@ -67,7 +104,8 @@ def _tray(p, s=64, ink=WHITE):
     p.drawPath(path)
 
 
-def _arrow(p, s, up=False, y0=0.22, y1=0.56, ink=WHITE):
+def _arrow(p, s, up=False, y0=0.22, y1=0.56, ink=None):
+    ink = _glyph_ink(ink)
     pen = QPen(ink, s * 0.085, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
                Qt.PenJoinStyle.RoundJoin)
     p.setPen(pen)
@@ -93,14 +131,28 @@ def tab_icon(kind, size=64):
     icon_palette = c.get("icons") or TAB_COLORS
     color = QColor(icon_palette.get(kind, icon_palette.get(
         "worksheets", "#0a5a46")))
-    glyph = QColor(c.get("icon_glyph") or "#ffffff")
+    glyph = QColor(c.get("icon_glyph") or c["text"])
     pm, p = _start(size)
     grad = QLinearGradient(0, 0, 0, size)
     grad.setColorAt(0.0, color.lighter(118))
     grad.setColorAt(1.0, color)
+    tile = QRectF(3, 3, size - 6, size - 6)
+    radius = size * 0.24
     p.setPen(Qt.PenStyle.NoPen)
     p.setBrush(QBrush(grad))
-    p.drawRoundedRect(QRectF(3, 3, size - 6, size - 6), size * 0.24, size * 0.24)
+    p.drawRoundedRect(tile, radius, radius)
+    # A thin contrasting ring keeps the tile distinct from the page and from
+    # the selected tab/nav background (especially high-contrast yellow).
+    ring_color = c.get("icon_ring")
+    if ring_color:
+        ring_pen = QPen(QColor(ring_color), max(2.0, size * 0.05),
+                        Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+                        Qt.PenJoinStyle.RoundJoin)
+        p.setPen(ring_pen)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        inset = max(1.0, size * 0.025)
+        p.drawRoundedRect(tile.adjusted(inset, inset, -inset, -inset),
+                          radius - inset, radius - inset)
 
     s = float(size)
     if kind == "categories":
@@ -220,7 +272,7 @@ def tab_icon(kind, size=64):
         _star(p, s * 0.5, s * 0.5, s * 0.22, ink=glyph)
 
     p.end()
-    return QIcon(pm)
+    return _icon(pm)
 
 
 def theme_toggle_icon(color="#24324a", size=64):
@@ -253,7 +305,7 @@ def theme_toggle_icon(color="#24324a", size=64):
         p.drawLine(QPointF(cx + dx * s * 0.135, cy + dy * s * 0.135),
                    QPointF(cx + dx * s * 0.19, cy + dy * s * 0.19))
     p.end()
-    return QIcon(pm)
+    return _icon(pm)
 
 
 def action_icon(name, size=32, color=None):
@@ -341,15 +393,38 @@ def action_icon(name, size=32, color=None):
         box = QRectF(s * 0.18, s * 0.18, s * 0.64, s * 0.64)
         p.drawRoundedRect(box, s * 0.12, s * 0.12)
         if name == "checkbox_checked":
-            p.setBrush(ink)
-            p.drawRoundedRect(box, s * 0.12, s * 0.12)
-            mark = QColor(theme.colors()["surface"])
-            p.setPen(QPen(mark, max(2.2, s * 0.12), Qt.PenStyle.SolidLine,
-                          Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-            p.drawLine(QPointF(s * 0.32, s * 0.52), QPointF(s * 0.45, s * 0.66))
-            p.drawLine(QPointF(s * 0.45, s * 0.66), QPointF(s * 0.70, s * 0.35))
+            if _luminance(ink) < 0.05:
+                # Pure black ink (e.g. High Contrast selected rows) stays an
+                # outline box with a black tick so it never puts white or
+                # yellow detail on a yellow surface.
+                p.setPen(QPen(ink, max(2.2, s * 0.12),
+                              Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+                              Qt.PenJoinStyle.RoundJoin))
+                p.drawLine(QPointF(s * 0.32, s * 0.52),
+                           QPointF(s * 0.45, s * 0.66))
+                p.drawLine(QPointF(s * 0.45, s * 0.66),
+                           QPointF(s * 0.70, s * 0.35))
+            else:
+                p.setBrush(ink)
+                p.drawRoundedRect(box, s * 0.12, s * 0.12)
+                c = theme.colors()
+                mark = QColor(c["surface"])
+                if _contrast_ratio(ink, mark) < 3.0:
+                    for key in ("accent", "accent_dark", "text", "bg",
+                                "selected_tab_bg"):
+                        candidate = QColor(c.get(key, c["surface"]))
+                        if _contrast_ratio(ink, candidate) >= 3.0:
+                            mark = candidate
+                            break
+                p.setPen(QPen(mark, max(2.2, s * 0.12),
+                              Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+                              Qt.PenJoinStyle.RoundJoin))
+                p.drawLine(QPointF(s * 0.32, s * 0.52),
+                           QPointF(s * 0.45, s * 0.66))
+                p.drawLine(QPointF(s * 0.45, s * 0.66),
+                           QPointF(s * 0.70, s * 0.35))
     p.end()
-    return QIcon(pm)
+    return _icon(pm)
 
 
 def _cache_dir():

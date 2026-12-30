@@ -11,7 +11,7 @@ REQUIRED_KEYS = (
     "chevron_muted", "ok", "bad", "warning_bg", "warning_fg", "highlight_bg",
     "highlight_fg", "danger_bg", "danger_fg", "action_open", "action_edit",
     "watermark_start", "watermark_mid", "watermark_end", "icon_glyph",
-    "icons", "palette",
+    "icon_ring", "icons", "palette",
 )
 CONTRAST_PAIRS = (
     ("text", "bg"), ("text", "surface"), ("text", "surface_alt"),
@@ -75,7 +75,8 @@ class TestTheme(unittest.TestCase):
         self.assertEqual(theme.ui_style_name(), "rounded")
         self.assertEqual(theme.color_theme_names(),
                          ["classic", "emerald", "ocean", "sunset",
-                          "violet", "contrast"])
+                          "violet", "rose", "forest", "nord",
+                          "amber", "contrast"])
         self.assertEqual(theme.layout_names(),
                          ["classic", "compact", "spacious"])
         m = theme.metrics()
@@ -227,6 +228,100 @@ class TestTheme(unittest.TestCase):
                     self.assertGreaterEqual(
                         ratio, 3.0,
                         f"{key}/{mode}: {stop} on bg is {ratio:.2f}")
+
+    def test_new_colour_themes_have_labels_and_full_palettes(self):
+        for key in ("rose", "forest", "nord", "amber"):
+            self.assertIn(key, theme.COLOR_THEMES)
+            self.assertIn(key, theme.THEME_LABELS)
+            self.assertTrue(theme.THEME_LABELS[key].strip())
+            light = theme.COLOR_THEMES[key]["light"]
+            dark = theme.COLOR_THEMES[key]["dark"]
+            self.assertNotEqual(light["bg"], dark["bg"])
+            self.assertNotEqual(light["selected_tab_bg"],
+                                dark["selected_tab_bg"])
+            self.assertNotEqual(light["icons"], dark["icons"])
+            for palette_key in ("categories", "categories_head", "income",
+                                "income_head", "expenses", "expenses_head",
+                                "wages", "wages_head", "bas", "bas_head",
+                                "reports", "reports_head"):
+                self.assertIn(palette_key, light["palette"])
+                self.assertIn(palette_key, dark["palette"])
+
+    def test_icon_palettes_and_glyphs_are_complete_and_readable(self):
+        for key, variants in theme.COLOR_THEMES.items():
+            for mode, c in variants.items():
+                self.assertEqual(set(c["icons"]), set(ICON_KINDS))
+                self.assertTrue(c["icon_glyph"])
+                self.assertTrue(c["icon_ring"])
+                for kind, color in c["icons"].items():
+                    ratio = contrast_ratio(c["icon_glyph"], color)
+                    self.assertGreaterEqual(
+                        ratio, 3.0,
+                        f"{key}/{mode}/{kind}: glyph on tile is {ratio:.2f}")
+                    if color.lower() == "#ffff00":
+                        self.assertNotEqual(
+                            c["icon_glyph"].lower(), "#ffffff",
+                            f"{key}/{mode}/{kind}: white glyph on yellow")
+
+    def test_icon_tiles_contrast_with_page_and_selected_backgrounds(self):
+        for key, variants in theme.COLOR_THEMES.items():
+            for mode, c in variants.items():
+                bg = c["bg"]
+                selected = c["selected_tab_bg"]
+                ring = c["icon_ring"]
+                for kind, tile in c["icons"].items():
+                    if key == "contrast":
+                        # High Contrast yellow tiles are outlined in black so
+                        # they stay visible on white and yellow surfaces.
+                        self.assertEqual(tile.lower(), "#ffff00")
+                        self.assertEqual(ring.lower(), "#000000")
+                        on_bg = max(contrast_ratio(tile, bg),
+                                    contrast_ratio(ring, bg))
+                        on_selected = max(contrast_ratio(tile, selected),
+                                          contrast_ratio(ring, selected))
+                        self.assertGreaterEqual(
+                            on_bg, 2.0,
+                            f"{key}/{mode}/{kind}: icon on bg {on_bg:.2f}")
+                        self.assertGreaterEqual(
+                            on_selected, 2.0,
+                            f"{key}/{mode}/{kind}: icon on selected bg "
+                            f"{on_selected:.2f}")
+                    else:
+                        on_bg = contrast_ratio(tile, bg)
+                        on_selected = contrast_ratio(tile, selected)
+                        self.assertGreaterEqual(
+                            on_bg, 1.5,
+                            f"{key}/{mode}/{kind}: tile on bg {on_bg:.2f}")
+                        self.assertGreaterEqual(
+                            on_selected, 1.5,
+                            f"{key}/{mode}/{kind}: tile on selected bg "
+                            f"{on_selected:.2f}")
+
+    def test_classic_bas_and_every_icon_stand_out_on_nav_and_tabs(self):
+        for mode in ("light", "dark"):
+            theme.set_theme(mode)
+            theme.set_color_theme("classic")
+            c = theme.colors()
+            self.assertGreaterEqual(
+                contrast_ratio(c["icons"]["bas"], c["selected_tab_bg"]), 1.5)
+            for kind, tile in c["icons"].items():
+                self.assertGreaterEqual(contrast_ratio(tile, c["bg"]), 1.5)
+                self.assertGreaterEqual(
+                    contrast_ratio(tile, c["selected_tab_bg"]), 1.5)
+
+    def test_high_contrast_uses_black_glyphs_on_yellow_everywhere(self):
+        for mode in ("light", "dark"):
+            theme.set_theme(mode)
+            theme.set_color_theme("contrast")
+            c = theme.colors()
+            self.assertEqual(c["icon_glyph"], "#000000")
+            self.assertEqual(c["icon_ring"], "#000000")
+            for kind, tile in c["icons"].items():
+                self.assertEqual(tile.lower(), "#ffff00")
+            selected_actions = theme.action_colors(on_selection=True)
+            self.assertEqual(selected_actions,
+                             {"open": "#000000", "done": "#000000",
+                              "edit": "#000000", "delete": "#000000"})
 
     def test_legacy_combined_layout_migration(self):
         for old in ("emerald", "ocean", "sunset", "violet", "contrast"):
@@ -425,21 +520,54 @@ class TestTabIcons(unittest.TestCase):
     def test_high_contrast_icons_use_bright_tile_and_dark_glyph(self):
         from open_ausbas import icons
 
-        theme.set_theme("dark")
-        theme.set_color_theme("contrast")
-        c = theme.colors()
-        self.assertEqual(c["icons"]["worksheets"], "#ffff00")
-        self.assertEqual(c["icon_glyph"], "#000000")
-        img = icons.tab_icon("categories").pixmap(64, 64).toImage()
-        dark_pixels = sum(1 for x in range(64) for y in range(64)
-                          if img.pixelColor(x, y).alpha() > 200
-                          and img.pixelColor(x, y).lightness() < 30)
-        yellow_pixels = sum(1 for x in range(64) for y in range(64)
-                            if img.pixelColor(x, y).red() > 240
-                            and img.pixelColor(x, y).green() > 240
-                            and img.pixelColor(x, y).blue() < 40)
-        self.assertGreater(dark_pixels, 50)
-        self.assertGreater(yellow_pixels, 500)
+        for mode in ("light", "dark"):
+            theme.set_theme(mode)
+            theme.set_color_theme("contrast")
+            c = theme.colors()
+            self.assertEqual(c["icons"]["worksheets"], "#ffff00")
+            self.assertEqual(c["icon_glyph"], "#000000")
+            for kind in ICON_KINDS:
+                img = icons.tab_icon(kind).pixmap(64, 64).toImage()
+                dark_pixels = sum(1 for x in range(64) for y in range(64)
+                                  if img.pixelColor(x, y).alpha() > 200
+                                  and img.pixelColor(x, y).lightness() < 30)
+                yellow_pixels = sum(1 for x in range(64) for y in range(64)
+                                    if img.pixelColor(x, y).red() > 240
+                                    and img.pixelColor(x, y).green() > 240
+                                    and img.pixelColor(x, y).blue() < 40)
+                white_pixels = sum(1 for x in range(64) for y in range(64)
+                                   if img.pixelColor(x, y).alpha() > 200
+                                   and img.pixelColor(x, y).red() > 240
+                                   and img.pixelColor(x, y).green() > 240
+                                   and img.pixelColor(x, y).blue() > 240)
+                self.assertGreater(dark_pixels, 50, f"{mode}/{kind}")
+                self.assertGreater(yellow_pixels, 500, f"{mode}/{kind}")
+                self.assertEqual(white_pixels, 0, f"{mode}/{kind}: white "
+                                 "pixels rendered on yellow icon tile")
+            # Selected and disabled states keep the same black-on-yellow tile.
+            icon = icons.tab_icon("worksheets")
+            from PySide6.QtGui import QIcon
+            for state_mode in (QIcon.Mode.Selected, QIcon.Mode.Disabled):
+                img = icon.pixmap(64, 64, state_mode).toImage()
+                dark_pixels = sum(
+                    1 for x in range(64) for y in range(64)
+                    if img.pixelColor(x, y).alpha() > 200
+                    and img.pixelColor(x, y).lightness() < 30)
+                yellow_pixels = sum(
+                    1 for x in range(64) for y in range(64)
+                    if img.pixelColor(x, y).red() > 240
+                    and img.pixelColor(x, y).green() > 240
+                    and img.pixelColor(x, y).blue() < 40)
+                white_pixels = sum(
+                    1 for x in range(64) for y in range(64)
+                    if img.pixelColor(x, y).alpha() > 200
+                    and img.pixelColor(x, y).red() > 240
+                    and img.pixelColor(x, y).green() > 240
+                    and img.pixelColor(x, y).blue() > 240)
+                self.assertGreater(dark_pixels, 50, f"{mode}/{state_mode}")
+                self.assertGreater(yellow_pixels, 500,
+                                   f"{mode}/{state_mode}")
+                self.assertEqual(white_pixels, 0, f"{mode}/{state_mode}")
 
 
 if __name__ == "__main__":

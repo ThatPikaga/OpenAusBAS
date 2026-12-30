@@ -122,11 +122,15 @@ QPushButton#rowActionButton:hover {{
 QPushButton#rowActionButton:pressed {{
     background-color: {c['button_pressed']};
 }}
+QPushButton#rowActionButton[rowSelected="true"]:hover,
+QPushButton#rowActionButton[rowSelected="true"]:pressed {{
+    background-color: {c['selection_bg']};
+}}
 """
 
 
-def _action_colors():
-    return theme.action_colors()
+def _action_colors(on_selection=False):
+    return theme.action_colors(on_selection=on_selection)
 
 
 def _created_display(ws):
@@ -715,6 +719,7 @@ class WorksheetsTab(QWidget):
             self.table.clearSelection()
             self.table.setCurrentItem(None)
         self.table.blockSignals(False)
+        self._refresh_row_action_icons()
 
         if not self._all_ws:
             self.empty_label.setText(
@@ -746,41 +751,83 @@ class WorksheetsTab(QWidget):
         lay.addWidget(button, 0, Qt.AlignmentFlag.AlignCenter)
         self.table.setCellWidget(row, col, cell)
 
+    @staticmethod
+    def _row_action_icon(action, ink, completed=False):
+        if action == "open":
+            return icons.action_icon("folder", 24, ink)
+        if action == "done":
+            icon_name = "checkbox_checked" if completed else "checkbox"
+            return icons.action_icon(icon_name, 24, ink)
+        if action == "edit":
+            return icons.action_icon("edit", 24, ink)
+        return icons.action_icon("delete", 24, ink)
+
+    def _refresh_row_action_icons(self):
+        """Recolour row actions for the selection background.
+
+        Unselected rows keep their semantic action colours; selected rows use
+        ``selection_text`` so they stay readable on the selected surface (black
+        on yellow in High Contrast rather than yellow/white on yellow).
+        """
+        try:
+            rows = self.table.selectionModel().selectedRows()
+            selected_rows = {idx.row() for idx in rows}
+        except Exception:
+            selected_rows = set()
+        normal = _action_colors()
+        selected = _action_colors(on_selection=True)
+        for row in range(self.table.rowCount()):
+            is_selected = row in selected_rows
+            colors = selected if is_selected else normal
+            for action in ACTION_COLUMNS:
+                button = self.row_button(row, action)
+                if button is None:
+                    continue
+                completed = bool(button.property("completed"))
+                button.setIcon(self._row_action_icon(
+                    action, colors[action], completed))
+                if bool(button.property("rowSelected")) != is_selected:
+                    button.setProperty("rowSelected", is_selected)
+                    style = button.style()
+                    style.unpolish(button)
+                    style.polish(button)
+
     def _make_row_button(self, action, ws, colors):
         button = QPushButton()
         button.setObjectName("rowActionButton")
         button.setProperty("rowAction", action)
         button.setProperty("basName", ws.bas_name)
+        button.setProperty("rowSelected", False)
         button.setFixedSize(30, 30)
         button.setIconSize(QSize(18, 18))
         button.setCursor(Qt.CursorShape.PointingHandCursor)
-        if action == "open":
-            button.setIcon(icons.action_icon("folder", 24, colors["open"]))
-            button.setToolTip("Open worksheet")
+        if action == "done":
+            button.setProperty("completed", bool(ws.complete))
+            icon = self._row_action_icon(action, colors[action], ws.complete)
+            tip = "Reopen worksheet" if ws.complete else "Mark completed"
+            button.setAccessibleName(f"{tip}: {ws.label}")
+            button.clicked.connect(
+                lambda _c=False, n=ws.bas_name: self._row_done(n))
+        elif action == "open":
+            icon = self._row_action_icon(action, colors[action])
+            tip = "Open worksheet"
             button.setAccessibleName(f"Open {ws.label}")
             button.clicked.connect(
                 lambda _c=False, n=ws.bas_name: self._row_open(n))
-        elif action == "done":
-            icon_name = "checkbox_checked" if ws.complete else "checkbox"
-            button.setIcon(icons.action_icon(icon_name, 24, colors["done"]))
-            tip = "Reopen worksheet" if ws.complete else "Mark completed"
-            button.setToolTip(tip)
-            button.setAccessibleName(f"{tip}: {ws.label}")
-            button.setProperty("completed", bool(ws.complete))
-            button.clicked.connect(
-                lambda _c=False, n=ws.bas_name: self._row_done(n))
         elif action == "edit":
-            button.setIcon(icons.action_icon("edit", 24, colors["edit"]))
-            button.setToolTip("Edit worksheet")
+            icon = self._row_action_icon(action, colors[action])
+            tip = "Edit worksheet"
             button.setAccessibleName(f"Edit {ws.label}")
             button.clicked.connect(
                 lambda _c=False, n=ws.bas_name: self._row_edit(n))
         else:
-            button.setIcon(icons.action_icon("delete", 24, colors["delete"]))
-            button.setToolTip("Delete worksheet")
+            icon = self._row_action_icon(action, colors[action])
+            tip = "Delete worksheet"
             button.setAccessibleName(f"Delete {ws.label}")
             button.clicked.connect(
                 lambda _c=False, n=ws.bas_name: self._row_delete(n))
+        button.setIcon(icon)
+        button.setToolTip(tip)
         return button
 
     def row_button(self, row, action):
@@ -823,6 +870,7 @@ class WorksheetsTab(QWidget):
             self.dup_year.setValue(_next_fy_year())
 
     def _selection_changed(self, *a):
+        self._refresh_row_action_icons()
         ws = self.selected_worksheet()
         has_selection = ws is not None
         self.edit_mode_btn.setEnabled(has_selection)

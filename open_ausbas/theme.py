@@ -3,8 +3,9 @@
 Colour themes and layouts are independent:
 
   * Colour themes: classic (the original look), emerald, ocean, sunset,
-    violet and contrast (accessible black/white/yellow high contrast). Every
-    colour theme has a full light and dark variant.
+    violet, rose, forest, nord, amber and contrast (accessible
+    black/white/yellow high contrast). Every colour theme has a full light
+    and dark variant.
   * Layouts: classic (original spacing), compact (denser controls and smaller
     text) and spacious (roomier padding, larger radii and text). A layout only
     changes metrics, never colours.
@@ -35,51 +36,91 @@ def _icons(categories, income, expenses, wages, bas, reports, worksheets,
 
 
 CLASSIC_ICONS = _icons(
-    "#b87a2f", "#1f9d78", "#a8552b", "#a67c1a", "#24324a",
-    "#33486b", "#0a5a46", "#d8974a", "#9c7714", "#2b7f8f",
+    "#b87a2f", "#1f9d78", "#a8552b", "#a67c1a", "#4b699b",
+    "#7a5aa8", "#0d775c", "#ce842c", "#9c7714", "#2b7f8f",
 )
 
 EMERALD_LIGHT_ICONS = _icons(
-    "#8A6410", "#0A6B4F", "#A8552B", "#9A7314", "#1F4D3C",
-    "#2E6B56", "#084C39", "#8A6410", "#6B5710", "#2B7F8F",
+    "#8a6410", "#0a6b4f", "#a8552b", "#9a7314", "#2a6851",
+    "#2e6b56", "#0b6a4f", "#8a6410", "#6f5b11", "#2b7f8f",
 )
 
 EMERALD_DARK_ICONS = _icons(
-    "#9A7314", "#1B8A63", "#B05A2E", "#A67C1A", "#2B4D6B",
-    "#2E7F66", "#0A6B4F", "#9A7314", "#8A6D14", "#2B8A9A",
+    "#9b7414", "#1b8a63", "#bc6031", "#a67c1a", "#274662",
+    "#31886d", "#074d39", "#9b7414", "#957616", "#2b8a9a",
 )
 
 OCEAN_LIGHT_ICONS = _icons(
-    "#3A6EA5", "#127a5c", "#a8552b", "#9a7b1a", "#16324a",
-    "#2b5f8a", "#0c4f8c", "#2b7f8f", "#4f6d84", "#2b7f8f",
+    "#3a6ea5", "#127a5c", "#a8552b", "#9a7b1a", "#16324a",
+    "#316d9e", "#08345d", "#2b7f8f", "#4f6d84", "#2b7f8f",
 )
 
 OCEAN_DARK_ICONS = _icons(
-    "#3d78b5", "#2a9478", "#b8613f", "#a88a1e", "#2b4f6e",
-    "#3b78a8", "#1b6ca8", "#2b8a9a", "#6f8fa8", "#3a9aad",
+    "#4f88c4", "#2a9578", "#c26f4e", "#a88a1e", "#2b4f6e",
+    "#478abe", "#14517d", "#2d91a1", "#6f8fa8", "#3a9aad",
 )
 
 SUNSET_LIGHT_ICONS = _icons(
-    "#a8552b", "#5a7d32", "#b4532a", "#9a6f1a", "#4d3225",
-    "#8a5a36", "#8a3f1c", "#a8702a", "#7a5a14", "#2b7f8f",
+    "#a8552b", "#5a7d32", "#b4532a", "#9a6f1a", "#412a1f",
+    "#8a5a36", "#a34b21", "#a8702a", "#815f15", "#2b7f8f",
 )
 
 SUNSET_DARK_ICONS = _icons(
-    "#a85f35", "#6b8f3a", "#c06a45", "#b08a24", "#6b4a3a",
-    "#9a6a42", "#b0532a", "#b87a2f", "#a0802a", "#3a9aad",
+    "#c06d3d", "#6b8f3a", "#c16c47", "#b08a24", "#634436",
+    "#ac774a", "#cf6334", "#b87a2f", "#a0802a", "#3a9aad",
 )
 
 VIOLET_LIGHT_ICONS = _icons(
-    "#8a6410", "#2c7a54", "#a8552b", "#9a7314", "#2e2a4a",
-    "#5b4a8a", "#49318f", "#8f6f1a", "#625b79", "#2b7f8f",
+    "#8a6410", "#2c7a54", "#a8552b", "#9a7314", "#27243f",
+    "#645298", "#6546bf", "#8f6f1a", "#625b79", "#2b7f8f",
 )
 
 VIOLET_DARK_ICONS = _icons(
-    "#a88222", "#3f9a6f", "#b8613f", "#b08a24", "#4b4570",
-    "#6f5ea5", "#6b50b8", "#9a7a1e", "#8f88a8", "#3a9aad",
+    "#a88222", "#3f9a6f", "#b8613f", "#b08a24", "#3c375a",
+    "#7767aa", "#7a61bf", "#9a7a1e", "#8f88a8", "#3a9aad",
 )
 
-CONTRAST_LIGHT_ICONS = {kind: "#000000" for kind in CLASSIC_ICONS}
+ROSE_LIGHT_ICONS = _icons(
+    "#9c5a6e", "#2c7a54", "#b4532a", "#9a7314", "#a93660",
+    "#8d4c6d", "#93496e", "#b06a3a", "#7a5a6b", "#2b7f8f",
+)
+
+ROSE_DARK_ICONS = _icons(
+    "#c07a90", "#3f9a6f", "#c06a45", "#b08a24", "#d06088",
+    "#b56588", "#792d49", "#c47a5a", "#a88a9a", "#3a9aad",
+)
+
+FOREST_LIGHT_ICONS = _icons(
+    "#7a6a2a", "#1f7a4a", "#a8552b", "#8a6a1a", "#153c26",
+    "#337657", "#0e3d29", "#6b7a1f", "#607115", "#2b7f8f",
+)
+
+FOREST_DARK_ICONS = _icons(
+    "#a39638", "#3da771", "#c06a45", "#b08a24", "#3f9a6b",
+    "#4ea57a", "#2f8a56", "#839f35", "#8a9a3a", "#3a9aad",
+)
+
+NORD_LIGHT_ICONS = _icons(
+    "#5a6f8a", "#2f7a5f", "#a85a3a", "#8a7a2a", "#1d3751",
+    "#3b6f9e", "#2d7097", "#4a7a8a", "#5f6b7b", "#2b7f8f",
+)
+
+NORD_DARK_ICONS = _icons(
+    "#7f96b0", "#4da07f", "#c38162", "#a89347", "#6795c3",
+    "#6598cd", "#6296bf", "#5f9aaa", "#8496ad", "#3b9db0",
+)
+
+AMBER_LIGHT_ICONS = _icons(
+    "#a86a12", "#317f57", "#af592d", "#926a11", "#553408",
+    "#9b651d", "#4f370f", "#a8702a", "#8c6c14", "#2b7f8f",
+)
+
+AMBER_DARK_ICONS = _icons(
+    "#ba8d33", "#4ea274", "#c97f5f", "#b28c24", "#c1862e",
+    "#c08a3a", "#cc8127", "#c08a2a", "#a8903a", "#3b9eb1",
+)
+
+CONTRAST_LIGHT_ICONS = {kind: "#ffff00" for kind in CLASSIC_ICONS}
 CONTRAST_DARK_ICONS = {kind: "#ffff00" for kind in CLASSIC_ICONS}
 
 
@@ -117,6 +158,7 @@ def _theme(theme, name, icons, palette, **values):
         "theme": theme,
         "on_accent": "#ffffff",
         "icon_glyph": "#ffffff",
+        "icon_ring": "#ffffff",
         "icons": icons,
         "palette": palette,
     }
@@ -150,6 +192,7 @@ CLASSIC_LIGHT = _theme(
     danger_fg="#ffffff", action_open="#2563eb",
     action_edit="#b45309", watermark_start="#0a5a46",
     watermark_mid="#157a5f", watermark_end="#9a6220",
+    icon_ring="#fffdf8",
 )
 
 CLASSIC_DARK = _theme(
@@ -178,6 +221,7 @@ CLASSIC_DARK = _theme(
     danger_fg="#141b22", action_open="#5aa7ff",
     action_edit="#f0b35a", watermark_start="#2c8f70",
     watermark_mid="#3fbf92", watermark_end="#d8a84a",
+    icon_ring="#f4f1e8",
 )
 
 EMERALD_LIGHT = _theme(
@@ -206,7 +250,7 @@ EMERALD_LIGHT = _theme(
     danger_bg="#B3261E", danger_fg="#ffffff",
     action_open="#0A6B4F", action_edit="#8A6410",
     watermark_start="#084C39", watermark_mid="#0A6B4F",
-    watermark_end="#9A6F18",
+    watermark_end="#9A6F18", icon_ring="#ffffff",
 )
 
 EMERALD_DARK = _theme(
@@ -235,7 +279,7 @@ EMERALD_DARK = _theme(
     danger_bg="#FF8A80", danger_fg="#1A1110",
     action_open="#42C494", action_edit="#E0B654",
     watermark_start="#2f9a74", watermark_mid="#42C494",
-    watermark_end="#E0B654",
+    watermark_end="#E0B654", icon_ring="#eaf4ee",
 )
 
 OCEAN_LIGHT = _theme(
@@ -264,6 +308,7 @@ OCEAN_LIGHT = _theme(
     danger_fg="#ffffff", action_open="#0c4f8c",
     action_edit="#8a5a10", watermark_start="#0c4f8c",
     watermark_mid="#1563a8", watermark_end="#2b7f8f",
+    icon_ring="#ffffff",
 )
 
 OCEAN_DARK = _theme(
@@ -292,6 +337,7 @@ OCEAN_DARK = _theme(
     danger_fg="#141b22", action_open="#4da8e8",
     action_edit="#e6b450", watermark_start="#2f86c8",
     watermark_mid="#4da8e8", watermark_end="#63b8c9",
+    icon_ring="#e6f0f7",
 )
 
 SUNSET_LIGHT = _theme(
@@ -320,6 +366,7 @@ SUNSET_LIGHT = _theme(
     danger_fg="#ffffff", action_open="#7c3518",
     action_edit="#8a5a10", watermark_start="#7c3518",
     watermark_mid="#9c4520", watermark_end="#9a6a1f",
+    icon_ring="#fffaf4",
 )
 
 SUNSET_DARK = _theme(
@@ -348,6 +395,7 @@ SUNSET_DARK = _theme(
     danger_fg="#1d1411", action_open="#e08a54",
     action_edit="#f0c060", watermark_start="#b4582c",
     watermark_mid="#e08a54", watermark_end="#e0b654",
+    icon_ring="#f4e7dc",
 )
 
 VIOLET_LIGHT = _theme(
@@ -376,7 +424,7 @@ VIOLET_LIGHT = _theme(
     danger_bg="#b3261e", danger_fg="#ffffff",
     action_open="#49318f", action_edit="#8a6410",
     watermark_start="#49318f", watermark_mid="#6b4bc4",
-    watermark_end="#9a7318",
+    watermark_end="#9a7318", icon_ring="#ffffff",
 )
 
 VIOLET_DARK = _theme(
@@ -405,7 +453,240 @@ VIOLET_DARK = _theme(
     danger_bg="#ff8a80", danger_fg="#15131f",
     action_open="#9d80eb", action_edit="#e0b64c",
     watermark_start="#7a5fd0", watermark_mid="#9d80eb",
-    watermark_end="#e0b64c",
+    watermark_end="#e0b64c", icon_ring="#ece9f6",
+)
+
+
+ROSE_LIGHT = _theme(
+    "rose", "light", ROSE_LIGHT_ICONS,
+    _palette(
+        "#fae9ef", "#f0ccd8", "#e9f4ee", "#cbe6d8",
+        "#faeee5", "#f0d4c2", "#faf2dd", "#f0e0b0",
+        "#f5e9ef", "#dfc6d2", "#f0f4f1", "#d4e4dc",
+    ),
+    bg="#f8edf0", surface="#fffafb",
+    surface_alt="#fcf3f5", text="#3a1f2b",
+    muted="#755060", border="#e5cad4",
+    border_soft="#f0dfe5", accent="#b33b68",
+    accent_dark="#7c2847", accent_hover="#973256",
+    accent_text="#7c2847", button_bg="#fff7f9",
+    button_hover="#f7e3ea", button_pressed="#efd0db",
+    disabled_bg="#f2e7eb", input_bg="#fffdfe",
+    tab_bg="#f4e4ea", tab_selected="#fffafb",
+    selected_tab_bg="#7c2847", selected_tab_fg="#ffffff",
+    selection_bg="#f4c7d8", selection_text="#3a1f2b",
+    scroll="#ddc0cb", chevron="#3a1f2b",
+    chevron_muted="#735563", ok="#226b4b",
+    bad="#b3261e", warning_bg="#f8e3a8",
+    warning_fg="#5a4000", highlight_bg="#f6d0de",
+    highlight_fg="#3a1f2b", danger_bg="#b3261e",
+    danger_fg="#ffffff", action_open="#7c2847",
+    action_edit="#8a5a10", watermark_start="#7c2847",
+    watermark_mid="#a83b62", watermark_end="#a06a1a",
+    icon_ring="#fffafb",
+)
+
+ROSE_DARK = _theme(
+    "rose", "dark", ROSE_DARK_ICONS,
+    _palette(
+        "#30202a", "#43303c", "#1a2c24", "#274237",
+        "#33221f", "#49312b", "#30281c", "#443a27",
+        "#2b2030", "#43314a", "#282326", "#3d3337",
+    ),
+    bg="#1a1216", surface="#261a20",
+    surface_alt="#312229", text="#f7e9ee",
+    muted="#c7a4b3", border="#4d3440",
+    border_soft="#3b2832", accent="#f07ca4",
+    accent_dark="#a53d62", accent_hover="#8a3152",
+    accent_text="#f07ca4", button_bg="#2d1f26",
+    button_hover="#3d2933", button_pressed="#1f151a",
+    disabled_bg="#22181d", input_bg="#130e11",
+    tab_bg="#22171c", tab_selected="#33242b",
+    selected_tab_bg="#a53d62", selected_tab_fg="#ffffff",
+    selection_bg="#6b3349", selection_text="#ffffff",
+    scroll="#5b3e4c", chevron="#f5e3ea",
+    chevron_muted="#c7a4b3", ok="#6fd39a",
+    bad="#ff8a80", warning_bg="#4b3a16",
+    warning_fg="#ffe2a0", highlight_bg="#6b3349",
+    highlight_fg="#ffffff", danger_bg="#ff8a80",
+    danger_fg="#1a1114", action_open="#f07ca4",
+    action_edit="#e6b450", watermark_start="#c95a82",
+    watermark_mid="#f07ca4", watermark_end="#e0b654",
+    icon_ring="#f7e9ee",
+)
+
+FOREST_LIGHT = _theme(
+    "forest", "light", FOREST_LIGHT_ICONS,
+    _palette(
+        "#f0f5ec", "#dfe8d5", "#e8f4ee", "#c9e3d5",
+        "#f7eee3", "#ead8c2", "#f4efd8", "#e3d9ae",
+        "#eaf0e9", "#cedacb", "#edf3ee", "#d2e0d4",
+    ),
+    bg="#eef4ec", surface="#ffffff",
+    surface_alt="#f4f8f1", text="#1c2b1f",
+    muted="#536556", border="#c6d8c8",
+    border_soft="#dbe8dc", accent="#2f7d4f",
+    accent_dark="#1f5a39", accent_hover="#276a45",
+    accent_text="#1f5a39", button_bg="#f6faf3",
+    button_hover="#e4f0e4", button_pressed="#d1e5d3",
+    disabled_bg="#e8efe6", input_bg="#fdfefb",
+    tab_bg="#e6f0e3", tab_selected="#ffffff",
+    selected_tab_bg="#1f5a39", selected_tab_fg="#ffffff",
+    selection_bg="#cfe5cf", selection_text="#16301e",
+    scroll="#c0d3c0", chevron="#1c2b1f",
+    chevron_muted="#4d6150", ok="#1f5a39",
+    bad="#b3261e", warning_bg="#f6e6ad",
+    warning_fg="#554000", highlight_bg="#cfe5cf",
+    highlight_fg="#16301e", danger_bg="#b3261e",
+    danger_fg="#ffffff", action_open="#1f5a39",
+    action_edit="#8a6410", watermark_start="#1f5a39",
+    watermark_mid="#2f7d4f", watermark_end="#a67c1a",
+    icon_ring="#ffffff",
+)
+
+FOREST_DARK = _theme(
+    "forest", "dark", FOREST_DARK_ICONS,
+    _palette(
+        "#1f2a1e", "#303d2d", "#12291e", "#1c3e2d",
+        "#2d241b", "#403325", "#29291a", "#3a3823",
+        "#172522", "#263b37", "#15251c", "#214131",
+    ),
+    bg="#101a13", surface="#17261c",
+    surface_alt="#1e3125", text="#e8f2ea",
+    muted="#9fb5a4", border="#31503c",
+    border_soft="#263e2e", accent="#5cc98a",
+    accent_dark="#246b43", accent_hover="#1d5737",
+    accent_text="#5cc98a", button_bg="#1d2e22",
+    button_hover="#294131", button_pressed="#152219",
+    disabled_bg="#18261c", input_bg="#0c140e",
+    tab_bg="#142219", tab_selected="#203629",
+    selected_tab_bg="#246b43", selected_tab_fg="#ffffff",
+    selection_bg="#365c45", selection_text="#ffffff",
+    scroll="#3d5b47", chevron="#e0eee3",
+    chevron_muted="#a6bfa9", ok="#6fd39a",
+    bad="#ff8a80", warning_bg="#4b3b16",
+    warning_fg="#ffe2a0", highlight_bg="#365c45",
+    highlight_fg="#ffffff", danger_bg="#ff8a80",
+    danger_fg="#101a13", action_open="#5cc98a",
+    action_edit="#e0b654", watermark_start="#3f9a6b",
+    watermark_mid="#5cc98a", watermark_end="#c9b04a",
+    icon_ring="#e8f2ea",
+)
+
+NORD_LIGHT = _theme(
+    "nord", "light", NORD_LIGHT_ICONS,
+    _palette(
+        "#eaf0f6", "#d0dce8", "#e8f4ee", "#cae2d6",
+        "#f7ede5", "#e8d6c7", "#f2f3e1", "#e0e2ba",
+        "#e9eef6", "#cbd7e8", "#eaf1f4", "#cbdde4",
+    ),
+    bg="#eef1f5", surface="#ffffff",
+    surface_alt="#f5f7fa", text="#242c38",
+    muted="#546070", border="#ccd3dd",
+    border_soft="#dfe5ed", accent="#3b6f9e",
+    accent_dark="#2b5278", accent_hover="#335f88",
+    accent_text="#2b5278", button_bg="#f6f8fb",
+    button_hover="#e6edf4", button_pressed="#d5e1ec",
+    disabled_bg="#e8edf2", input_bg="#fdfeff",
+    tab_bg="#e5ebf2", tab_selected="#ffffff",
+    selected_tab_bg="#2b5278", selected_tab_fg="#ffffff",
+    selection_bg="#cfe0f0", selection_text="#1b2a3a",
+    scroll="#c1ccd9", chevron="#242c38",
+    chevron_muted="#4d5868", ok="#2f6f4f",
+    bad="#b3261e", warning_bg="#f5e5b0",
+    warning_fg="#554000", highlight_bg="#cfe0f0",
+    highlight_fg="#1b2a3a", danger_bg="#b3261e",
+    danger_fg="#ffffff", action_open="#2b5278",
+    action_edit="#8a5a10", watermark_start="#2b5278",
+    watermark_mid="#3b6f9e", watermark_end="#5f7f9e",
+    icon_ring="#ffffff",
+)
+
+NORD_DARK = _theme(
+    "nord", "dark", NORD_DARK_ICONS,
+    _palette(
+        "#1f2a36", "#2e3b4a", "#182c29", "#23413c",
+        "#2d2620", "#3f342a", "#272c22", "#383e2b",
+        "#1a2636", "#2b3d54", "#1a2b30", "#294048",
+    ),
+    bg="#12171e", surface="#1a212b",
+    surface_alt="#222b37", text="#e6edf5",
+    muted="#9eacbd", border="#354253",
+    border_soft="#2a3543", accent="#7db2dd",
+    accent_dark="#2c5f8a", accent_hover="#244e72",
+    accent_text="#7db2dd", button_bg="#202a36",
+    button_hover="#2c3948", button_pressed="#18202a",
+    disabled_bg="#1b232d", input_bg="#0d1218",
+    tab_bg="#17202a", tab_selected="#253341",
+    selected_tab_bg="#2c5f8a", selected_tab_fg="#ffffff",
+    selection_bg="#35556f", selection_text="#ffffff",
+    scroll="#3c4d60", chevron="#dce8f4",
+    chevron_muted="#a3b3c4", ok="#6fd3a0",
+    bad="#ff8a80", warning_bg="#4a3a16",
+    warning_fg="#ffe2a0", highlight_bg="#35556f",
+    highlight_fg="#ffffff", danger_bg="#ff8a80",
+    danger_fg="#12171e", action_open="#7db2dd",
+    action_edit="#e0b654", watermark_start="#4e88b8",
+    watermark_mid="#7db2dd", watermark_end="#a8bdd2",
+    icon_ring="#e6edf5",
+)
+
+AMBER_LIGHT = _theme(
+    "amber", "light", AMBER_LIGHT_ICONS,
+    _palette(
+        "#f9f0dd", "#efdcb8", "#eaf4e8", "#cde4cf",
+        "#f9e8d7", "#edd1b3", "#f9f3d8", "#efe2aa",
+        "#f0ece2", "#ddcfb4", "#f2f0e2", "#dfd6b8",
+    ),
+    bg="#f7f0df", surface="#fffdf6",
+    surface_alt="#fbf6e8", text="#3a2c14",
+    muted="#6f5f40", border="#e0cfae",
+    border_soft="#efe3c8", accent="#a86a12",
+    accent_dark="#7a4b0c", accent_hover="#905a10",
+    accent_text="#7a4b0c", button_bg="#fdf8ed",
+    button_hover="#f6e9cf", button_pressed="#ecd9b2",
+    disabled_bg="#f2ead9", input_bg="#fffdf8",
+    tab_bg="#f0e7d2", tab_selected="#fffdf6",
+    selected_tab_bg="#7a4b0c", selected_tab_fg="#ffffff",
+    selection_bg="#f2d79a", selection_text="#3a2c14",
+    scroll="#ddccaa", chevron="#3a2c14",
+    chevron_muted="#6b5b3d", ok="#2c724c",
+    bad="#b3261e", warning_bg="#f8e3a0",
+    warning_fg="#553b00", highlight_bg="#f2d79a",
+    highlight_fg="#3a2c14", danger_bg="#b3261e",
+    danger_fg="#ffffff", action_open="#7a4b0c",
+    action_edit="#8a5a10", watermark_start="#7a4b0c",
+    watermark_mid="#a86a12", watermark_end="#8a6410",
+    icon_ring="#fffdf6",
+)
+
+AMBER_DARK = _theme(
+    "amber", "dark", AMBER_DARK_ICONS,
+    _palette(
+        "#332a1a", "#463a25", "#1a2b20", "#284234",
+        "#35251b", "#4b3524", "#332d1b", "#463f24",
+        "#28251f", "#3b352d", "#24251e", "#38382e",
+    ),
+    bg="#1a150d", surface="#261f13",
+    surface_alt="#32291a", text="#f5ecd8",
+    muted="#c4b393", border="#4c3e26",
+    border_soft="#3a2f1d", accent="#e0a83a",
+    accent_dark="#80560f", accent_hover="#6b470c",
+    accent_text="#e0a83a", button_bg="#2c2416",
+    button_hover="#3d3220", button_pressed="#211b10",
+    disabled_bg="#231d12", input_bg="#130f09",
+    tab_bg="#211b11", tab_selected="#342b1a",
+    selected_tab_bg="#80560f", selected_tab_fg="#ffffff",
+    selection_bg="#6b4f20", selection_text="#ffffff",
+    scroll="#59472b", chevron="#f2e6cb",
+    chevron_muted="#c4b393", ok="#6fd39a",
+    bad="#ff8a80", warning_bg="#4b3a16",
+    warning_fg="#ffe2a0", highlight_bg="#6b4f20",
+    highlight_fg="#ffffff", danger_bg="#ff8a80",
+    danger_fg="#1a150d", action_open="#e0a83a",
+    action_edit="#e0b654", watermark_start="#c78a22",
+    watermark_mid="#e0a83a", watermark_end="#e6c05a",
+    icon_ring="#f5ecd8",
 )
 
 CONTRAST_LIGHT = _theme(
@@ -434,6 +715,7 @@ CONTRAST_LIGHT = _theme(
     danger_fg="#ffffff", action_open="#000000",
     action_edit="#000000", watermark_start="#000000",
     watermark_mid="#000000", watermark_end="#333333",
+    icon_glyph="#000000", icon_ring="#000000",
 )
 
 CONTRAST_DARK = _theme(
@@ -462,7 +744,7 @@ CONTRAST_DARK = _theme(
     danger_bg="#ff6666", danger_fg="#000000",
     action_open="#ffff00", action_edit="#ffff00",
     watermark_start="#ffffff", watermark_mid="#ffff00",
-    watermark_end="#ffff00", icon_glyph="#000000",
+    watermark_end="#ffff00", icon_glyph="#000000", icon_ring="#000000",
 )
 
 LIGHT = CLASSIC_LIGHT
@@ -475,6 +757,10 @@ COLOR_THEMES = {
     "ocean": {"light": OCEAN_LIGHT, "dark": OCEAN_DARK},
     "sunset": {"light": SUNSET_LIGHT, "dark": SUNSET_DARK},
     "violet": {"light": VIOLET_LIGHT, "dark": VIOLET_DARK},
+    "rose": {"light": ROSE_LIGHT, "dark": ROSE_DARK},
+    "forest": {"light": FOREST_LIGHT, "dark": FOREST_DARK},
+    "nord": {"light": NORD_LIGHT, "dark": NORD_DARK},
+    "amber": {"light": AMBER_LIGHT, "dark": AMBER_DARK},
     "contrast": {"light": CONTRAST_LIGHT, "dark": CONTRAST_DARK},
 }
 # Older code/tests may refer to combined colour palettes by this name.
@@ -486,6 +772,10 @@ THEME_LABELS = {
     "ocean": "Ocean \u2014 blue & teal",
     "sunset": "Sunset \u2014 warm amber & terracotta",
     "violet": "Violet \u2014 purple & slate with gold",
+    "rose": "Rose \u2014 blush & berry",
+    "forest": "Forest \u2014 pine & moss",
+    "nord": "Nord \u2014 frost & graphite",
+    "amber": "Amber \u2014 honey & sand",
     "contrast": "High Contrast \u2014 black, white & yellow",
 }
 
@@ -803,9 +1093,17 @@ def banner_style(bg_key="bas_head", fg=None, size=15, fallback=None):
             f" border-radius: {m['banner_radius']}px; }}")
 
 
-def action_colors():
-    """Semantic colours for row actions (open, done, edit, delete)."""
+def action_colors(on_selection=False):
+    """Semantic colours for row actions (open, done, edit, delete).
+
+    On a selected row the cell background is ``selection_bg`` (yellow in
+    High Contrast), so use ``selection_text`` to keep every action icon
+    readable instead of yellow-on-yellow or white-on-yellow.
+    """
     c = colors()
+    if on_selection:
+        ink = c["selection_text"]
+        return {"open": ink, "done": ink, "edit": ink, "delete": ink}
     return {
         "open": c["action_open"],
         "done": c["ok"],
