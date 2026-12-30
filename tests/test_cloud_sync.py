@@ -29,7 +29,7 @@ def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def make_sqlite_bytes(rows=("one",)):
+def make_sqlite_bytes(rows=("one",), bas=True):
     tmp = tempfile.mkdtemp(prefix="openausbas-sqlite-test-")
     try:
         path = os.path.join(tmp, "sample.qbs")
@@ -38,6 +38,8 @@ def make_sqlite_bytes(rows=("one",)):
             con.execute("CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT)")
             for name in rows:
                 con.execute("INSERT INTO items (name) VALUES (?)", (name,))
+            if bas:
+                con.execute("CREATE TABLE bas (id INTEGER PRIMARY KEY)")
             con.commit()
         finally:
             con.close()
@@ -187,7 +189,7 @@ class TestSyncEngine(CloudSyncTestCase):
         self.assertEqual(state["local_hash"], sha256(data))
 
     def test_remote_only_first_download(self):
-        data = b"remote-qbs-bytes"
+        data = make_sqlite_bytes(("remote",))
         mt = "2024-02-01T01:02:03.000Z"
         self.drive.set_remote(data, mt)
         result = self.engine.sync()
@@ -211,7 +213,7 @@ class TestSyncEngine(CloudSyncTestCase):
 
     def test_remote_changed_local_unchanged_downloads(self):
         old_local = b"old-local"
-        new_remote = b"new-remote"
+        new_remote = make_sqlite_bytes(("new-remote",))
         self.write_local(old_local)
         self.engine.sync()
         old_remote_time = self.drive.remote["modified_time"]
@@ -265,7 +267,7 @@ class TestSyncEngine(CloudSyncTestCase):
         old_time = self.engine.state["remote_time"]
 
         changed_local = b"changed-local"
-        changed_remote = b"changed-remote"
+        changed_remote = make_sqlite_bytes(("changed-remote",))
         self.write_local(changed_local)
         local_dt = datetime(2024, 5, 1, tzinfo=timezone.utc)
         remote_dt = datetime(2024, 5, 2, tzinfo=timezone.utc)
@@ -334,7 +336,7 @@ class TestSyncEngine(CloudSyncTestCase):
 
     def test_first_connect_with_both_sides_is_conflict(self):
         local_data = b"fresh-local"
-        remote_data = b"fresh-remote"
+        remote_data = make_sqlite_bytes(("fresh-remote",))
         self.write_local(local_data)
         self.set_local_mtime(datetime(2024, 6, 1, tzinfo=timezone.utc))
         remote_mt = "2024-06-02T00:00:00.000Z"
@@ -356,7 +358,7 @@ class TestSyncEngine(CloudSyncTestCase):
         self.write_local(b"local-2")
         self.engine.sync()
         saved_state = self.engine.state
-        self.drive.set_remote(b"remote-2", "2024-07-01T00:00:00.000Z", "file-1")
+        self.drive.set_remote(make_sqlite_bytes(("remote-2",)), "2024-07-01T00:00:00.000Z", "file-1")
         # Local is unchanged relative to saved_state; remote changed.
         self.assertNotEqual(old_state, saved_state)
 
@@ -381,14 +383,15 @@ class TestSyncEngine(CloudSyncTestCase):
         self.assertEqual(leftovers, [])
 
     def test_download_uses_os_replace(self):
-        self.drive.set_remote(b"remote-data", "2024-08-01T00:00:00.000Z")
+        data = make_sqlite_bytes(("remote",))
+        self.drive.set_remote(data, "2024-08-01T00:00:00.000Z")
         with mock.patch.object(
             cloud_sync.os, "replace", wraps=os.replace
         ) as replace:
             result = self.engine.sync()
         self.assertEqual(result.action, "downloaded")
         self.assertTrue(replace.called)
-        self.assertEqual(self.read_local(), b"remote-data")
+        self.assertEqual(self.read_local(), data)
 
     def test_state_persistence_across_engines(self):
         data = b"persisted"
@@ -649,6 +652,7 @@ class TestSnapshot(CloudSyncTestCase):
         # real GUI session.
         live = sqlite3.connect(self.local_path)
         try:
+            taken_bytes = self.read_local()
             snap_path = self.engine.make_snapshot()
             live.execute("INSERT INTO items (name) VALUES (?)", ("two",))
             live.commit()
@@ -661,7 +665,9 @@ class TestSnapshot(CloudSyncTestCase):
             self.assertEqual(result.action, "uploaded")
             self.assertTrue(result.pushed)
             self.assertEqual(self.drive.remote["data"], snap_bytes)
-            self.assertEqual(self.engine.state["local_hash"], sha256(live_bytes))
+            # The later edit must still look unsynced.
+            self.assertEqual(self.engine.state["local_hash"], sha256(taken_bytes))
+            self.assertNotEqual(self.engine.state["local_hash"], sha256(live_bytes))
             self.assertNotEqual(
                 self.engine.state["local_hash"], sha256(snap_bytes)
             )

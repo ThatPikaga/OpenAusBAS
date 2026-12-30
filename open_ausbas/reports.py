@@ -274,10 +274,10 @@ def _bucket(date_str, fy_end, period_type):
         return q - 1
     if period_type == "annual":
         return 0
-    try:
-        m = int(str(date_str)[5:7])
-    except (ValueError, TypeError):
+    d = bas_mod.parse_date(date_str)
+    if d is None:
         return None
+    m = d.month
     return (m - 7) if m >= 7 else (m + 5)
 
 

@@ -4,6 +4,7 @@ Cross-platform: same code runs on macOS, Linux and Windows.
 All files OpenAusBAS creates stay inside its own folder (see paths.py).
 """
 import os
+import sqlite3
 import sys
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -548,7 +549,8 @@ class CloudUploadThread(QThread):
                 self.client, self.local_path, self.state_path, self.backup_dir,
                 provider_name=self.provider_name)
             snapshot = engine.make_snapshot()
-            result = engine.sync(on_conflict="ask", snapshot_path=snapshot)
+            result = engine.sync(on_conflict="ask", snapshot_path=snapshot,
+                                 upload_only=True)
             self.done.emit(result, None)
         except Exception as exc:                                # noqa: BLE001
             self.done.emit(None, exc)
@@ -1403,6 +1405,11 @@ class App(QMainWindow):
                     self.statusBar().showMessage(
                         f"{label} sync failed: " + msg, 8000)
                 return
+            if getattr(result, "action", "") == "needs_download":
+                # Only the main thread may replace the open ledger.
+                self._cloud_upload_pending = False
+                self.cloud_sync_now(manual=False)
+                return
             self.statusBar().showMessage(
                 result.message or f"Uploaded to {label}", 6000)
         if self._cloud_upload_pending:
@@ -2038,6 +2045,8 @@ class App(QMainWindow):
         path = self._asksave(f"{self.ws.fy}_{safe}.html", "HTML (*.html)")
         if not path:
             return
+        if not path.lower().endswith(".html"):
+            path += ".html"
         with open(path, "w", encoding="utf-8") as f:
             f.write(reports.report_html(
                 rep["title"],
@@ -2110,8 +2119,16 @@ class App(QMainWindow):
             defaults = {c["category"]: c.get("business_use") for c in rows}
             self.entry_panels[kind].set_choices(
                 [c["category"] for c in rows], defaults=defaults)
-        self.entry_panels["wages"].set_choices(
-            category_names("wages", self.db.transactions(self.ws, "wages")))
+        names = list(category_names(
+            "wages", self.db.transactions(self.ws, "wages")))
+        seen = {n.strip().lower() for n in names}
+        for c in cats:
+            name = str(c.get("category") or "").strip()
+            if ((c.get("category_type") or "").upper() == "EMPLOYEE"
+                    and name and name.lower() not in seen):
+                seen.add(name.lower())
+                names.append(name)
+        self.entry_panels["wages"].set_choices(sorted(names, key=str.lower))
 
     # ---- data -----------------------------------------------------------
     def _clear_table_selection(self, table):
@@ -2194,6 +2211,9 @@ class App(QMainWindow):
             self._clear_worksheet_views()
             return False
         self.ws = ws
+        # The editor holds a rowid from the previous worksheet/database.
+        if hasattr(self, "cat_title"):
+            self._cat_new_mode()
         if hasattr(self, "no_worksheet_banner"):
             self.no_worksheet_banner.hide()
         self._refresh_entry_categories()
@@ -2302,12 +2322,15 @@ class App(QMainWindow):
             return
         added = skipped = 0
         try:
-            for data in payloads:
-                if not self._confirm_duplicate(kind, data):
-                    skipped += 1
-                    continue
-                self.db.add_transaction(self.ws, kind, data)
-                added += 1
+            # Ask about duplicates first: no write lock while a dialog is open.
+            wanted = [data for data in payloads
+                      if self._confirm_duplicate(kind, data)]
+            skipped = len(payloads) - len(wanted)
+            if wanted:
+                with self.db.transaction():
+                    for data in wanted:
+                        self.db.add_transaction(self.ws, kind, data)
+            added = len(wanted)
         except Exception as e:
             QMessageBox.critical(self, "Add", str(e))
             return
@@ -2349,8 +2372,7 @@ class App(QMainWindow):
             return
         ok = True
         try:
-            for rid in ids:
-                self.db.delete_transaction(self.ws, kind, rid)
+            self.db.delete_transactions(self.ws, kind, ids)
         except Exception as e:
             ok = False
             QMessageBox.critical(self, "Error", str(e))
@@ -2406,8 +2428,10 @@ class App(QMainWindow):
                 return
         ok = True
         try:
-            for row, data in plan:
-                self.db.update_transaction(self.ws, kind, row.get("id"), data)
+            with self.db.transaction():
+                for row, data in plan:
+                    self.db.update_transaction(
+                        self.ws, kind, row.get("id"), data)
         except Exception as e:
             ok = False
             QMessageBox.critical(self, "Error", str(e))
@@ -2551,16 +2575,14 @@ class App(QMainWindow):
         self.open_path(dst)
 
     def open_path(self, path):
-        old_path = self.path
-        old_db = self.db
-        old_db.close()
+        # Open the new file first so a failure leaves the current one in use.
         try:
             new_db = DataFile(path, read_only=False)
-        except ValueError as exc:
+        except (ValueError, OSError, sqlite3.Error) as exc:
             QMessageBox.warning(self, "Open a .qbs file",
                                 f"Not a .qbs file: {exc}")
-            self.db = DataFile(old_path, read_only=False)
             return
+        self.db.close()
         self.db = new_db
         self.path = path
         self.setWindowTitle(__app_name__ + " - " + os.path.basename(path))
@@ -2596,6 +2618,8 @@ class App(QMainWindow):
         path = self._asksave(f"BAS_{self.ws.fy}.html", "HTML (*.html)")
         if not path:
             return
+        if not path.lower().endswith(".html"):
+            path += ".html"
         with open(path, "w", encoding="utf-8") as f:
             f.write(reports.bas_html(self.ws, self._values(q), q))
         self.statusBar().showMessage("Wrote " + path)
@@ -2804,7 +2828,7 @@ def _first_run_path():
             return None
         try:
             return paths.import_qbs(src)
-        except OSError as e:
+        except (OSError, ValueError) as e:
             QMessageBox.critical(None, "Open a .qbs file", str(e))
             return None
     # Pointing at an existing OpenAusBAS data folder should open its data, not
@@ -2838,13 +2862,13 @@ def _format_sync_size(value):
     return f"{int(value):,} bytes" if value is not None else "size unknown"
 
 
-def _conflict_prompt_box(result, provider_name="Google Drive"):
+def _conflict_prompt_box(result, provider_name="Google Drive", parent=None):
     """Build the cloud conflict chooser.
 
     Returns (box, local_btn, remote_btn, cancel_btn) so it can be inspected
     by offscreen tests without blocking on exec().
     """
-    box = QMessageBox()
+    box = QMessageBox(parent)
     box.setIcon(QMessageBox.Icon.Warning)
     box.setWindowTitle(f"{provider_name} sync conflict")
     box.setText(
@@ -2888,10 +2912,9 @@ def _ask_cloud_conflict(parent, result, provider_name="Google Drive"):
     if QApplication.instance() is None:
         return None
     box, local_btn, remote_btn, _cancel = _conflict_prompt_box(
-        result, provider_name
+        result, provider_name,
+        parent=QApplication.activeModalWidget() or parent,
     )
-    if parent is not None:
-        box.setParent(parent)
     box.exec()
     return _conflict_choice_from_clicked(
         box.clickedButton(), local_btn, remote_btn)

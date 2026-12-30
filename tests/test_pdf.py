@@ -238,6 +238,9 @@ class TestBasStatementPDF(unittest.TestCase):
                       "Fuel Tax Credit", "Amount You Owe"):
             self.assertTrue(_shown(text, label), label)
         self.assertTrue(_shown(text, "Does G1 Include GST?"))
+        # G1 is stored GST-inclusive, so the answer is Yes.
+        self.assertTrue(_shown(text, "Yes"))
+        self.assertFalse(_shown(text, "No"))
         self.assertTrue(_shown(text, "Total Withheld (W2+W4+W3)"))
 
     def test_w5_is_the_total_withheld_code(self):
@@ -386,6 +389,9 @@ class TestMonthlyPDF(unittest.TestCase):
                       "Total Salary and Wages", "Amount Withheld from W1",
                       "Withheld no ABN Quoted", "Other Amounts Withheld"):
             self.assertTrue(_shown(text, label), label)
+        # G1 is stored GST-inclusive, so the answer is Yes.
+        self.assertTrue(_shown(text, "Yes"))
+        self.assertFalse(_shown(text, "No"))
 
     def test_monthly_total_withheld_is_w5_not_w2(self):
         path = os.path.join(self.tmp, "monthly_w5.pdf")

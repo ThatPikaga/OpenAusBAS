@@ -14,7 +14,7 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TAG_RE = re.compile(r"^v(\d+\.\d+\.\d+)$")
+TAG_RE = re.compile(r"^v(\d+\.\d+\.\d+)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
 
 
 def desktop_version(root=ROOT):
@@ -53,7 +53,7 @@ def main(argv=None):
     if args.tag is not None:
         match = TAG_RE.match(args.tag)
         if not match:
-            sys.stderr.write(f"version: tag {args.tag!r} is not of the form vX.Y.Z\n")
+            sys.stderr.write(f"version: tag {args.tag!r} is not of the form vX.Y.Z[-prerelease][+build]\n")
             return 1
         if match.group(1) != version:
             sys.stderr.write(

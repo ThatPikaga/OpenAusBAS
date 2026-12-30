@@ -145,6 +145,19 @@ class TestSummaryReportFiltering(unittest.TestCase):
         self.assertNotIn("Q2 Only", q1_text)
         self.assertNotIn("Unused Income", q1_text)
 
+    def test_monthly_bucket_reads_day_first_dates(self):
+        # 16/08/2024 is an ISO-incompatible dd/mm/yyyy date; it must still
+        # land in August, not be dropped.
+        cats = [{"category": "Consulting", "category_type": "INCOME"}]
+        income = [{"entry_date": "16/08/2024", "income_category": "Consulting",
+                   "income_type": "Income with GST", "amount": 110.0,
+                   "nett_gst": 100.0, "gst": 10.0}]
+        rep = reports.build_report(
+            "income", "inc", "monthly", 2025, income, [], [], cats)
+        self.assertEqual(rep["headers"][1:3], ["Jul", "Aug"])
+        self.assertEqual(rep["raw"]["Consulting"][0], 0.0)
+        self.assertEqual(rep["raw"]["Consulting"][1], 110.0)
+
     def test_html_export_uses_filtered_rows(self):
         rep = reports.build_report(
             "income", "inc", "quarterly", 2025, self.income, self.expenses,

@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PACKAGING = os.path.join(ROOT, "packaging")
@@ -54,6 +55,22 @@ class VersionTests(unittest.TestCase):
     def test_malformed_tag_is_rejected(self):
         self.assertEqual(_quiet_main(["--tag", "0.10.0"]), 1)
         self.assertEqual(_quiet_main(["--tag", "v1.2"]), 1)
+
+    def _tag_with_pyproject_version(self, tag, pyproject_version):
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "pyproject.toml"), "w", encoding="utf-8") as fh:
+                fh.write(f'[project]\nversion = "{pyproject_version}"\n')
+            real = version.desktop_version
+            with patch.object(version, "desktop_version",
+                              lambda: real(root=tmp)):
+                return _quiet_main(["--tag", tag])
+
+    def test_prerelease_tag_is_accepted_for_matching_base_version(self):
+        self.assertEqual(self._tag_with_pyproject_version("v0.11.0-rc1", "0.11.0"), 0)
+        self.assertEqual(self._tag_with_pyproject_version("v0.11.0+build5", "0.11.0"), 0)
+
+    def test_prerelease_tag_is_rejected_for_other_base_version(self):
+        self.assertEqual(self._tag_with_pyproject_version("v0.11.0-rc1", "0.10.0"), 1)
 
 
 class ReleaseAssetTests(unittest.TestCase):

@@ -376,7 +376,7 @@ class MonthlyDialog(QDialog):
         self.payg_title.setText(f"PAYG Withholding for {full}")
         for code, value in self._value_labels.items():
             if code == "INC":
-                value.setText("No")
+                value.setText("Yes")  # G1 is stored GST-inclusive
             else:
                 value.setText(money(vals.get(code, 0.0)))
 

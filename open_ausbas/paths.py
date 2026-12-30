@@ -15,7 +15,9 @@ config file in the OS user-config folder.
 """
 import json
 import os
+import shutil
 import sys
+import tempfile
 
 _ROOT = None
 
@@ -139,10 +141,45 @@ def default_qbs():
     return p if os.path.exists(p) else None
 
 
+def _free_path(path):
+    """``path``, or "name (2).ext" etc. if something is already there."""
+    stem, ext = os.path.splitext(path)
+    candidate, index = path, 2
+    while any(os.path.lexists(candidate + s) for s in ("", "-journal", "-wal")):
+        candidate = f"{stem} ({index}){ext}"
+        index += 1
+    return candidate
+
+
 def import_qbs(source, name=None):
-    """Copy a .qbs file into <root>/data/ and return the new path."""
-    import shutil
+    """Copy a .qbs file into <root>/data/ and return the new path.
+
+    The source is validated first (ValueError if it is not a sound .qbs) and
+    an existing file in data/ is never overwritten.
+    """
+    from .db import check_qbs, recover_journal
+
     dst = os.path.join(data_dir(), name or os.path.basename(source))
-    if os.path.abspath(source) != os.path.abspath(dst):
-        shutil.copy2(source, dst)
+    tmp = None
+    try:
+        recover_journal(source)
+        if os.path.exists(dst) and os.path.samefile(source, dst):
+            check_qbs(dst)
+            return dst
+        fd, tmp = tempfile.mkstemp(dir=data_dir(), prefix=".import-", suffix=".tmp")
+        os.close(fd)
+        shutil.copyfile(source, tmp)
+        check_qbs(tmp)
+        info = os.stat(source)
+        os.chmod(tmp, (info.st_mode & 0o777) | 0o600)
+        os.utime(tmp, (info.st_atime, info.st_mtime))
+        dst = _free_path(dst)
+        os.replace(tmp, dst)
+    except ValueError as exc:
+        raise ValueError(
+            f"{os.path.basename(source)} is not a valid .qbs file: {exc}. "
+            "Nothing was imported.") from exc
+    finally:
+        if tmp and os.path.exists(tmp):
+            os.unlink(tmp)
     return dst

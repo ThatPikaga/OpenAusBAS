@@ -6,11 +6,18 @@ mobile app speaks the same provider protocols.
 
 Sync state is kept in a small JSON file::
 
-    {"remote_time": "2024-01-01T00:00:00.000Z", "local_hash": "<sha256 hex>"}
+    {"remote_time": "2024-01-01T00:00:00.000Z", "local_hash": "<sha256 hex>",
+     "ledger": "/path/to/ledger.qbs", "provider": "...", "account": "...",
+     "file_id": "..."}
 
-Hash values always refer to the bytes of the live ``local_path`` file (or, if
-that file does not exist, the snapshot bytes being uploaded). Uploading a
-snapshot never changes the hash basis when the live file is present.
+The markers only count for the same ledger, provider, account and remote file;
+otherwise they are ignored, which raises the conflict prompt instead of
+overwriting anything.
+
+Hash values refer to the bytes of the live ``local_path`` file (or, if that
+file does not exist, the snapshot bytes being uploaded). For a snapshot upload
+it is the live file's hash from when the snapshot was taken, so a later edit
+is seen by the next sync.
 """
 from __future__ import annotations
 
@@ -34,6 +41,7 @@ from email.utils import parsedate_to_datetime
 from typing import Any, Dict, Optional, Tuple
 
 from .certs import ssl_context
+from .db import check_qbs, journal_pending, recover_journal
 
 REMOTE_FILE_NAME = "openausbas-sync.qbs"
 REMOTE_MIME_TYPE = "application/octet-stream"
@@ -186,6 +194,10 @@ class SyncResult:
 
 class CloudDrive:
     """Duck-typed Drive interface; tests implement this without network."""
+
+    #: Which account/server is signed in. Empty when the remote file id is
+    #: already unique per account (Google Drive).
+    identity = ""
 
     def find_file(self) -> Optional[DriveFile]:
         raise NotImplementedError
@@ -714,6 +726,10 @@ class NextcloudClient(CloudDrive):
         return bool(self.server_url and self.username and self.password)
 
     @property
+    def identity(self) -> str:
+        return f"{self.server_url}\n{self.username}"
+
+    @property
     def display_name(self) -> Optional[str]:
         if not self.is_connected:
             return None
@@ -876,6 +892,11 @@ class DropboxClient(CloudDrive):
         self._oauth_config = oauth_config
         self.timeout = timeout
         self._token = _read_json(self.token_path)
+
+    @property
+    def identity(self) -> str:
+        return str(self._token.get("account_id")
+                   or self._token.get("email") or "")
 
     @property
     def is_connected(self) -> bool:
@@ -1268,40 +1289,31 @@ class DropboxClient(CloudDrive):
 def _validate_qbs_bytes(
     data: bytes, provider_name: str = "Google Drive"
 ) -> None:
-    """Ensure downloaded bytes are a readable SQLite .qbs database."""
+    """Ensure downloaded bytes are a sound .qbs with a ``bas`` table."""
     if not data:
         raise CloudSyncError(f"Downloaded {provider_name} copy is empty.")
     try:
-        fd, tmp_path = tempfile.mkstemp(
-            prefix="openausbas-validate-", suffix=".qbs"
-        )
+        with tempfile.TemporaryDirectory(prefix="openausbas-validate-") as tmp:
+            path = os.path.join(tmp, "download.qbs")
+            with open(path, "wb") as fh:
+                fh.write(data)
+            check_qbs(path)
+    except ValueError as exc:
+        raise CloudSyncError(
+            f"Downloaded {provider_name} copy is not a valid .qbs database: "
+            f"{exc}"
+        ) from exc
     except OSError as exc:
         raise CloudSyncError(
             f"Could not prepare validation file: {exc}"
         ) from exc
+
+
+def _recover(path: str) -> None:
     try:
-        with os.fdopen(fd, "wb") as fh:
-            fh.write(data)
-        try:
-            con = sqlite3.connect(tmp_path)
-            try:
-                row = con.execute("PRAGMA quick_check").fetchone()
-            finally:
-                con.close()
-        except sqlite3.Error as exc:
-            raise CloudSyncError(
-                f"Downloaded {provider_name} copy is not a valid .qbs database: "
-                f"{exc}"
-            ) from exc
-        if not row or str(row[0]).lower() != "ok":
-            raise CloudSyncError(
-                f"Downloaded {provider_name} copy failed database validation."
-            )
-    finally:
-        try:
-            os.unlink(tmp_path)
-        except OSError:
-            pass
+        recover_journal(path)
+    except ValueError as exc:
+        raise CloudSyncError(str(exc)) from exc
 
 
 def _format_local_time(timestamp: float) -> str:
@@ -1331,8 +1343,12 @@ class SyncEngine:
             )
         self.backup_dir = os.path.abspath(os.path.expanduser(backup_dir))
         self._state = self._load_state()
+        # snapshot path -> live file hash at the moment it was taken
+        self._snapshot_hashes: Dict[str, str] = {}
 
     # ----------------------------------------------------------------- state
+    _BINDING_KEYS = ("ledger", "provider", "account", "file_id")
+
     def _load_state(self) -> Dict[str, Optional[str]]:
         state: Dict[str, Optional[str]] = {
             "remote_time": None,
@@ -1344,39 +1360,53 @@ class SyncEngine:
         except (OSError, ValueError):
             return state
         if isinstance(data, dict):
-            remote_time = data.get("remote_time")
-            local_hash = data.get("local_hash")
-            state["remote_time"] = (
-                remote_time if isinstance(remote_time, str) else None
-            )
-            state["local_hash"] = (
-                local_hash if isinstance(local_hash, str) else None
-            )
+            for key in ("remote_time", "local_hash") + self._BINDING_KEYS:
+                if isinstance(data.get(key), str):
+                    state[key] = data[key]
         return state
 
     def _save_state(self) -> None:
-        data = json.dumps(
-            {
-                "remote_time": self._state.get("remote_time"),
-                "local_hash": self._state.get("local_hash"),
-            },
-            indent=2,
-        ).encode("utf-8")
+        data = json.dumps(self._state, indent=2).encode("utf-8")
         _write_atomic(self.state_path, data)
 
     @property
     def state(self) -> dict:
+        return dict(self._state)
+
+    def _binding(self, file_id: str) -> Dict[str, str]:
         return {
-            "remote_time": self._state.get("remote_time"),
-            "local_hash": self._state.get("local_hash"),
+            "ledger": os.path.normcase(os.path.realpath(self.local_path)),
+            "provider": self.provider_name,
+            "account": str(getattr(self.drive, "identity", "") or ""),
+            "file_id": str(file_id),
         }
 
+    def _markers(
+        self, remote: DriveFile, local_hash: Optional[str]
+    ) -> Tuple[Optional[str], Optional[str]]:
+        """Saved (remote_time, local_hash), if they describe this pairing."""
+        saved = (self._state.get("remote_time"), self._state.get("local_hash"))
+        binding = self._binding(remote.id)
+        if all(self._state.get(k) == v for k, v in binding.items()):
+            return saved
+        # State from an older version has no binding. Adopt it only when
+        # neither side changed, so nothing gets written on its say-so.
+        if (not any(k in self._state for k in self._BINDING_KEYS)
+                and saved == (remote.modified_time, local_hash)):
+            self._set_state(remote.modified_time, local_hash, remote.id)
+            return saved
+        return (None, None)
+
     def _set_state(
-        self, remote_time: Optional[str], local_hash: Optional[str]
+        self,
+        remote_time: Optional[str],
+        local_hash: Optional[str],
+        file_id: str,
     ) -> None:
         self._state = {
             "remote_time": remote_time,
             "local_hash": local_hash,
+            **self._binding(file_id),
         }
         self._save_state()
 
@@ -1416,7 +1446,35 @@ class SyncEngine:
         return path
 
     def _write_local(self, data: bytes) -> None:
+        _recover(self.local_path)
+        if journal_pending(self.local_path):
+            raise CloudSyncError(
+                f"{self.local_path} still has an unfinished SQLite journal; "
+                "it was not replaced."
+            )
         _write_atomic(self.local_path, data)
+
+    def _download_valid(self, remote: DriveFile) -> bytes:
+        data = self.drive.download(remote.id)
+        _validate_qbs_bytes(data, self.provider_name)
+        return data
+
+    def _push(
+        self,
+        data: bytes,
+        local_hash: str,
+        remote: Optional[DriveFile],
+        backup_prefix: str = "openausbas-remote-backup",
+    ) -> Optional[str]:
+        """Upload, first saving the remote bytes being replaced (if any)."""
+        backup_path = None
+        if remote is not None:
+            backup_path = self._write_backup(
+                self.drive.download(remote.id), backup_prefix
+            )
+        uploaded = self.drive.upload(data, remote.id if remote else None)
+        self._set_state(uploaded.modified_time, local_hash, uploaded.id)
+        return backup_path
 
     # ------------------------------------------------------------------ API
     def make_snapshot(self) -> str:
@@ -1434,11 +1492,15 @@ class SyncEngine:
         src = None
         dst = None
         try:
+            _recover(self.local_path)
+            # Hashed before copying: an edit racing the copy then shows up as
+            # a change on the next sync instead of being marked as uploaded.
+            self._snapshot_hashes[snap_path] = _sha256_file(self.local_path)
             src = sqlite3.connect(self.local_path)
             dst = sqlite3.connect(snap_path)
             src.backup(dst)
             dst.commit()
-        except (sqlite3.Error, OSError) as exc:
+        except (sqlite3.Error, OSError, CloudSyncError) as exc:
             try:
                 if dst is not None:
                     dst.close()
@@ -1459,35 +1521,40 @@ class SyncEngine:
                 src.close()
         return snap_path
 
-    def upload_local(self, snapshot_path: Optional[str] = None) -> SyncResult:
-        """Push local data (or a snapshot) regardless of remote state."""
+    def _upload_source(
+        self, snapshot_path: Optional[str]
+    ) -> Tuple[bytes, str]:
+        """The bytes to upload and the hash to record for them."""
         if snapshot_path:
             data = _read_bytes(snapshot_path)
-        elif os.path.exists(self.local_path):
-            data = _read_bytes(self.local_path)
-        else:
+            taken = self._snapshot_hashes.get(snapshot_path)
+            if taken is None or not os.path.exists(self.local_path):
+                taken = _sha256_bytes(data)
+            return data, taken
+        if not os.path.exists(self.local_path):
             raise CloudSyncError(
                 f"Local data file not found: {self.local_path}"
             )
+        _recover(self.local_path)
+        data = _read_bytes(self.local_path)
+        return data, _sha256_bytes(data)
 
-        if os.path.exists(self.local_path):
-            local_hash = _sha256_file(self.local_path)
-        else:
-            local_hash = _sha256_bytes(data)
-
-        remote = self.drive.find_file()
-        uploaded = self.drive.upload(data, remote.id if remote else None)
-        self._set_state(uploaded.modified_time, local_hash)
+    def upload_local(self, snapshot_path: Optional[str] = None) -> SyncResult:
+        """Push local data (or a snapshot) regardless of remote state."""
+        data, local_hash = self._upload_source(snapshot_path)
+        backup_path = self._push(data, local_hash, self.drive.find_file())
         return SyncResult(
             action="uploaded",
             message=f"Uploaded local data to {self.provider_name}.",
             pushed=True,
+            conflict_path=backup_path,
         )
 
     def sync(
         self,
         on_conflict: str = "auto",
         snapshot_path: Optional[str] = None,
+        upload_only: bool = False,
     ) -> SyncResult:
         """Run a full startup/manual sync against Drive.
 
@@ -1496,45 +1563,53 @@ class SyncEngine:
         ``on_conflict="ask"`` a conflict returns a pending ``conflict`` result
         without modifying the local file, remote file or sync state; call
         :meth:`resolve_conflict` once the user has chosen.
+
+        ``upload_only=True`` never touches the local file: when a download is
+        due it returns ``needs_download`` instead (for background threads
+        while the ledger is open).
         """
         if on_conflict not in ("auto", "ask"):
             raise ValueError("on_conflict must be 'auto' or 'ask'")
         remote = self.drive.find_file()
+        _recover(self.local_path)
         local_exists = os.path.exists(self.local_path)
         local_bytes = _read_bytes(self.local_path) if local_exists else None
         local_hash = _sha256_bytes(local_bytes) if local_bytes is not None else None
+        upload_bytes = local_bytes
         if snapshot_path:
-            upload_bytes = _read_bytes(snapshot_path)
-            if not local_exists:
-                local_hash = _sha256_bytes(upload_bytes)
-        else:
-            upload_bytes = local_bytes
+            upload_bytes, local_hash = self._upload_source(snapshot_path)
 
         if remote is None:
-            if not local_exists and upload_bytes is None:
+            if upload_bytes is None:
                 return SyncResult(
                     action="noop", message="Nothing to sync yet."
                 )
-            uploaded = self.drive.upload(upload_bytes)
-            self._set_state(uploaded.modified_time, local_hash)
+            self._push(upload_bytes, local_hash, None)
             return SyncResult(
                 action="uploaded",
                 message=f"Uploaded local data to {self.provider_name}.",
                 pushed=True,
             )
 
-        if not local_exists and upload_bytes is None:
-            data = self.drive.download(remote.id)
+        needs_download = SyncResult(
+            action="needs_download",
+            message=f"Newer data is waiting on {self.provider_name}.",
+        )
+        if upload_bytes is None:
+            if upload_only:
+                return needs_download
+            data = self._download_valid(remote)
             self._write_local(data)
-            self._set_state(remote.modified_time, _sha256_bytes(data))
+            self._set_state(
+                remote.modified_time, _sha256_bytes(data), remote.id
+            )
             return SyncResult(
                 action="downloaded",
                 message=f"Downloaded data from {self.provider_name}.",
                 pulled=True,
             )
 
-        saved_remote_time = self._state.get("remote_time")
-        saved_local_hash = self._state.get("local_hash")
+        saved_remote_time, saved_local_hash = self._markers(remote, local_hash)
         remote_changed = saved_remote_time != remote.modified_time
         local_changed = saved_local_hash != local_hash
 
@@ -1544,10 +1619,14 @@ class SyncEngine:
             )
 
         if remote_changed and not local_changed:
+            if upload_only:
+                return needs_download
+            data = self._download_valid(remote)
             self._write_backup(local_bytes, "openausbas-backup")
-            data = self.drive.download(remote.id)
             self._write_local(data)
-            self._set_state(remote.modified_time, _sha256_bytes(data))
+            self._set_state(
+                remote.modified_time, _sha256_bytes(data), remote.id
+            )
             return SyncResult(
                 action="downloaded",
                 message=f"Downloaded newer data from {self.provider_name}.",
@@ -1555,8 +1634,7 @@ class SyncEngine:
             )
 
         if local_changed and not remote_changed:
-            uploaded = self.drive.upload(upload_bytes, remote.id)
-            self._set_state(uploaded.modified_time, local_hash)
+            self._push(upload_bytes, local_hash, remote)
             return SyncResult(
                 action="uploaded",
                 message=f"Uploaded local changes to {self.provider_name}.",
@@ -1590,9 +1668,13 @@ class SyncEngine:
 
         if remote_dt is not None and remote_dt > local_dt:
             # Backup exists above as the local conflict copy.
-            data = self.drive.download(remote.id)
+            if upload_only:
+                return needs_download
+            data = self._download_valid(remote)
             self._write_local(data)
-            self._set_state(remote.modified_time, _sha256_bytes(data))
+            self._set_state(
+                remote.modified_time, _sha256_bytes(data), remote.id
+            )
             return SyncResult(
                 action="conflict_downloaded",
                 message=(
@@ -1604,12 +1686,9 @@ class SyncEngine:
             )
 
         # Local is newer: preserve remote bytes, then upload local.
-        remote_bytes = self.drive.download(remote.id)
-        remote_conflict_path = self._write_backup(
-            remote_bytes, "openausbas-remote-conflict"
+        remote_conflict_path = self._push(
+            upload_bytes, local_hash, remote, "openausbas-remote-conflict"
         )
-        uploaded = self.drive.upload(upload_bytes, remote.id)
-        self._set_state(uploaded.modified_time, local_hash)
         return SyncResult(
             action="conflict_uploaded",
             message=(
@@ -1639,13 +1718,10 @@ class SyncEngine:
                 raise CloudSyncError(
                     f"Local data file not found: {self.local_path}"
                 )
-            backup_path = None
-            if remote is not None:
-                remote_bytes = self.drive.download(remote.id)
-                backup_path = self._write_backup(
-                    remote_bytes, "openausbas-remote-conflict"
-                )
-            self.upload_local(snapshot_path)
+            data, local_hash = self._upload_source(snapshot_path)
+            backup_path = self._push(
+                data, local_hash, remote, "openausbas-remote-conflict"
+            )
             return SyncResult(
                 action="conflict_uploaded",
                 message=(
@@ -1660,14 +1736,14 @@ class SyncEngine:
             raise CloudSyncError(f"No {self.provider_name} copy to download.")
         backup_path = None
         if os.path.exists(self.local_path):
+            _recover(self.local_path)
             local_bytes = _read_bytes(self.local_path)
             backup_path = self._write_backup(
                 local_bytes, "openausbas-conflict"
             )
-        data = self.drive.download(remote.id)
-        _validate_qbs_bytes(data, self.provider_name)
+        data = self._download_valid(remote)
         self._write_local(data)
-        self._set_state(remote.modified_time, _sha256_bytes(data))
+        self._set_state(remote.modified_time, _sha256_bytes(data), remote.id)
         return SyncResult(
             action="conflict_downloaded",
             message=(

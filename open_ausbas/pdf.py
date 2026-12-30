@@ -675,7 +675,7 @@ def bas_pdf(ws, values, quarter=None, form=bas_mod.DEFAULT_FORM, gst_options=Non
                                 ("Non-Capital Purchases", "G11")):
                 if code == "G2":
                     c.ensure(BAS_ROW)
-                    _bas_item(pdf, M_LEFT, c.y, "Does G1 Include GST?", None, "No")
+                    _bas_item(pdf, M_LEFT, c.y, "Does G1 Include GST?", None, "Yes")
                     c.y += BAS_ROW
                 c.ensure(BAS_ROW)
                 _bas_item(pdf, M_LEFT, c.y, label, code, _money(val(code)))
@@ -814,7 +814,7 @@ def monthly_pdf(ws, month, values, path="BAS_monthly.pdf"):
     c.y += 18
     for label, code, value in (
             ("Total Sales", "G1", _money(val("G1"))),
-            ("Does G1 Include GST?", None, "No"),
+            ("Does G1 Include GST?", None, "Yes"),
             ("Export Sales", "G2", _money(val("G2"))),
             ("Other GST-free Sales", "G3", _money(val("G3"))),
             ("Capital Purchases", "G10", _money(val("G10"))),

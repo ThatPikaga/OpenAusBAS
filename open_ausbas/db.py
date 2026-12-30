@@ -7,6 +7,7 @@ the file is made before the first change.
 import os
 import re
 import sqlite3
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -50,6 +51,58 @@ def _now():
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
+SQLITE_HEADER = b"SQLite format 3\x00"
+
+
+def journal_pending(path):
+    """True if a rollback journal or write-ahead log sits next to ``path``."""
+    return any(os.path.exists(path + suffix) for suffix in ("-journal", "-wal"))
+
+
+def recover_journal(path):
+    """Let SQLite replay a leftover journal/WAL before the raw file is used.
+
+    Raises ValueError if SQLite cannot open the file.
+    """
+    if not os.path.exists(path) or not journal_pending(path):
+        return
+    try:
+        con = sqlite3.connect(path)
+        try:
+            con.execute("SELECT count(*) FROM sqlite_master").fetchone()
+            if os.path.exists(path + "-wal"):
+                con.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
+        finally:
+            con.close()
+    except sqlite3.Error as exc:
+        raise ValueError(f"could not recover {path}: {exc}") from exc
+
+
+def check_qbs(path):
+    """Raise ValueError unless ``path`` is a sound .qbs with a ``bas`` table."""
+    with open(path, "rb") as fh:
+        header = fh.read(len(SQLITE_HEADER))
+    if not header:
+        raise ValueError("the file is empty")
+    if header != SQLITE_HEADER:
+        raise ValueError("it is not an SQLite database")
+    try:
+        con = sqlite3.connect(path)
+        try:
+            row = con.execute("PRAGMA quick_check").fetchone()
+            table = con.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' "
+                "AND lower(name)='bas'").fetchone()
+        finally:
+            con.close()
+    except sqlite3.Error as exc:
+        raise ValueError(f"the database is damaged: {exc}") from exc
+    if not row or str(row[0]).lower() != "ok":
+        raise ValueError("the database failed its integrity check")
+    if table is None:
+        raise ValueError("it has no 'bas' worksheet table")
+
+
 @dataclass
 class Worksheet:
     tax_year: int
@@ -74,6 +127,7 @@ class DataFile:
         self.path = path
         self.read_only = read_only
         self._fresh = False
+        self._in_transaction = False
         self.con = None
         try:
             if read_only:
@@ -117,6 +171,10 @@ class DataFile:
         stem = os.path.splitext(os.path.basename(self.path))[0]
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         dest = os.path.join(paths.backups_dir(), f"{stem}-{stamp}.qbs")
+        index = 2
+        while os.path.exists(dest):     # never overwrite an earlier backup
+            dest = os.path.join(paths.backups_dir(), f"{stem}-{stamp}-{index}.qbs")
+            index += 1
         dst = sqlite3.connect(dest)
         try:
             self.con.backup(dst)
@@ -125,13 +183,42 @@ class DataFile:
         return dest
 
     def _ensure_writable(self):
+        """Refuse read-only writes; True if this call made the first backup."""
+        made = False
         if self.read_only:
             raise PermissionError("database opened read-only")
         if not self._backed_up:
             if not self._fresh and os.path.exists(self.path) and os.path.getsize(self.path) > 0:
                 self.backup()
+                made = True
             self._backed_up = True
             self._fresh = False
+        return made
+
+    @contextmanager
+    def transaction(self):
+        """Run several writes as one unit; roll all of them back on error."""
+        if self._in_transaction:
+            yield
+            return
+        # The backup must happen before BEGIN: it cannot copy mid-write.
+        self._ensure_writable()
+        if self.con.in_transaction:
+            self.con.commit()
+        self.con.execute("BEGIN")
+        self._in_transaction = True
+        try:
+            yield
+            self.con.commit()
+        except BaseException:
+            self.con.rollback()
+            raise
+        finally:
+            self._in_transaction = False
+
+    def _commit(self):
+        if not self._in_transaction:
+            self.con.commit()
 
     def close(self):
         self.con.close()
@@ -328,7 +415,7 @@ class DataFile:
         names = ", ".join(f'"{k}"' for k in keys)
         cur = self.con.execute(f'INSERT INTO "{table}" ({names}) VALUES ({ph})',
                                [data[k] for k in keys])
-        self.con.commit()
+        self._commit()
         return cur.lastrowid
 
     def _update(self, table, row_id, data):
@@ -339,7 +426,7 @@ class DataFile:
         sets = ", ".join(f'"{k}" = ?' for k in keys)
         self.con.execute(f'UPDATE "{table}" SET {sets} WHERE id = ?',
                          [data[k] for k in keys] + [row_id])
-        self.con.commit()
+        self._commit()
 
     def add_transaction(self, ws, kind, data):
         """kind: income | expenses | wages. Derives GST/business fields."""
@@ -384,11 +471,17 @@ class DataFile:
         self._update(table, row_id, payload)
 
     def delete_transaction(self, ws, kind, row_id):
-        self._ensure_writable()
+        self.delete_transactions(ws, kind, [row_id])
+
+    def delete_transactions(self, ws, kind, row_ids):
+        """Delete several rows after one backup, all or nothing."""
+        made_backup = self._ensure_writable()
         table = self._table(ws, kind)
-        self.backup()
-        self.con.execute(f'DELETE FROM "{table}" WHERE id = ?', (row_id,))
-        self.con.commit()
+        if not made_backup:
+            self.backup()
+        with self.transaction():
+            self.con.executemany(f'DELETE FROM "{table}" WHERE id = ?',
+                                 [(row_id,) for row_id in row_ids])
 
     def add_category(self, ws, data):
         self._ensure_writable()
@@ -411,7 +504,7 @@ class DataFile:
         sets = ", ".join(f'"{k}" = ?' for k in keys)
         self.con.execute(f'UPDATE "{table}" SET {sets} WHERE rowid = ?',
                          [data[k] for k in keys] + [rowid])
-        self.con.commit()
+        self._commit()
 
     def update_category(self, ws, rowid, data):
         """Update a category; if the name changed, rename it in this
@@ -421,25 +514,25 @@ class DataFile:
         self._ensure_writable()
         table = self._table(ws, "categories")
         d = dict(data)
-        old = self.con.execute(
-            f'SELECT category, category_type FROM "{table}" WHERE rowid = ?', (rowid,)
-        ).fetchone()
-        self._update_rowid(table, rowid, d)
-        new_name = d.get("category")
-        updated = 0
-        if old is not None and new_name is not None and old["category"] != new_name:
-            ctype = (old["category_type"] or d.get("category_type") or "").upper()
-            mapping = {"INCOME": ("income", "income_category"),
-                       "EXPENSE": ("expenses", "expense_category"),
-                       "EMPLOYEE": ("wages", "employee")}
-            kind, col = mapping.get(ctype, (None, None))
-            tgt = self._table(ws, kind) if kind else ""
-            if kind and self._has(tgt):
-                cur = self.con.execute(
-                    f'UPDATE "{tgt}" SET "{col}" = ? WHERE "{col}" = ?',
-                    (new_name, old["category"]))
-                updated = cur.rowcount or 0
-                self.con.commit()
+        with self.transaction():
+            old = self.con.execute(
+                f'SELECT category, category_type FROM "{table}" WHERE rowid = ?', (rowid,)
+            ).fetchone()
+            self._update_rowid(table, rowid, d)
+            new_name = d.get("category")
+            updated = 0
+            if old is not None and new_name is not None and old["category"] != new_name:
+                ctype = (old["category_type"] or d.get("category_type") or "").upper()
+                mapping = {"INCOME": ("income", "income_category"),
+                           "EXPENSE": ("expenses", "expense_category"),
+                           "EMPLOYEE": ("wages", "employee")}
+                kind, col = mapping.get(ctype, (None, None))
+                tgt = self._table(ws, kind) if kind else ""
+                if kind and self._has(tgt):
+                    cur = self.con.execute(
+                        f'UPDATE "{tgt}" SET "{col}" = ? WHERE "{col}" = ?',
+                        (new_name, old["category"]))
+                    updated = cur.rowcount or 0
         return updated
 
     def set_extra(self, ws, label, quarter, amount):
@@ -529,38 +622,38 @@ class DataFile:
             same = [w for w in existing if w.business_name.lower() == business_name.lower()]
             tmpl = (max(same, key=lambda w: w.tax_year) if same else
                     (max(existing, key=lambda w: w.tax_year) if existing else None))
-        for kind in KINDS:
-            new_t = f"{bas_name}_{kind}"
-            cloned = False
-            if tmpl and self._has(f"{tmpl.bas_name}_{kind}"):
-                cloned = self._clone_schema(f"{tmpl.bas_name}_{kind}", new_t)
-            if not cloned:
-                self.con.execute(DEFAULT_SCHEMAS[kind].format(name=new_t))
+        with self.transaction():
+            for kind in KINDS:
+                new_t = f"{bas_name}_{kind}"
+                cloned = False
+                if tmpl and self._has(f"{tmpl.bas_name}_{kind}"):
+                    cloned = self._clone_schema(f"{tmpl.bas_name}_{kind}", new_t)
+                if not cloned:
+                    self.con.execute(DEFAULT_SCHEMAS[kind].format(name=new_t))
 
-        self._insert("bas", {
-            "tax_year": tax_year, "business_name": business_name, "abn": abn,
-            "bas_name": bas_name, "gst": float(gst), "created_date": _now(),
-            "complete": "FALSE",
-        })
+            self._insert("bas", {
+                "tax_year": tax_year, "business_name": business_name, "abn": abn,
+                "bas_name": bas_name, "gst": float(gst), "created_date": _now(),
+                "complete": "FALSE",
+            })
 
-        if copy_categories and tmpl:
-            src = f"{tmpl.bas_name}_categories"
-            dst = f"{bas_name}_categories"
-            if self._has(src) and self._has(dst):
-                scols = self._cols(src)
-                dcols = self._cols(dst)
-                keep = [c for c in ("category", "category_type", "includes_gst",
-                                    "super_percent", "business_use", "cogs", "capital")
-                        if c in scols and c in dcols]
-                if keep:
-                    names = ", ".join(f'"{c}"' for c in keep)
-                    rows = self.con.execute(f'SELECT {names} FROM "{src}"').fetchall()
-                    ph = ", ".join("?" for _ in keep)
-                    for r in rows:
-                        self.con.execute(
-                            f'INSERT INTO "{dst}" ({names}) VALUES ({ph})',
-                            [r[c] for c in keep])
-        self.con.commit()
+            if copy_categories and tmpl:
+                src = f"{tmpl.bas_name}_categories"
+                dst = f"{bas_name}_categories"
+                if self._has(src) and self._has(dst):
+                    scols = self._cols(src)
+                    dcols = self._cols(dst)
+                    keep = [c for c in ("category", "category_type", "includes_gst",
+                                        "super_percent", "business_use", "cogs", "capital")
+                            if c in scols and c in dcols]
+                    if keep:
+                        names = ", ".join(f'"{c}"' for c in keep)
+                        rows = self.con.execute(f'SELECT {names} FROM "{src}"').fetchall()
+                        ph = ", ".join("?" for _ in keep)
+                        for r in rows:
+                            self.con.execute(
+                                f'INSERT INTO "{dst}" ({names}) VALUES ({ph})',
+                                [r[c] for c in keep])
         for w in self.worksheets():
             if w.bas_name == bas_name:
                 return w
@@ -646,10 +739,10 @@ class DataFile:
         self._ensure_writable()
         tables = [self._table(ws, kind) for kind in KINDS]
         self.backup()
-        for table in tables:
-            self.con.execute(f'DROP TABLE IF EXISTS "{table}"')
-        self.con.execute("DELETE FROM bas WHERE bas_name = ?", (ws.bas_name,))
-        self.con.commit()
+        with self.transaction():
+            for table in tables:
+                self.con.execute(f'DROP TABLE IF EXISTS "{table}"')
+            self.con.execute("DELETE FROM bas WHERE bas_name = ?", (ws.bas_name,))
 
     def duplicate_worksheet(self, ws=None, tax_year=None, business_name=None,
                             gst=None, abn=None, copy_categories=True,

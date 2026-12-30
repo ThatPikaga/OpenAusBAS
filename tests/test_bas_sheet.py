@@ -536,7 +536,8 @@ class TestBasSheet(unittest.TestCase):
         self.assertEqual(dlg.gst_title.text(), "GST Summary for August")
         self.assertEqual(dlg.payg_title.text(), "PAYG Withholding for August")
         self.assertEqual(dlg._value_labels["G1"].text(), "$110.00")
-        self.assertEqual(dlg._value_labels["INC"].text(), "No")
+        # Income rows are stored GST-inclusive, so G1 does include GST.
+        self.assertEqual(dlg._value_labels["INC"].text(), "Yes")
         self.assertEqual(dlg._value_labels["W1"].text(), "$800.00")
         self.assertEqual(dlg._value_labels["W5"].text(), "$100.00")
         self.assertEqual(dlg._value_labels["1A"].text(), "$10.00")
