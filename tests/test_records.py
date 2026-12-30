@@ -43,6 +43,36 @@ class TestRecordsHelpers(unittest.TestCase):
         self.assertEqual(shown[0][7], "90.00")         # Super
         self.assertEqual(shown[0][1], "A")
 
+    def test_wages_no_abn_and_legacy_withheld_mapping(self):
+        self.assertEqual(
+            ur.WITHHELD_TYPES,
+            ["PAYG Tax Withheld", "Withheld No ABN", "Withheld Other"])
+        rows = [
+            {"id": 1, "entry_date": "2024-08-01", "employee": "A", "wage": 800.0,
+             "withheld_type": "PAYG Tax Withheld", "withheld": 100.0,
+             "superannuation": 0.0},
+            {"id": 2, "entry_date": "2024-08-01", "employee": "B", "wage": 500.0,
+             "withheld_type": "Withheld No ABN", "withheld": 20.0,
+             "superannuation": 0.0},
+            {"id": 3, "entry_date": "2024-08-01", "employee": "C", "wage": 400.0,
+             "withheld_type": "Withheld Other", "withheld": 30.0,
+             "superannuation": 0.0},
+            {"id": 4, "entry_date": "2024-08-01", "employee": "D", "wage": 300.0,
+             "withheld_type": "Other Amounts Withheld", "withheld": 40.0,
+             "superannuation": 0.0},
+        ]
+        totals = bas_mod.compute([], [], rows, [], 2025, 1)
+        self.assertEqual(totals["W2"], 100.0)
+        self.assertEqual(totals["W4"], 20.0)
+        self.assertEqual(totals["W3"], 70.0)      # Withheld Other + legacy label
+        self.assertEqual(totals["W5"], 190.0)
+        shown = [ur.wages_display(r) for r in rows]
+        self.assertEqual([s[3] for s in shown], ["100.00", "0.00", "0.00", "0.00"])
+        self.assertEqual([s[4] for s in shown], ["0.00", "20.00", "0.00", "0.00"])
+        self.assertEqual([s[5] for s in shown], ["0.00", "0.00", "30.00", "40.00"])
+        self.assertEqual([s[6] for s in shown], ["100.00", "20.00", "30.00", "40.00"])
+        self.assertAlmostEqual(sum(ur._num(s[4]) for s in shown), totals["W4"])
+
     def test_filters_period_category_and_hide_mode(self):
         rows = [
             {"id": 1, "entry_date": "2024-07-05", "income_category": "Sales",
@@ -386,6 +416,89 @@ class TestRecordsWindow(unittest.TestCase):
         self.assertEqual(panel.mode, "wages-batch")
         self.assertFalse(panel.add_btn.isEnabled())
         self.assertEqual(panel.delete_btn.text(), "Delete 2 Entries")
+
+    def test_repeats_never_blank_disabled_and_frequency_options(self):
+        win = self._open()
+        panel = win.entry_panels["income"]
+        f = panel.fields
+        self.assertEqual(f["repeat"].currentText(), "Never")
+        self.assertFalse(f["every"].isEnabled())
+        self.assertEqual(f["every"].currentText(), "")
+        self.assertEqual(f["every"].count(), 0)
+        self.assertFalse(f["until"].isEnabled())
+        self.assertEqual(f["until"].date(), ur.BLANK_DATE)
+        self.assertEqual(f["until"].text().strip(), "")
+        expected = {
+            "Daily": ["1 Day", "2 Days", "3 Days", "4 Days", "5 Days",
+                      "6 Days", "7 Days"],
+            "Weekly": ["Week", "2 Weeks", "3 Weeks", "4 Weeks", "5 Weeks",
+                       "6 Weeks"],
+            "Monthly": ["Month", "2 Months", "3 Months", "4 Months",
+                        "5 Months", "6 Months"],
+        }
+        for freq, options in expected.items():
+            f["repeat"].setCurrentText(freq)
+            self.assertTrue(f["every"].isEnabled())
+            self.assertEqual(
+                [f["every"].itemText(i) for i in range(f["every"].count())],
+                options)
+            self.assertEqual(f["every"].currentText(), options[0])
+            self.assertTrue(f["until"].isEnabled())
+            self.assertEqual(f["until"].date(), QDate.currentDate().addMonths(1))
+        f["repeat"].setCurrentText("Never")
+        self.assertFalse(f["every"].isEnabled())
+        self.assertEqual(f["every"].currentText(), "")
+        self.assertEqual(f["every"].count(), 0)
+        self.assertFalse(f["until"].isEnabled())
+        self.assertEqual(f["until"].date(), ur.BLANK_DATE)
+        self.assertEqual(f["until"].text().strip(), "")
+        panel.clear_entry()
+        self.assertEqual(f["repeat"].currentText(), "Never")
+        self.assertFalse(f["every"].isEnabled())
+        self.assertFalse(f["until"].isEnabled())
+
+    def test_repeat_dates_use_every_selection(self):
+        win = self._open()
+        panel = win.entry_panels["income"]
+        f = panel.fields
+        f["date"].setDate(QDate(2024, 8, 1))
+        f["repeat"].setCurrentText("Daily")
+        f["every"].setCurrentText("3 Days")
+        f["until"].setDate(QDate(2024, 8, 8))
+        self.assertEqual(panel.repeat_dates(),
+                         ["2024-08-01", "2024-08-04", "2024-08-07"])
+        self.assertEqual(panel.add_btn.text(), "Add 3 Entries")
+        f["repeat"].setCurrentText("Weekly")
+        f["every"].setCurrentText("2 Weeks")
+        f["until"].setDate(QDate(2024, 9, 1))
+        self.assertEqual(panel.repeat_dates(),
+                         ["2024-08-01", "2024-08-15", "2024-08-29"])
+        self.assertEqual(panel.add_btn.text(), "Add 3 Entries")
+        f["repeat"].setCurrentText("Monthly")
+        f["every"].setCurrentText("3 Months")
+        f["until"].setDate(QDate(2025, 2, 1))
+        self.assertEqual(panel.repeat_dates(),
+                         ["2024-08-01", "2024-11-01", "2025-02-01"])
+        self.assertEqual(panel.add_btn.text(), "Add 3 Entries")
+        f["repeat"].setCurrentText("Monthly")
+        f["repeat"].setCurrentText("Never")
+        self.assertEqual(panel.repeat_dates(), ["2024-08-01"])
+        self.assertEqual(panel.add_btn.text(), "Add")
+
+    def test_repeats_wages_dropdown_and_legacy_edit_value(self):
+        win = self._open()
+        panel = win.entry_panels["wages"]
+        f = panel.fields
+        self.assertEqual(
+            [f["type"].itemText(i) for i in range(1, f["type"].count())],
+            ur.WITHHELD_TYPES)
+        rows = self._visible("wages")
+        bo_index = next(i for i, r in enumerate(rows) if r[1] == "Bo")
+        self._select("wages", [bo_index])
+        self.assertEqual(panel.mode, "edit")
+        self.assertIn(f["type"].currentText(),
+                      ("Other Amounts Withheld", "Withheld Other"))
+        self.assertFalse(f["repeat"].isEnabled())
 
     def test_repeats_add_weekly_entries(self):
         win = self._open()

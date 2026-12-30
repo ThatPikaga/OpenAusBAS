@@ -62,6 +62,25 @@ class TestBAS(unittest.TestCase):
         self.assertEqual(v["W3"], 50.0)
         self.assertEqual(v["W5"], 250.0)
 
+    def test_wages_no_abn_and_withheld_other_buckets(self):
+        rows = [wage("2024-01-10", "PAYG Tax Withheld", 1000.0, 100.0),
+                wage("2024-02-10", "Withheld No ABN", 600.0, 60.0),
+                wage("2024-03-10", "Withheld Other", 400.0, 40.0),
+                wage("2024-04-10", "Other Amounts Withheld", 300.0, 30.0)]
+        v = bas_mod.compute([], [], rows, [], 2024)
+        self.assertEqual(v["W1"], 2300.0)
+        self.assertEqual(v["W2"], 100.0)
+        self.assertEqual(v["W4"], 60.0)
+        self.assertEqual(v["W3"], 70.0)      # Withheld Other + legacy label
+        self.assertEqual(v["W5"], 230.0)     # W2 + W3 + W4, each row counted once
+
+    def test_w4_wage_plus_extras_no_double_count(self):
+        rows = [wage("2024-01-10", "Withheld No ABN", 600.0, 60.0)]
+        extras = [{"label": "W4", "quarter": 3, "amount": 15.0}]
+        v = bas_mod.compute([], [], rows, extras, 2024, quarter=3)
+        self.assertEqual(v["W4"], 75.0)
+        self.assertEqual(v["W5"], 75.0)
+
     def test_extras_and_totals(self):
         incs = [inc("2024-01-10", "Income with GST", 1100.00, 100.00)]
         exps = [exp("2024-01-11", "Non-Capital Expense", 220.00)]  # GST 20

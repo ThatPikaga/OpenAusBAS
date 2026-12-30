@@ -434,7 +434,10 @@ class TransactionDialog(QDialog):
         else:  # wages
             self.emp = self._combo(self._employees(categories), self.row.get("employee"), editable=True)
             form.addRow("Employee", self.emp)
-            self.wtype = self._combo(WITHHELD_TYPES, self.row.get("withheld_type"), editable=True)
+            wtype = self.row.get("withheld_type")
+            if wtype == "Other Amounts Withheld":
+                wtype = "Withheld Other"      # normalise the legacy label on edit
+            self.wtype = self._combo(WITHHELD_TYPES, wtype, editable=True)
             form.addRow("Withheld type", self.wtype)
             self.withheld = QDoubleSpinBox()
             self.withheld.setRange(0, 99999999.99)

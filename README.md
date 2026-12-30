@@ -336,14 +336,14 @@ The **Wages** tab uses the same layout, with **Employee** in place of **Category
 
 - **Employee** — pick an existing employee or type a new name; **Date**.
 - **Total Wages** — gross pay for that entry.
-- **Withheld Type** — **PAYG Tax Withheld** counts toward W2; **Other Amounts Withheld** counts toward W3; custom text is accepted.
+- **Withheld Type** — **PAYG Tax Withheld** counts toward W2; **Withheld No ABN** counts toward W4; **Withheld Other** counts toward W3 (legacy **Other Amounts Withheld** rows still count toward W3).
 - **Amount Withheld** — the dollar amount withheld for that pay. The app does not calculate PAYG withholding tables; you enter the amount.
 - **Superannuation** — the actual amount recorded for that entry. The BAS tab also appends a super estimate at the statutory rate from `rules.json` (total gross wages × rate), and the Superannuation report sums the amounts recorded here.
 - **Notes** — optional text carried into exports.
 
 ### Repeating entries and duplicate checks
 
-- Income and expense New panels have **Repeats** (Never, Daily, Weekly, Monthly), **Repeats Every** (1 = every period) and **Repeats Until**. Adding creates each dated row up to a maximum of 500 occurrences.
+- Income, expense and wage New panels have **Repeats** (Never, Daily, Weekly, Monthly), **Repeats Every** (interval choices from 1 Day to 7 Days, Week to 6 Weeks or Month to 6 Months) and **Repeats Until** (a calendar picker). When Repeats is Never, Repeats Every and Repeats Until are blank and disabled. Adding creates each dated row up to a maximum of 500 occurrences.
 - A **Possible duplicate** prompt appears when you add or edit an income, expense or wage matching an existing row with the same date, same category/employee (case-insensitive, trimmed) and amount within one cent, or a category with the same normalised name and type. The prompt shows the existing date, name and amount and defaults to No.
 - Repeating batches check every generated date; skipped duplicates are counted in the status bar. Receipt duplicate detection is unchanged.
 
@@ -371,8 +371,8 @@ The fields, as calculated:
   - **1B GST on purchases** — GST on purchases scaled by business-use percentage; zero for GST-free expenses and under option 3.
   - **W1 Total salary and wages** — sum of wage amounts.
   - **W2 Amounts withheld from W1** — sum of withheld amounts whose type contains `PAYG`.
-  - **W3 Other amounts withheld** — withheld amounts from all other withheld types.
-  - **W4 Withheld, no ABN quoted** — included when a W4 extras row exists in the file.
+  - **W3 Other amounts withheld** — withheld amounts typed Withheld Other or legacy Other Amounts Withheld.
+  - **W4 Withheld, no ABN quoted** — withheld amounts typed Withheld No ABN, plus any W4 extras row in the file.
   - **W5 Total withheld** — W2 + W3 + W4.
   - **5A PAYG income tax instalment** — taken from a stored 5A extras value, or derived from stored T1/T2/T3, T7, T8, T9 or T11 extras values.
   - **5B Credit from PAYG variation**.

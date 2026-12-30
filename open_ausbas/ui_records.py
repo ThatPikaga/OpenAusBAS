@@ -43,8 +43,13 @@ KINDS = ("income", "expenses", "wages")
 
 INCOME_TYPES = ["Income with GST", "GST-Free Income", "Export Income"]
 EXPENSE_TYPES = ["Non-Capital Expense", "Capital Expense", "GST-Free Expense"]
-WITHHELD_TYPES = ["PAYG Tax Withheld", "Other Amounts Withheld"]
+WITHHELD_TYPES = ["PAYG Tax Withheld", "Withheld No ABN", "Withheld Other"]
 REPEAT_CHOICES = ["Never", "Daily", "Weekly", "Monthly"]
+REPEAT_EVERY_OPTIONS = {
+    "Daily": ["1 Day", "2 Days", "3 Days", "4 Days", "5 Days", "6 Days", "7 Days"],
+    "Weekly": ["Week", "2 Weeks", "3 Weeks", "4 Weeks", "5 Weeks", "6 Weeks"],
+    "Monthly": ["Month", "2 Months", "3 Months", "4 Months", "5 Months", "6 Months"],
+}
 PERIOD_LABELS = ["All", "Q1", "Q2", "Q3", "Q4"]
 
 # Column headings for each table.
@@ -143,16 +148,16 @@ def expense_display(r):
 def wages_display(r):
     """Split a wage's withholding the same way ``bas.compute`` does.
 
-    PAYG types count as W2 (the PAYG column). Every other type counts as W3
-    (Withheld Other). Withheld No ABN (W4) only comes from the quarterly extras
-    in the BAS, not from a wage row, so this column is zero for each entry.
+    PAYG types count as W2 (the PAYG column), Withheld No ABN counts as W4
+    (the Withheld No ABN column), and every other type (including the legacy
+    ``Other Amounts Withheld``) counts as W3 (Withheld Other).
     """
     wage = _f(r.get("wage"))
     withheld = _f(r.get("withheld"))
-    is_payg = "payg" in (r.get("withheld_type") or "").lower()
-    payg = withheld if is_payg else 0.0
-    other = 0.0 if is_payg else withheld
-    no_abn = 0.0
+    bucket = bas_mod.withheld_bucket(r.get("withheld_type"))
+    payg = withheld if bucket == "W2" else 0.0
+    no_abn = withheld if bucket == "W4" else 0.0
+    other = withheld if bucket == "W3" else 0.0
     return [date_text(r.get("entry_date")), r.get("employee") or "",
             money_text(wage), money_text(payg), money_text(no_abn), money_text(other),
             money_text(payg + no_abn + other), money_text(r.get("superannuation")),
@@ -488,13 +493,12 @@ class EntryPanel(QWidget):
         f["repeat"] = QComboBox()
         f["repeat"].addItems(REPEAT_CHOICES)
         form.addRow("Repeats", f["repeat"])
-        f["every"] = QSpinBox()
-        f["every"].setRange(1, 365)
-        f["every"].setValue(1)
+        f["every"] = QComboBox()
         form.addRow("Repeats Every", f["every"])
         f["until"] = QDateEdit(calendarPopup=True)
         f["until"].setDisplayFormat("dd/MM/yyyy")
-        f["until"].setDate(QDate.currentDate().addMonths(1))
+        f["until"].setMinimumDate(BLANK_DATE)
+        f["until"].setSpecialValueText(" ")
         form.addRow("Repeats Until", f["until"])
         v.addLayout(form)
 
@@ -521,7 +525,7 @@ class EntryPanel(QWidget):
         # Wiring
         f["repeat"].currentIndexChanged.connect(self._on_repeat)
         f["date"].dateChanged.connect(lambda *_a: self._update_add_label())
-        f["every"].valueChanged.connect(lambda *_a: self._update_add_label())
+        f["every"].currentIndexChanged.connect(lambda *_a: self._update_add_label())
         f["until"].dateChanged.connect(lambda *_a: self._update_add_label())
         f["total"].valueChanged.connect(self._recalc)
         f["type"].currentIndexChanged.connect(self._recalc)
@@ -586,6 +590,7 @@ class EntryPanel(QWidget):
         f["total"].setValue(0.0)
         f["notes"].clear()
         f["repeat"].setCurrentText("Never")
+        self._on_repeat()
 
     def focus_total(self):
         self.fields["total"].setFocus()
@@ -630,8 +635,7 @@ class EntryPanel(QWidget):
             f["gst"].clear()
         f["notes"].clear()
         f["repeat"].setCurrentText("Never")
-        f["every"].setValue(1)
-        f["until"].setDate(QDate.currentDate().addMonths(1))
+        self._on_repeat()
 
     def _fill_blank(self):
         f = self.fields
@@ -647,6 +651,7 @@ class EntryPanel(QWidget):
             f["super"].setValue(0.0)
         f["notes"].clear()
         f["repeat"].setCurrentText("Never")
+        self._on_repeat()
 
     def _fill_row(self, row):
         f = self.fields
@@ -715,9 +720,33 @@ class EntryPanel(QWidget):
         self._on_repeat()
 
     def _on_repeat(self, *_a):
-        on = self.fields["repeat"].currentText() != "Never" and self.mode == "new"
-        self.fields["every"].setEnabled(on)
-        self.fields["until"].setEnabled(on)
+        f = self.fields
+        mode = f["repeat"].currentText()
+        on = mode != "Never" and self.mode == "new"
+        f["every"].blockSignals(True)
+        try:
+            f["every"].clear()
+            if on:
+                f["every"].addItems(REPEAT_EVERY_OPTIONS.get(mode, []))
+                f["every"].setCurrentIndex(0)
+        finally:
+            f["every"].blockSignals(False)
+        f["every"].setEnabled(on)
+        if not on:
+            f["until"].blockSignals(True)
+            try:
+                f["until"].setDate(BLANK_DATE)
+            finally:
+                f["until"].blockSignals(False)
+            f["until"].setEnabled(False)
+        else:
+            if f["until"].date() == BLANK_DATE:
+                f["until"].blockSignals(True)
+                try:
+                    f["until"].setDate(QDate.currentDate().addMonths(1))
+                finally:
+                    f["until"].blockSignals(False)
+            f["until"].setEnabled(True)
         self._update_add_label()
 
     def _update_add_label(self):
@@ -734,18 +763,21 @@ class EntryPanel(QWidget):
             return [start.toString("yyyy-MM-dd")]
         mode = f["repeat"].currentText()
         until = f["until"].date()
-        every = max(1, f["every"].value())
+        every_text = f["every"].currentText()
+        parts = (every_text or "").split()
+        count = int(parts[0]) if parts and parts[0].isdigit() else 1
+        count = max(1, count)
         out, cur = [], start
         for _ in range(500):
             if cur > until:
                 break
             out.append(cur.toString("yyyy-MM-dd"))
             if mode == "Daily":
-                cur = cur.addDays(every)
+                cur = cur.addDays(count)
             elif mode == "Weekly":
-                cur = cur.addDays(7 * every)
+                cur = cur.addDays(7 * count)
             else:
-                cur = cur.addMonths(every)
+                cur = cur.addMonths(count)
         return out or [start.toString("yyyy-MM-dd")]
 
     # ---- values ----------------------------------------------------------

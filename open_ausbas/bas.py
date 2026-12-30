@@ -121,6 +121,20 @@ def _opt(extras, q, label):
     return 0.0
 
 
+def withheld_bucket(withheld_type):
+    """BAS withholding bucket for a wage type: W2, W4 or W3.
+
+    Legacy ``Other Amounts Withheld`` rows fall through to W3 so older files
+    keep giving the same BAS figures.
+    """
+    t = (withheld_type or "").strip().lower()
+    if "payg" in t:
+        return "W2"
+    if "no abn" in t or "no-abn" in t or "noabn" in t:
+        return "W4"
+    return "W3"
+
+
 def _compute_quarter(income, expenses, wages, extras, fy_end, q):
     out = {k: 0.0 for k in FIELD_KEYS}
 
@@ -166,11 +180,7 @@ def _compute_quarter(income, expenses, wages, extras, fy_end, q):
             continue
         out["W1"] += _f(r.get("wage"))
         wh = _f(r.get("withheld"))
-        wtype = (r.get("withheld_type") or "").lower()
-        if "payg" in wtype:
-            out["W2"] += wh
-        else:
-            out["W3"] += wh
+        out[withheld_bucket(r.get("withheld_type"))] += wh
 
     # ---- extras for this quarter -----
     for r in extras or []:
