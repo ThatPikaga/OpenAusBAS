@@ -19,20 +19,95 @@
 
 ## Downloads
 
-**Get the latest build from [GitHub Releases](https://github.com/ThatPikaga/OpenAusBAS/releases/latest). No Python is needed for the desktop builds.** Every download link below always points at the newest published release.
+**Current release: 0.10.0.** OpenAusBAS installs from source with Python 3.9 or newer and PySide6. There are no OS-specific binaries for this release: the one-liners below fetch the latest OpenAusBAS source from GitHub, create a private Python virtual environment, install the dependencies and add a launcher or shortcut. You do not need administrator/root rights to install OpenAusBAS itself.
 
-### Desktop builds
+The scripts are short and readable before you run them: [`packaging/install-linux.sh`](packaging/install-linux.sh), [`packaging/install-macos.sh`](packaging/install-macos.sh) and [`packaging/install-windows.ps1`](packaging/install-windows.ps1). The [latest release](https://github.com/ThatPikaga/OpenAusBAS/releases/latest) also attaches `OpenAusBAS-demo.qbs` — an invented demo workbook for trying the app.
 
-| Platform | Architecture | Download |
-|---|---|---|
-| **Windows** | x86_64 | [`OpenAusBAS-Windows-x86_64.exe`](https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-Windows-x86_64.exe) |
-| **Windows** | arm64 (Windows on Arm) | [`OpenAusBAS-Windows-arm64.exe`](https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-Windows-arm64.exe) |
-| **Linux** | x86_64 | [`OpenAusBAS-Linux-x86_64.tar.gz`](https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-Linux-x86_64.tar.gz) |
-| **Linux** | arm64 | [`OpenAusBAS-Linux-arm64.tar.gz`](https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-Linux-arm64.tar.gz) |
-| **macOS** | arm64 (Apple Silicon) | [`OpenAusBAS-macOS-arm64.dmg`](https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-macOS-arm64.dmg) · [`OpenAusBAS-macOS-arm64.zip`](https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-macOS-arm64.zip) |
-| **macOS** | x86_64 (Intel) | [`OpenAusBAS-macOS-x86_64.dmg`](https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-macOS-x86_64.dmg) · [`OpenAusBAS-macOS-x86_64.zip`](https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-macOS-x86_64.zip) |
+### One-line installers
 
-The macOS `.dmg` is the easiest manual install (drag `OpenAusBAS.app` to Applications). The `.zip` contains the same app bundle and is also what the in-app updater uses on macOS. Release pages also attach `OpenAusBAS-demo.qbs` — an invented demo workbook for trying the app.
+**Linux** (Omarchy/Arch, Debian/Ubuntu, Fedora and other desktops):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/packaging/install-linux.sh | sh
+```
+
+Installs the source and virtual environment to `~/.local/opt/openausbas` (or `$XDG_DATA_HOME/openausbas`), creates the launcher `~/.local/bin/OpenAusBAS` and adds `~/.local/share/applications/openausbas.desktop`. Needs `python3` with its venv module; no root password is needed.
+
+**macOS** (Apple Silicon and Intel):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/packaging/install-macos.sh | sh
+```
+
+Installs the source and virtual environment to `~/.local/opt/openausbas`, creates the launcher `~/.local/bin/OpenAusBAS` and a minimal `~/Applications/OpenAusBAS.app`. Needs `python3`; if it is missing, install Apple's Command Line Tools with `xcode-select --install`.
+
+**Windows** (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/packaging/install-windows.ps1 | iex
+```
+
+Installs the source and virtual environment to `%LOCALAPPDATA%\Programs\OpenAusBAS`, creates `OpenAusBAS.cmd` (using `pythonw.exe` when available) and a Start Menu shortcut. Needs Python 3.9 or newer; if Python is missing the script shows a `winget` command and the python.org download link.
+
+Each installer is safe to re-run to update or repair the installation. The first run downloads PySide6 and the other dependencies (about 200 MB), so it needs an internet connection; later runs reuse the virtual environment. By default the scripts install the latest `master` source. To install a specific release tag or a local source archive/folder:
+
+```bash
+# Linux or macOS: pin a tag (the leading "v" is optional)
+curl -fsSL https://raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/packaging/install-linux.sh | OPENBAS_VERSION=v0.10.0 sh
+# Or install from a local source .tar.gz/.tgz/.zip or folder
+curl -fsSL https://raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/packaging/install-linux.sh | OPENBAS_SOURCE="$PWD/OpenAusBAS.tar.gz" sh
+```
+
+```powershell
+# Windows PowerShell
+$env:OPENBAS_VERSION = "v0.10.0"       # optional tag override
+$env:OPENBAS_SOURCE = "C:\path\OpenAusBAS-master.zip"  # optional local zip or folder
+irm https://raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/packaging/install-windows.ps1 | iex
+```
+
+Other optional overrides: `OPENBAS_INSTALL_DIR` chooses the install folder on all platforms, `OPENBAS_BIN_DIR` chooses the launcher folder on Linux/macOS, and `OPENBAS_PYTHON` chooses the system Python used to make the virtual environment.
+
+### Install instructions by platform
+
+**Not technical? Start here.** Pick your computer below and follow the numbered steps. You only need to copy and paste one line.
+
+#### Windows (most PCs)
+
+1. Install Python 3 if you do not already have it: open PowerShell and run `winget install -e --id Python.Python.3.12`, or download Python from [python.org](https://www.python.org/downloads/windows/) and tick **Add python.exe to PATH**.
+2. Open the Start menu, type **PowerShell**, and open **Windows PowerShell**.
+3. Copy and paste this line, then press Enter:
+   ```powershell
+   irm https://raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/packaging/install-windows.ps1 | iex
+   ```
+4. Wait for it to finish (the first run downloads PySide6). Then open **OpenAusBAS** from the Start menu, or run `%LOCALAPPDATA%\Programs\OpenAusBAS\OpenAusBAS.cmd`.
+5. On first launch, choose a data folder or click **Open existing .qbs**. To try the app first, download `OpenAusBAS-demo.qbs` from the [latest release](https://github.com/ThatPikaga/OpenAusBAS/releases/latest) and open it.
+
+#### Mac
+
+1. Open **Terminal** (Applications → Utilities) and type `python3 --version`, then press Return. If Python is missing, type `xcode-select --install` and finish the installer (or install Python 3 from [python.org](https://www.python.org/downloads/macos/)). This works on both Apple Silicon and Intel Macs.
+2. Copy and paste this line into Terminal, then press Return:
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/packaging/install-macos.sh | sh
+   ```
+3. Wait for it to finish. No admin password is needed.
+4. Open **OpenAusBAS** from your home **Applications** folder (`~/Applications/OpenAusBAS.app`), or type `OpenAusBAS` in Terminal.
+5. On first launch, choose a data folder or click **Open existing .qbs**. `OpenAusBAS-demo.qbs` from the [latest release](https://github.com/ThatPikaga/OpenAusBAS/releases/latest) is a safe invented workbook to try.
+
+#### Linux (Ubuntu, Mint, Fedora, Omarchy/Arch and most others)
+
+1. Make sure Python 3 and its venv module are installed: Omarchy/Arch `sudo pacman -S python`; Ubuntu/Debian `sudo apt install python3 python3-venv`; Fedora `sudo dnf install python3`.
+2. Open a terminal and paste this line, then press Enter:
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/packaging/install-linux.sh | sh
+   ```
+3. Wait for it to finish, then open **OpenAusBAS** from your app launcher/menu, or run `OpenAusBAS` (or `~/.local/bin/OpenAusBAS`).
+4. On first launch, choose a data folder or click **Open existing .qbs**. To try the demo first, download `OpenAusBAS-demo.qbs` from the [latest release](https://github.com/ThatPikaga/OpenAusBAS/releases/latest).
+
+The install itself does not need root; `sudo` is only for installing Python/venv if your system does not have them. On Omarchy/Arch, `curl -fsSL https://raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/packaging/install-omarchy.sh | sh -s -- --release` does the same source install.
+
+### Legacy OS builds
+
+Earlier releases may still have OS-specific `.exe`, `.dmg`, `.zip` or `.tar.gz` files attached to their older release pages, but **v0.10.0 does not publish those binaries**. Use the source one-liners above; this release's GitHub Release attaches only the install scripts and `OpenAusBAS-demo.qbs`.
 
 ### Mobile companion
 
@@ -42,9 +117,9 @@ The macOS `.dmg` is the easiest manual install (drag `OpenAusBAS.app` to Applica
 
 The mobile app opens the same `.qbs` files and can sync with the desktop app through optional Google Drive backup using the same hidden Drive file. It is a separate project with its own release schedule.
 
-### From source
+### From source (developers)
 
-Requires Python 3.9 or newer. Install PySide6, the Google auth libraries and certifi (see [`requirements.txt`](requirements.txt)):
+Requires Python 3.9 or newer. Clone the repository and install PySide6, the Google auth libraries and certifi (see [`requirements.txt`](requirements.txt)):
 
 ```bash
 git clone https://github.com/ThatPikaga/OpenAusBAS.git
@@ -55,75 +130,7 @@ python3 -m venv .venv
 # or: .venv/bin/python -m open_ausbas.gui_qt
 ```
 
-On Windows use `py -3 -m venv .venv`, `.venv\Scripts\python -m pip install -r requirements.txt`, then `.venv\Scripts\python -m open_ausbas.gui_qt`. Running from source keeps its data root inside the checkout unless you choose another folder or set `OPEN_AUS_BAS_HOME`.
-
-### Install instructions by platform
-
-**Not technical? Start here.** Pick your computer below and follow the numbered steps. You never need to type commands, install Python or know what a terminal is.
-
-#### Windows (most PCs)
-
-1. Open the [latest release](https://github.com/ThatPikaga/OpenAusBAS/releases/latest) and click **`OpenAusBAS-Windows-x86_64.exe`** (use the `arm64` one only if you have a Windows on ARM laptop).
-2. When the download finishes, double-click the file in your Downloads folder.
-3. If a blue box says *Windows protected your PC*, click **More info**, then **Run anyway**. This shows because the app is not signed with a paid certificate yet; it is safe to run.
-4. OpenAusBAS opens. Create a new worksheet or click **Import .qbs** to open a file you already have. To try it first, download `OpenAusBAS-demo.qbs` from the same release page.
-
-#### Mac
-
-1. Open the [latest release](https://github.com/ThatPikaga/OpenAusBAS/releases/latest). Check your chip first: Apple menu → **About This Mac**. "Apple M…" means use **arm64**; "Intel" means use **x86_64**.
-2. Click the **`.dmg`** file for your chip. It downloads to your Downloads folder.
-3. Double-click the `.dmg`. A window opens with **OpenAusBAS** and an **Applications** shortcut. Drag OpenAusBAS onto Applications.
-4. Open **Applications**, **right-click** OpenAusBAS and choose **Open**, then click **Open** again. You only need to do this the first time, because the app is not notarised yet.
-5. If macOS still refuses, open the Terminal app and paste `xattr -dr com.apple.quarantine /Applications/OpenAusBAS.app`, then press Return and open it again.
-
-#### Linux (Ubuntu, Mint, Fedora and most others)
-
-1. Download **`OpenAusBAS-Linux-x86_64.tar.gz`** (or `arm64` for ARM boards such as Raspberry Pi) from the [latest release](https://github.com/ThatPikaga/OpenAusBAS/releases/latest).
-2. Double-click the file and choose **Extract** to a folder such as Home → `openausbas`.
-3. Open the extracted folder and double-click **`OpenAusBAS`**. If it asks, choose **Run**. (Or right-click → Properties → Permissions → tick *Allow executing as program*.)
-
-#### Omarchy / Arch one-liner
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/packaging/install-omarchy.sh | sh -s -- --release
-```
-
-This downloads the Linux tar.gz for your architecture, installs it to `~/.local/opt/openausbas`, links `~/.local/bin/OpenAusBAS`, and writes an app-launcher entry. Re-running it is safe; older `~/.local/opt/openausbas-desktop` installs are migrated to the new launcher.
-
-#### Linux from the command line (optional)
-
-For people comfortable with a terminal. Replace `x86_64` with `arm64` on ARM machines:
-
-```bash
-mkdir -p ~/.local/opt/openausbas
-curl -fL https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-Linux-x86_64.tar.gz | tar -xz -C ~/.local/opt/openausbas
-chmod +x ~/.local/opt/openausbas/OpenAusBAS
-~/.local/opt/openausbas/OpenAusBAS
-```
-
-The tarball also includes `install-desktop.sh`, which adds a desktop-menu entry. No system Python is required for the packaged build.
-
-#### Windows (PowerShell)
-
-Download and run the x86_64 build (use `OpenAusBAS-Windows-arm64.exe` on Windows on Arm):
-
-```powershell
-$out = "$env:USERPROFILE\Downloads\OpenAusBAS.exe"
-Invoke-WebRequest "https://github.com/ThatPikaga/OpenAusBAS/releases/latest/download/OpenAusBAS-Windows-x86_64.exe" -OutFile $out
-Start-Process $out
-```
-
-The executable is unsigned, so SmartScreen may warn: choose **More info**, then **Run anyway**.
-
-#### macOS, command-line details
-
-The app is ad-hoc signed, **not notarized**: right-click `OpenAusBAS.app` and choose **Open** the first time, or clear the quarantine flag:
-
-```bash
-xattr -dr com.apple.quarantine /Applications/OpenAusBAS.app
-```
-
-Building from a checkout with `./packaging/build-macos.sh` produces both the `.zip` and `.dmg` for that Mac's architecture.
+On Windows use `py -3 -m venv .venv`, `.venv\Scripts\python -m pip install -r requirements.txt`, then `.venv\Scripts\python -m open_ausbas.gui_qt`. Running from a checkout keeps its data root inside the checkout unless you choose another folder or set `OPEN_AUS_BAS_HOME`; the one-line installers keep data in `~/Documents/OpenAusBAS` (or the folder you choose).
 
 ## Contents
 
@@ -187,8 +194,8 @@ flowchart LR
 - **Data Health** — the syringe-icon tab lists unplaceable/out-of-year rows, negative amounts, 0% business use, missing categories/employees and annual-vs-quarters differences.
 - **Data safety** — the Python API is read-only by default; the GUI opens a file for editing and writes a timestamped SQLite snapshot to `backups/` before the first change and before destructive edits.
 - **Optional Google Drive sync** — back up and sync your `.qbs` between desktop and mobile with a single-click **Sign in with Google**; no OpenAusBAS server and no Client ID/secret fields for end users.
-- **Built-in updater** — checks GitHub releases quietly on launch, shows release notes, and installs the right asset for Linux, Windows or macOS with a release-page fallback. No telemetry.
-- **Portable HTTPS trust** — packaged builds use the bundled certifi CA store, so Google sign-in/sync, update checks and rate-table updates verify TLS on Linux, Windows and macOS.
+- **Built-in updater** — checks GitHub releases quietly on launch and shows release notes. Packaged OS builds can update in place when a matching asset exists; source installs update by re-running the one-line installer, and the prompt offers **Open release page**. No telemetry.
+- **Portable HTTPS trust** — OpenAusBAS uses the certifi CA store, so Google sign-in/sync, update checks and rate-table updates verify TLS on Linux, Windows and macOS.
 - **Local by default** — no analytics, no telemetry and no ATO API. The only network calls are the optional Google Drive sync, the GitHub release update check and the `rules.json` update check.
 
 ## Screenshots
@@ -261,7 +268,7 @@ The tutorial has a screenshot in [Screenshots](#screenshots): [`docs/screenshots
 On first launch OpenAusBAS checks for an existing `.qbs` file. If there is none, a welcome dialog lets you:
 
 - **Choose data folder...** — pick where the app keeps `data/`, `backups/` and `exports/`; the choice is saved in the OS config folder's `config.json`.
-- **Use default folder** — use `~/Documents/OpenAusBAS` for packaged installs (or the checkout folder when running from source).
+- **Use default folder** — use `~/Documents/OpenAusBAS` for the one-line source installs and packaged builds (or the checkout folder when running from a checkout).
 - **Open existing .qbs** — copy an existing `.qbs` into `data/` and open it.
 - **Quit** — exit without creating anything.
 
@@ -413,7 +420,7 @@ The **Reports** tab builds tables from the current worksheet, with summary repor
 ### Files, backups and data locations
 
 ```text
-~/Documents/OpenAusBAS/        (or checkout folder when running from source)
+~/Documents/OpenAusBAS/        (or checkout folder when running from a checkout)
   data/                        working copy of the .qbs OpenAusBAS opens
   backups/                     timestamped snapshots and Drive conflict copies
   exports/                     PDF / CSV / TSV / HTML output (default save folder)
@@ -482,15 +489,15 @@ The bottom-right half-moon/half-sun button toggles light and dark mode and remem
 
 - A few seconds after launch (and only after the tutorial is closed) OpenAusBAS silently checks the project's GitHub Releases API, compares versions and ignores offline/rate-limit errors.
 - If a newer release exists, a prompt shows the new version, release notes and **Update now** / **Later**.
-- **Update now** downloads the matching asset for the current OS/architecture and installs it in place: Linux `.tar.gz` files replace the install folder files atomically and relaunch; Windows uses a PowerShell helper that waits for the running `.exe` to exit, swaps it and relaunches; macOS `.zip` replaces the `.app` bundle. Running from source, a read-only install folder, no matching asset or a failed download falls back to **Open release page**.
-- Manual installs use the per-OS downloads in [Downloads](#downloads). There is no telemetry.
+- **Update now** downloads a matching packaged asset when the release publishes one: Linux `.tar.gz` files replace the install folder files atomically and relaunch; Windows uses a PowerShell helper that waits for the running `.exe` to exit, swaps it and relaunches; macOS `.zip` replaces the `.app` bundle. Running from source, a read-only install folder, no matching asset (v0.10.0 publishes no OS binaries) or a failed download falls back to **Open release page**.
+- To update a one-line source install, re-run the same installer from [Downloads](#downloads); the source and virtual environment are updated in place and your data, backups and exports are kept. There is no telemetry.
 
 **ATO rate data (`rules.json`):**
 
 - The app ships a bundled [`rules.json`](rules.json) at the repo root, packaged as a read-only resource. It contains `checked_on`, `gst_rate`, per-financial-year `super_rate` values and a `sources` object recording the ATO web pages used (GST, superannuation guarantee, BAS). [`ATO-VERIFICATION.md`](ATO-VERIFICATION.md) records what was verified and what is out of scope.
 - The **BAS** tab's launch checkbox / **Check now** performs an optional update check that fetches the repository's `rules.json` from GitHub `master` (`raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/rules.json`), only accepting it when it is valid and has a newer `checked_on` date. The rate row shows a progress bar while checking, then a green **✓ Up to Date** status when up to date (or an error if the download fails). The downloaded copy is saved as `<data root>/rules.json`; `rules.py` prefers the newest valid table between the user override and the bundled copy.
 - This is **not a live ATO API** and does not scrape ATO pages. The ATO publishes rates as web pages, PDFs and spreadsheets, so re-check the source URLs in `rules.json` and update it each July. An amber banner appears on the BAS tab when `checked_on` is older than 365 days.
-- Packaged HTTPS requests use the bundled certifi CA store so rate-table updates, GitHub update checks and Google Drive sync verify TLS consistently.
+- HTTPS requests use the certifi CA store so rate-table updates, GitHub update checks and Google Drive sync verify TLS consistently.
 
 ## Command line
 
@@ -542,26 +549,21 @@ python3 -m venv .venv
 
 On Linux CI, tests run with `QT_QPA_PLATFORM=offscreen`. Run `python3 tools/check_readme.py` (without `--offline`) when online to also validate external badge/release links.
 
-### Build it yourself (if your computer has no download)
+### Build from source (developers)
 
-Every platform has a build script that makes the app on your own computer. It needs internet for the first run (about 200 MB of parts, roughly 5–10 minutes) and then works offline.
+The one-line installers in [Downloads](#downloads) are the normal way to install from source. To work on the code itself, clone the repository, set up the checkout virtual environment shown in [Local checks](#local-checks), and run the app with `./OpenAusBAS` or `.venv/bin/python -m open_ausbas.gui_qt`.
 
-- **Windows:** first install Python 3 from [python.org](https://www.python.org/downloads/windows/) and tick **Add python.exe to PATH**. Then download the source (green **Code** button → *Download ZIP*), unzip it, and **double-click `packaging\build-windows.bat`**. When it finishes, `OpenAusBAS-Windows-<arch>.exe` is in your **Downloads** folder.
-- **Mac:** open **Terminal** (Applications → Utilities), type `cd ` (with a space), drag the unzipped OpenAusBAS folder into the Terminal window, press Return, then type `sh packaging/build-macos.sh` and press Return. The `.dmg` and `.zip` appear in Downloads. Install Apple's command line tools first if asked (`xcode-select --install`).
-- **Linux:** open a terminal in the OpenAusBAS folder and run `sh packaging/build-linux.sh`. The `.tar.gz` lands in Downloads.
+### Optional local PyInstaller builds
 
-Each script's output is the same as the release downloads above.
+v0.10.0 is published as a source install, so the PyInstaller artifacts below are optional local builds for testing or advanced use and are **not** attached to the v0.10.0 release. Each script creates a build virtualenv **outside** the checkout, installs dependencies, runs PyInstaller via `packaging/build.py`, and copies the result to `~/Downloads`:
 
-### Building release artifacts
-
-Each script creates a build virtualenv **outside** the checkout, installs dependencies, runs PyInstaller via `packaging/build.py`, and copies the result to `~/Downloads`:
-
-| System | Run this | Lands in `~/Downloads` |
+| System | Run this | Result |
 |---|---|---|
-| Arch / Linux | `./packaging/build-linux.sh` | `OpenAusBAS-Linux-<arch>.tar.gz` |
-| Omarchy / Arch, as an app | `./packaging/install-omarchy.sh` | tarball installed to `~/.local/opt/openausbas` with launcher; `./packaging/install-omarchy.sh --release` uses the latest GitHub release |
-| macOS | `./packaging/build-macos.sh` | `OpenAusBAS-macOS-<arch>.dmg` and `.zip` |
-| Windows | `packaging\build-windows.bat` | `OpenAusBAS-Windows-<arch>.exe` |
+| Arch / Linux | `./packaging/build-linux.sh` | `OpenAusBAS-Linux-<arch>.tar.gz` in `~/Downloads` |
+| Omarchy / Arch, source app | `./packaging/install-omarchy.sh --release` (same as `install-linux.sh`) | source + venv in `~/.local/opt/openausbas` (or `$XDG_DATA_HOME/openausbas`) with launcher |
+| Omarchy / Arch, local binary | `./packaging/install-omarchy.sh` | builds and installs the local tarball into `~/.local/opt/openausbas` |
+| macOS | `./packaging/build-macos.sh` | `OpenAusBAS-macOS-<arch>.dmg` and `.zip` in `~/Downloads` |
+| Windows | `packaging\build-windows.bat` | `OpenAusBAS-Windows-<arch>.exe` in `~/Downloads` |
 
 The first build downloads PySide6, google-auth-oauthlib, certifi and PyInstaller (about 200 MB) and needs network access; later runs reuse the virtualenv (`~/.local/share/openausbas-build/venv` on Linux/macOS, `%LOCALAPPDATA%\OpenAusBAS-build\venv` on Windows). Direct invocation:
 
@@ -576,8 +578,8 @@ PyInstaller cannot cross-compile, so build each target on its own OS/architectur
 ### CI, OAuth secrets and releases
 
 - **CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on pushes to `master`, pull requests and manual dispatch: ruff, unit tests on Python 3.9 (Ubuntu 22.04), 3.11 and 3.13 on latest Ubuntu, demo workbook verification and README link checking.
-- **Release build** ([`.github/workflows/build.yml`](.github/workflows/build.yml)) runs on `v*` tags or manual dispatch across Windows x86_64/arm64, Linux x86_64/arm64 and macOS x86_64/arm64 runners. Before packaging it writes `open_ausbas/assets/google_oauth.json` from repository secrets `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET` (if the client ID is present), builds each artifact, and uploads it.
-- **Publishing** runs on `v*` tags after all builds succeed: it builds `OpenAusBAS-demo.qbs`, downloads every artifact, and creates the GitHub Release with the per-OS files, the demo workbook and install notes. Local builds can inject the same credentials with `OPENAUSBAS_GOOGLE_CLIENT_ID`/`OPENAUSBAS_GOOGLE_CLIENT_SECRET` or `GOOGLE_OAUTH_CLIENT_ID`/`GOOGLE_OAUTH_CLIENT_SECRET`.
+- **Release** ([`.github/workflows/build.yml`](.github/workflows/build.yml)) runs on `v*` tags as a lightweight job: it builds and verifies `OpenAusBAS-demo.qbs`, then creates or updates the GitHub Release from [`packaging/RELEASE_BODY.md`](packaging/RELEASE_BODY.md) with the demo workbook and install scripts attached. It does **not** start the OS-specific PyInstaller matrix on tag pushes.
+- **Manual OS builds** run only on `workflow_dispatch`: the matrix spans Windows x86_64/arm64, Linux x86_64/arm64 and macOS x86_64/arm64 runners. Before packaging it writes `open_ausbas/assets/google_oauth.json` from repository secrets `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET` (if the client ID is present), builds each artifact, and uploads it. Local builds can inject the same credentials with `OPENAUSBAS_GOOGLE_CLIENT_ID`/`OPENAUSBAS_GOOGLE_CLIENT_SECRET` or `GOOGLE_OAUTH_CLIENT_ID`/`GOOGLE_OAUTH_CLIENT_SECRET`.
 - **Screenshots** are reproducible with `python3 tools/make_demo.py` and `python3 tools/make_screenshots.py` using the build virtualenv (needs Chromium and `pdftoppm` for the HTML/PDF export captures; it skips them if unavailable). All README screenshots are 1400×820.
 
 ## Repo layout
@@ -599,7 +601,7 @@ open_ausbas/
   ui_update.py      non-blocking update prompt, download/install threads
   updates.py        GitHub release check, asset selection, self-installer (no Qt)
   cloud_sync.py     Google Drive appdata OAuth client and sync engine
-  certs.py          certifi-backed TLS context for packaged HTTPS
+  certs.py          certifi-backed TLS context for HTTPS
   sound.py          subtle QSoundEffect sounds with headless fallback
   theme.py          light/dark themes, 7 layouts, UI styles and metrics
   icons.py          runtime-drawn icons and QSS chevrons
@@ -610,27 +612,27 @@ open_ausbas/
   file_dialog.py    light-styled file/folder pickers
   assets/           app icon (PNG/ICO), UI sound WAVs, google_oauth.json
 OpenAusBAS.app/     macOS Info.plist/bundle metadata
-packaging/          PyInstaller builder, per-OS build scripts, Omarchy installer
+packaging/          source installers (Linux/macOS/Windows/Omarchy), RELEASE_BODY.md, PyInstaller builder and per-OS build scripts
 tools/              demo data, screenshot generator, README link checker, icon helpers
 tests/              unit tests, UI tests and demo verification
 docs/screenshots/   README screenshots (1400x820)
 rules.json          ATO rates by financial year with checked_on and source URLs
 ATO-VERIFICATION.md rule verification notes against ATO publications
-.github/workflows/  CI and release build/publish workflows
+.github/workflows/  CI and release/optional-build workflows
 ```
 
 The demo workbook uses ABN 51 824 753 556, the ATO's checksum-valid sample, because the old fictional number failed the modulus-89 check.
 
 ## Troubleshooting
 
-- **macOS says the app is damaged or the developer cannot be verified.** It is ad-hoc signed, not notarized: right-click `OpenAusBAS.app` → **Open**, or run `xattr -dr com.apple.quarantine /Applications/OpenAusBAS.app`.
-- **Windows SmartScreen blocks the `.exe`.** The executable is unsigned: choose **More info** → **Run anyway**.
-- **Linux shows no window or a Qt platform plugin error.** Try the X11 backend: `QT_QPA_PLATFORM=xcb ./OpenAusBAS`. Qt 6 may need `libxcb-cursor` on some distributions.
-- **Where did it put my file?** `~/Documents/OpenAusBAS/data/` for packaged installs, never next to the app bundle. Point `OPEN_AUS_BAS_HOME` elsewhere to keep records on another disk.
+- **macOS says Python or Command Line Tools are missing.** Run `xcode-select --install`, finish the installer, then re-run the macOS one-liner. You can also install Python 3.9+ from [python.org](https://www.python.org/downloads/macos/). Older locally built `.app` bundles may still need right-click → **Open**.
+- **Windows PowerShell cannot find Python.** Install Python 3.9+ from [python.org](https://www.python.org/downloads/windows/) (tick **Add python.exe to PATH**) or run `winget install -e --id Python.Python.3.12`, close and reopen PowerShell, then re-run the Windows one-liner. Legacy `.exe` builds from older releases may still show a SmartScreen warning.
+- **Linux shows no window or a Qt platform plugin error.** Run `~/.local/bin/OpenAusBAS` and try the X11 backend: `QT_QPA_PLATFORM=xcb ~/.local/bin/OpenAusBAS`. Qt 6 may need `libxcb-cursor` on some distributions.
+- **Where did it put my file?** `~/Documents/OpenAusBAS/data/` for the one-line source installs and packaged builds (or the checkout folder when running from a checkout). Point `OPEN_AUS_BAS_HOME` elsewhere to keep records on another disk.
 - **"No worksheet open" after deleting a worksheet.** That is expected when the last worksheet is removed: all views clear and worksheet actions become safe no-ops. Create a new worksheet in the **New** sidebar mode on the **Worksheets** page, or use **Import .qbs** in its header.
 - **"Sign in with Google is not configured in this build."** This build has no bundled OAuth credentials. Release builders should follow [Publisher setup](#google-drive-sync); end users never enter a Client ID or secret.
 - **Google Drive sync fails or TLS/certificate errors appear.** Use a current release (0.7.1+ bundles the certifi CA store), check your network/proxy and try **Sync now**. If both desktop and mobile changed, the app asks which copy to keep before replacing anything and saves the copy not kept in `backups/` as `openausbas-conflict-*.qbs` or `openausbas-remote-conflict-*.qbs`.
-- **An update could not install in place.** Running from source, a read-only folder, or a missing asset falls back to the release page; download the per-OS asset manually from [Downloads](#downloads).
+- **An update could not install in place.** The in-app updater needs a packaged OS asset; source installs (including v0.10.0) fall back to the release page. Update a source install by re-running its one-line installer from [Downloads](#downloads).
 - **A non-SQLite file renamed to `.qbs` is rejected.** The app validates the file and shows a warning instead of a traceback; import a genuine `.qbs` SQLite database.
 - **ABN shows an invalid checksum.** The field uses the modulus-89 checksum, so a typo or wrong digit is flagged. A valid checksum still does not prove the ABN is registered — use ABN Lookup for that.
 - **BAS figures look out of date.** Check the `checked_on` date in `rules.json` and the amber BAS banner; use **Check now** or update the file and verify against the ATO links in its `sources`.
@@ -669,9 +671,9 @@ The demo workbook uses ABN 51 824 753 556, the ATO's checksum-valid sample, beca
 
 **Where do the ATO rates come from?** The bundled `rules.json` records the ATO source URLs in its `sources` field for GST, superannuation guarantee and BAS rules, plus a `checked_on` date. Optional updates pull the same file from the project's GitHub `master` branch — not from a live ATO API. Re-verify each July.
 
-**Are the downloads signed?** Windows executables are unsigned; macOS builds are ad-hoc signed, not notarized. Use the first-run bypass steps in the install sections and verify the download came from the official GitHub release page. The in-app updater verifies downloaded archive sizes while downloading.
+**Are the downloads signed?** v0.10.0 publishes source install scripts rather than OS binaries: the scripts are plain text in [`packaging/`](packaging/) and always come from this GitHub repository. Older legacy `.exe`/`.dmg` builds on earlier release pages were unsigned or ad-hoc signed; the in-app updater verifies downloaded archive sizes while downloading.
 
-**How do I update?** Let the built-in updater prompt you on launch and choose **Update now**, or download the latest asset from [Downloads](#downloads) and install over the old copy. Your data lives outside the app and is preserved.
+**How do I update?** For the one-line source installs, re-run the same one-liner from [Downloads](#downloads) (optionally setting `OPENBAS_VERSION` to a new tag). Your data in `~/Documents/OpenAusBAS` (or your chosen folder) is preserved. Packaged OS builds can also use the built-in updater when a matching release asset exists.
 
 **Does it collect telemetry?** No analytics, no tracking and no telemetry of any kind.
 

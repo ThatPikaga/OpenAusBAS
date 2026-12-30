@@ -1,12 +1,13 @@
 """Where OpenAusBAS keeps its files.
 
-  <root>/              the app folder when running from source
+  <root>/              the app folder when running from a checkout
   <root>/data/         working .qbs copy OpenAusBAS opens
   <root>/backups/      timestamped backups made before the first change
   <root>/exports/      PDF / CSV / HTML output
 
-When running as a packaged app (PyInstaller sets sys.frozen), the root defaults
-to ~/Documents/OpenAusBAS so writable data stays outside the app bundle.
+When running as a packaged app (PyInstaller sets sys.frozen) or from one of the
+source-install launchers (which place a .openausbas-source-install marker), the
+root defaults to ~/Documents/OpenAusBAS so writable data stays outside the app.
 
 Override the root with the OPEN_AUS_BAS_HOME environment variable. The GUI also
 asks the user to choose a folder on first run and remembers it in a small
@@ -21,6 +22,11 @@ _ROOT = None
 
 def is_frozen():
     return bool(getattr(sys, "frozen", False))
+
+
+def is_source_install():
+    """True for installs created by packaging/install-*.sh (not a checkout)."""
+    return os.path.exists(os.path.join(resource_path(), ".openausbas-source-install"))
 
 
 def resource_path(*parts):
@@ -97,7 +103,7 @@ def root():
     if saved:
         _ROOT = saved
         return _ROOT
-    if is_frozen():
+    if is_frozen() or is_source_install():
         home = os.path.expanduser("~")
         documents = os.path.join(home, "Documents")
         base = documents if os.path.isdir(documents) else home

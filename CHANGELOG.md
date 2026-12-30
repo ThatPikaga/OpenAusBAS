@@ -1,5 +1,67 @@
 # Changelog
 
+## 0.10.0
+
+### Added
+
+- **Repeating entries with clearer dropdowns:** the Income, Expense and Wages
+  New panels now use **Repeats** (Never, Daily, Weekly, Monthly), **Repeats
+  Every** interval dropdowns (1-7 Days, Week-6 Weeks, Month-6 Months) and a
+  **Repeats Until** calendar picker. When Repeats is Never, the interval and
+  end-date fields are blank and disabled.
+- **Wage withholding types and W4 no-ABN withholding:** wages now record
+  **PAYG Tax Withheld**, **Withheld No ABN** and **Withheld Other**.
+  Withheld No ABN amounts flow into **W4** (withheld from payments with no ABN
+  quoted), PAYG Tax Withheld flows into **W2**, Withheld Other flows into
+  **W3**, and **W5** is W2 + W3 + W4.
+- **My BAS Form profiles:** a per-worksheet **My BAS Form** picker on the BAS
+  tab (Show All Options, Simpler BAS, Form A, C, D, F, U, V, W and X). Fields
+  a chosen form does not use are hidden on screen and in exports, while totals
+  still count them, and the choice is saved in the `.qbs` file.
+- **QuickBAS-style GST option cards:** Option 1 figures (G1-G11), Option 2
+  annual-report explanation, and Option 3 GST instalment fields **G21**,
+  **G22**, **G23** and **G24** with a reason-code dropdown, help dialog, Save
+  button and automatic G23 calculation when left at zero. Option 3 is read-only
+  on the Annual view.
+- **Redesigned Monthly dialog:** a QuickBAS-style month-tab dialog running
+  July to June with **GST Summary** and **PAYG Withholding** cards for the
+  selected month, an IMPORTANT note, and **Export PDF** for the monthly report.
+- **New QuickBAS-style BAS PDF:** rewritten BAS PDF layout with the business
+  header, GST, PAYG and wages columns, amounts owing/owed and payment or
+  refund sections. Fields follow **My BAS Form**, the GST option and the
+  quarter. A branded OpenAusBAS footer shows the version, print time and
+  GitHub address; the monthly PDF uses the same branding.
+- **ATO rate update progress and status:** checking the ATO rate table now
+  streams progress in a progress bar with a **Checking ATO rates...** status,
+  then shows a green **Up to Date** tick on success (with checked date) or an
+  error on failure.
+- **Distinct syringe icon for Data Health:** the Data Health tab now has a
+  syringe/medical icon in the navigation row.
+- **Desktop/mobile parity:** these BAS form profiles, GST option cards,
+  withholding types, repeating-entry controls and monthly summaries match the
+  companion mobile app's BAS workflow and `.qbs` data.
+- **One-line source installers:** `packaging/install-linux.sh`,
+  `packaging/install-macos.sh` and `packaging/install-windows.ps1` install the
+  latest OpenAusBAS source with Python/PySide6, create/update a virtual
+  environment and add a launcher/shortcut. `packaging/install-omarchy.sh
+  --release` now delegates to the Linux source installer while keeping its
+  local build workflow. Added `packaging/RELEASE_BODY.md` for releases.
+
+### Changed
+
+- **Lighter release workflow:** pushing a `v*` tag now runs only a lightweight
+  release job that builds the demo `.qbs` and publishes the release notes plus
+  install scripts, without starting the OS-specific PyInstaller build matrix.
+  OS builds remain available by manual `workflow_dispatch`.
+- **README downloads and installation:** rewritten around the per-OS one-line
+  source installers with plain-language beginner steps, environment override
+  documentation and a developer build-from-source guide. No OS-specific
+  binaries are advertised for this release.
+- **Tutorial and screenshots** updated for the BAS form picker, GST option
+  cards, W4 withholding, repeats dropdowns, monthly dialog, QuickBAS-style PDF
+  and the green ATO rate status.
+- Version bumped to 0.10.0.
+
 ## 0.9.0
 
 ### Added

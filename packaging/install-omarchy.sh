@@ -2,26 +2,26 @@
 # Install OpenAusBAS as an app on Omarchy (or any Arch desktop that reads
 # ~/.local/share/applications).
 #
-# Release install (no Python or build tools needed):
+# Source install (the normal release install; no root needed):
 #   curl -fsSL https://raw.githubusercontent.com/ThatPikaga/OpenAusBAS/master/packaging/install-omarchy.sh | sh -s -- --release
 #
-# Build-and-install from a checkout (the original behaviour):
+# The --release option now delegates to packaging/install-linux.sh, which
+# installs from the latest source with Python/PySide6 into
+# ~/.local/opt/openausbas (or $XDG_DATA_HOME/openausbas). See install-linux.sh
+# for OPENBAS_VERSION, OPENBAS_SOURCE and OPENBAS_INSTALL_DIR overrides.
+#
+# Build-and-install from a checkout (the original PyInstaller behaviour):
 #   ./packaging/install-omarchy.sh
 #
-# What it does:
-#   1. gets the Linux tarball (latest GitHub release, or a local build)
+# Build mode:
+#   1. builds the Linux tarball with packaging/build-linux.sh
 #   2. installs the binary to ~/.local/opt/openausbas
 #   3. links ~/.local/bin/OpenAusBAS (plus a legacy OpenAusBAS-Desktop link)
 #   4. writes ~/.local/share/applications/openausbas.desktop with the icon, so
 #      it shows up in the app launcher (and refreshes legacy launchers)
 #
-# Safe to re-run: the running app is replaced by an atomic rename, never
-# overwritten in place.  Existing ~/.local/opt/openausbas-desktop installs keep
+# Safe to re-run. Existing ~/.local/opt/openausbas-desktop installs keep
 # working; old launchers are migrated to the new folder.
-#
-# Test hooks:
-#   OPEN_AUS_BAS_ARCHIVE=/path/to/OpenAusBAS-Linux-x86_64.tar.gz
-#   OPEN_AUS_BAS_URL=https://example/OpenAusBAS-Linux-x86_64.tar.gz
 set -eu
 
 REPO="ThatPikaga/OpenAusBAS"
@@ -31,7 +31,7 @@ for arg in "$@"; do
         --release) MODE="release" ;;
         --build) MODE="build" ;;
         -h|--help)
-            sed -n '2,25p' "$0" 2>/dev/null || true
+            sed -n '2,32p' "$0" 2>/dev/null || true
             exit 0
             ;;
         *)
@@ -52,41 +52,42 @@ cleanup() {
 }
 trap cleanup 0 1 2 15
 
-if [ "$MODE" = "build" ]; then
-    ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-    "$ROOT/packaging/build-linux.sh"
-    TARBALL=$(ls -t "$ROOT"/dist/OpenAusBAS-Linux-*.tar.gz "$ROOT"/dist/OpenAusBAS-Desktop-Linux-*.tar.gz 2>/dev/null | head -n 1 || true)
-    if [ -z "${TARBALL:-}" ] || [ ! -f "$TARBALL" ]; then
-        echo "No dist/OpenAusBAS-Linux-*.tar.gz to install." >&2
-        exit 1
+if [ "$MODE" = "release" ]; then
+    # Keep the old archive test hook working with the source installer.
+    if [ -n "${OPEN_AUS_BAS_ARCHIVE:-}" ] && [ -z "${OPENBAS_SOURCE:-}" ]; then
+        OPENBAS_SOURCE=$OPEN_AUS_BAS_ARCHIVE
+        export OPENBAS_SOURCE
     fi
-else
-    case "$(uname -m)" in
-        x86_64|amd64) ARCH="x86_64" ;;
-        arm64|aarch64) ARCH="arm64" ;;
-        *)
-            echo "No prebuilt Linux release for $(uname -m)." >&2
-            echo "Use the checkout installer instead: ./packaging/install-omarchy.sh" >&2
-            exit 1
+    SELF_DIR=""
+    case "$0" in
+        */*)
+            SELF_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" 2>/dev/null && pwd || true)
             ;;
     esac
-    ASSET="OpenAusBAS-Linux-$ARCH.tar.gz"
-    ASSET="${OPEN_AUS_BAS_ASSET:-$ASSET}"
-    TARBALL="$work/$ASSET"
-    if [ -n "${OPEN_AUS_BAS_ARCHIVE:-}" ]; then
-        cp "$OPEN_AUS_BAS_ARCHIVE" "$TARBALL"
-    else
-        URL="${OPEN_AUS_BAS_URL:-https://github.com/$REPO/releases/latest/download/$ASSET}"
-        echo "Downloading $URL ..."
-        if command -v curl >/dev/null 2>&1; then
-            curl -fL --retry 3 -o "$TARBALL" "$URL"
-        elif command -v wget >/dev/null 2>&1; then
-            wget -O "$TARBALL" "$URL"
-        else
-            echo "curl or wget is required to download the release." >&2
-            exit 1
-        fi
+    if [ -n "$SELF_DIR" ] && [ -f "$SELF_DIR/install-linux.sh" ]; then
+        exec sh "$SELF_DIR/install-linux.sh"
     fi
+    URL="https://raw.githubusercontent.com/$REPO/master/packaging/install-linux.sh"
+    INSTALLER="$work/install-linux.sh"
+    echo "Fetching the OpenAusBAS source installer from $URL ..."
+    if command -v curl >/dev/null 2>&1; then
+        curl -fsSL --retry 3 -o "$INSTALLER" "$URL"
+    elif command -v wget >/dev/null 2>&1; then
+        wget -qO "$INSTALLER" "$URL"
+    else
+        echo "curl or wget is required to download the installer." >&2
+        exit 1
+    fi
+    sh "$INSTALLER"
+    exit $?
+fi
+
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+"$ROOT/packaging/build-linux.sh"
+TARBALL=$(ls -t "$ROOT"/dist/OpenAusBAS-Linux-*.tar.gz "$ROOT"/dist/OpenAusBAS-Desktop-Linux-*.tar.gz 2>/dev/null | head -n 1 || true)
+if [ -z "${TARBALL:-}" ] || [ ! -f "$TARBALL" ]; then
+    echo "No dist/OpenAusBAS-Linux-*.tar.gz to install." >&2
+    exit 1
 fi
 
 mkdir -p "$work/extract"
