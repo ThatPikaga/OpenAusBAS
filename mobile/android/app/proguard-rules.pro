@@ -15,6 +15,11 @@
 -keep class com.google.mlkit.vision.text.TextRecognizer** { *; }
 -keep class com.google_mlkit_text_recognition.** { *; }
 
-# Keep the Flutter embedding entry points.
--keep class io.flutter.embedding.** { *; }
+# The Flutter embedding includes optional Google Play deferred-component /
+# split-install helper classes (FlutterPlayStoreSplitApplication and
+# PlayStoreDeferredComponentManager) that reference com.google.android.play.core.
+# We do not use Google Play or deferred components, so do not keep the embedding
+# wholesale (Flutter's own proguard rules already keep plugins): R8 strips the
+# unused Play Core references, which F-Droid's APK scanner requires.
 -dontwarn io.flutter.embedding.**
+-dontwarn com.google.android.play.core.**

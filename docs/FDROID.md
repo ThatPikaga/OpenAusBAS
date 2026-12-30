@@ -269,6 +269,13 @@ CurrentVersionCode: 103
   (a proprietary service) is still offered; Nextcloud sync and all core
   bookkeeping work offline. Remove it if you drop Dropbox from the F-Droid
   flavour.
+- **No Play Core classes in the APK.** Flutter's embedding ships optional
+  Google Play deferred-component helpers (`PlayStoreDeferredComponentManager`,
+  `FlutterPlayStoreSplitApplication`) that reference `com.google.android.play.core`.
+  `mobile/android/app/proguard-rules.pro` does not blanket-keep
+  `io.flutter.embedding.**`, so R8 strips those unused helpers and the Play Core
+  references; the F-Droid APK scanner rejects any remaining
+  `com/google/android/play/core/` strings.
 - F-Droid signs the APK with its own key. Users cannot switch between the GitHub
   APK and the F-Droid APK without uninstalling first; reproducible builds are
   worth setting up before the first F-Droid release.
