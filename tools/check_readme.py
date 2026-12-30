@@ -7,7 +7,7 @@
 Verifies:
   * relative links and images resolve to real files in the repo
   * in-page anchors match a heading
-  * screenshot images are all the size the README assumes (1400x820)
+  * screenshot images are all the size the README assumes (desktop 1400x820, mobile 786x1702)
   * external URLs (shields.io badges, GitHub) answer with 2xx/3xx
 
 Exits non-zero if anything is broken. Links inside code fences are ignored.
@@ -22,6 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 README = ROOT / "README.md"
 SHOT_SIZE = (1400, 820)
+MOBILE_SHOT_SIZE = (786, 1702)
 UA = {"User-Agent": "openausbas-readme-check/1.0"}
 
 
@@ -63,6 +64,13 @@ def targets(text):
     for m in re.finditer(r'<a[^>]+href="([^"]+)"', text):
         found.append(("link", m.group(1)))
     return found
+
+
+def expected_shot_size(path):
+    rel = path.relative_to(ROOT).as_posix()
+    if rel.startswith("mobile/docs/screenshots/"):
+        return MOBILE_SHOT_SIZE
+    return SHOT_SIZE
 
 
 def png_size(path):
@@ -134,8 +142,9 @@ def main():
         elif kind == "image" and path.suffix.lower() == ".png" \
                 and path.parent.name == "screenshots":
             size = png_size(path)
-            if size != SHOT_SIZE:
-                failures.append(f"image {files_part}: {size}, expected {SHOT_SIZE}")
+            expected = expected_shot_size(path)
+            if size != expected:
+                failures.append(f"image {files_part}: {size}, expected {expected}")
 
     for line in notes:
         print("ok   ", line)

@@ -1,8 +1,12 @@
-# Google Drive backup & sync (OpenAusBAS and OpenAusBAS-Desktop)
+# Google Drive backup & sync (OpenAusBAS and OpenAusBAS Desktop)
+
+> **Monorepo note:** mobile commands and paths in this guide are relative to
+> `mobile/` in the [OpenAusBAS repository](https://github.com/ThatPikaga/OpenAusBAS).
+> Desktop paths are relative to the repository root.
 
 OpenAusBAS is local and offline by default. **Cloud backup** is optional: when
 you connect it, the mobile app (Android or web/PWA) and
-**OpenAusBAS-Desktop** share one hidden file in **your own Google Drive**, so
+**OpenAusBAS Desktop** share one hidden file in **your own Google Drive**, so
 you can move between your phone and computer without exporting and importing
 `.qbs` files by hand.
 
@@ -118,8 +122,8 @@ Create **two** OAuth clients in the same Google Cloud project:
 
 Put the Web client ID in one of these places:
 
-- **Bundled asset (default):** edit `assets/google_auth.json` in the mobile
-  repo:
+- **Bundled asset (default):** edit `mobile/assets/google_auth.json` (or
+  `assets/google_auth.json` from inside `mobile/`):
 
   ```json
   {
@@ -158,15 +162,15 @@ GOOGLE_OAUTH_CLIENT_ID="<your-web-client-id>.apps.googleusercontent.com" \
   bash tools/build-web.sh
 ```
 
-### 2.4 OpenAusBAS-Desktop (Windows, macOS, Linux)
+### 2.4 OpenAusBAS Desktop (Windows, macOS, Linux, FreeBSD)
 
 Create an OAuth client ID of type **Desktop app**. No redirect URI setup is
 needed — the desktop app uses Google's loopback (`http://localhost`) flow with
 PKCE and opens the system browser to sign in.
 
 Put the credentials in `open_ausbas/assets/google_oauth.json` in the desktop
-repo (either the compact form below or Google's downloaded installed-app JSON
-format):
+app at the repository root (either the compact form below or Google's
+downloaded installed-app JSON format):
 
 ```json
 {
@@ -250,7 +254,7 @@ the old Client ID field has been removed from Settings.
   and it is never logged. No secret is shipped for mobile/web beyond the
   public client ID.
 - **Data in your own Drive:** the synced `.qbs` file sits in your Google
-  Drive's hidden application-data folder. Only OpenAusBAS / OpenAusBAS-Desktop
+  Drive's hidden application-data folder. Only OpenAusBAS / OpenAusBAS Desktop
   (with your Google sign-in) can read it.
 - **Local by default:** the app still opens, edits and exports `.qbs` files
   with no network connection and no cloud connection. **Disconnect** removes

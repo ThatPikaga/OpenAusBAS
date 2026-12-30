@@ -1,5 +1,9 @@
 # Hosting OpenAusBAS yourself (technical notes)
 
+> **Monorepo note:** these commands and paths are relative to `mobile/` in the
+> [OpenAusBAS repository](https://github.com/ThatPikaga/OpenAusBAS). From the
+> repository root, run `cd mobile` first, or prefix paths with `mobile/`.
+
 This is the companion to `docs/WEB.md`. It is for whoever runs the computer
 that hosts the app: servers, ports, certificates, caching and updates.
 

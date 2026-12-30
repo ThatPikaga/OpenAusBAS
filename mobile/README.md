@@ -1,4 +1,7 @@
-# OpenAusBAS
+# OpenAusBAS Mobile
+
+[Main repository README](../README.md) · [Downloads](../README.md#downloads) ·
+[Desktop app](../docs/DESKTOP.md)
 
 ## Download and install
 
@@ -6,25 +9,28 @@
   Open it in Chrome on Android (menu → **Install app**) or Safari on iPhone/iPad
   (**Share → Add to Home Screen**). It works offline after the first visit and
   updates automatically when a new build is deployed.
-- **Latest release zip:** **https://github.com/ThatPikaga/OpenAusBAS.mobile/releases/latest**
-  Download the web build zip, unzip it and serve the folder, or upload it to any
-  static host. `tools/build-web.sh` also produces the same `build/web/` output
-  from source.
-- **Android build:** there is no Play Store listing. The APK is built from this
-  repository with Flutter and the Android SDK:
-  `flutter build apk --release --split-per-abi` (the arm64-v8a APK is the one
-  for modern phones). The application ID is `au.basmate.app`; Android bundles
-  ML Kit text recognition so receipt scanning works offline. Check the latest
-  GitHub release for any attached build artifacts.
-- **Companion desktop app:** [OpenAusBAS-Desktop](https://github.com/ThatPikaga/OpenAusBAS)
-  (Python/PySide6) for Windows, macOS and Linux opens the same `.qbs` files and
-  can share the optional Google Drive sync.
+- **Latest release:** **https://github.com/ThatPikaga/OpenAusBAS/releases/latest**
+  Download `OpenAusBAS-mobile-<ver>-android-<abi>.apk` for Android, or
+  `OpenAusBAS-<ver>-web.zip` for a static web build: unzip it and serve the
+  folder, or upload it to any static host. From `mobile/`,
+  `bash tools/build-web.sh` also produces the same `build/web/` output from
+  source.
+- **Android build:** there is no Play Store listing. Prebuilt APKs are attached
+  to releases (split per ABI: `arm64-v8a` for modern phones, `armeabi-v7a` for
+  older ARM devices and `x86_64` for emulators). To build locally from `mobile/`
+  with Flutter and the Android SDK:
+  `flutter build apk --release --split-per-abi`. The application ID is
+  `au.basmate.app`; Android bundles ML Kit text recognition so receipt scanning
+  works offline.
+- **Companion desktop app:** [OpenAusBAS Desktop](../README.md) (Python/PySide6)
+  for Windows, macOS, Linux and FreeBSD lives in the same repository and opens
+  the same `.qbs` files; it can share the optional Google Drive sync.
 
 <p align="center">
   <img src="assets/branding/icon.png" alt="OpenAusBAS app icon" width="128" height="128" />
 </p>
 
-[![latest release](https://img.shields.io/github/v/release/ThatPikaga/OpenAusBAS.mobile?label=release&color=0A5A46)](https://github.com/ThatPikaga/OpenAusBAS.mobile/releases/latest)
+[![latest release](https://img.shields.io/github/v/release/ThatPikaga/OpenAusBAS?label=release&color=0A5A46)](https://github.com/ThatPikaga/OpenAusBAS/releases/latest)
 [![PWA](https://img.shields.io/badge/PWA-offline--first-blue?logo=pwa)](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps)
 [![Flutter](https://img.shields.io/badge/Flutter-Android_%2B_Web-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -39,8 +45,9 @@ The app only uses the network when you explicitly check for ATO rate updates or
 when you tap **Sign in with Google** for optional Google Drive backup/sync.
 
 The hosted copy is a static GitHub Pages PWA. The Android app is built from the
-same Dart/Flutter source. The desktop companion, OpenAusBAS-Desktop, shares the
-`.qbs` format and the optional cloud-sync protocol.
+same Dart/Flutter source. The desktop companion, OpenAusBAS Desktop, lives in
+the same repository at the root and shares the `.qbs` format and the optional
+cloud-sync protocol.
 
 ### At a glance
 
@@ -85,9 +92,9 @@ System/Light/Dark appearance setting.
   </tr>
 </table>
 
-The screenshots are reproducible from the web build: `bash tools/build-web.sh`,
-serve `build/web`, and capture at a 393×851 phone viewport with the demo data
-loaded.
+The screenshots are reproducible from the web build (run from `mobile/`):
+`bash tools/build-web.sh`, serve `build/web`, and capture at a 393×851 phone
+viewport with the demo data loaded.
 
 ## Features
 
@@ -254,7 +261,7 @@ with Google**, choose your Google account and allow Drive app-data access. No
 OpenAusBAS server or account sits in the middle.
 
 - **Same account and OAuth project as desktop:** connect OpenAusBAS on the phone
-  and OpenAusBAS-Desktop with the same Google account and an OAuth client from
+  and OpenAusBAS Desktop with the same Google account and an OAuth client from
   the same Google Cloud project.
 - **Hidden shared file:** both apps use one file named `openausbas-sync.qbs`
   (`application/octet-stream`) in Google Drive's private `appDataFolder`, which
@@ -338,11 +345,11 @@ Each rate should cite its ATO source in the same commit when updated.
 ### Automatic GitHub Pages deployment
 
 The hosted PWA at **https://thatpikaga.github.io/OpenAusBAS.mobile/** is built
-and deployed by `.github/workflows/pages.yml` on every push to `master` (or a
-manual workflow dispatch). The workflow runs
-`BASE_HREF=/OpenAusBAS.mobile/ bash tools/build-web.sh`, uploads `build/web`
-and deploys to Pages. `version.json` is written from `pubspec.yaml` so running
-installs can detect a newer deployment and show the update prompt.
+and deployed by the repository's GitHub Pages workflow on every push to
+`master` (or a manual workflow dispatch). It runs
+`BASE_HREF=/OpenAusBAS.mobile/ bash tools/build-web.sh` from `mobile/`, uploads
+`build/web` and deploys to Pages. `version.json` is written from `pubspec.yaml`
+so running installs can detect a newer deployment and show the update prompt.
 
 ### Host it yourself
 
@@ -372,9 +379,14 @@ updating activates the new service worker, clears stale caches and reloads.
 
 ## Build and test
 
+The mobile app lives in `mobile/` in the
+[OpenAusBAS monorepo](https://github.com/ThatPikaga/OpenAusBAS). Run the
+commands in this guide from `mobile/` (prefix paths with `mobile/` if you run
+them from the repository root):
+
 ```bash
-git clone https://github.com/ThatPikaga/OpenAusBAS.mobile.git
-cd OpenAusBAS.mobile
+git clone https://github.com/ThatPikaga/OpenAusBAS.git
+cd OpenAusBAS/mobile
 flutter pub get
 flutter analyze
 flutter test
@@ -394,7 +406,7 @@ node tools/test-sw.mjs
 node tools/cdp_check.mjs http://localhost:8080/ /tmp/shot.png
 ```
 
-Project map:
+Project map (inside `mobile/`):
 
 ```text
 lib/
@@ -446,7 +458,8 @@ history.
 2. Keep layering: `lib/core/` stays pure Dart (no Flutter or `dart:io`), platform
    code stays behind `lib/data/platform/`, and the receipt parser must never
    throw on bad input.
-3. Run `flutter analyze`, `flutter test` and `bash tools/test-web.sh`.
+3. From `mobile/`, run `flutter analyze`, `flutter test` and
+   `bash tools/test-web.sh`.
 4. Open a pull request explaining the change; if you update a rate in
    `assets/rules.json`, cite the ATO source.
 

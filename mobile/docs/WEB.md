@@ -1,5 +1,9 @@
 # OpenAusBAS on the web (PWA) - a plain-English guide
 
+> **Monorepo note:** these commands and paths are relative to `mobile/` in the
+> [OpenAusBAS repository](https://github.com/ThatPikaga/OpenAusBAS). From the
+> repository root, run `cd mobile` first, or prefix paths with `mobile/`.
+
 This guide is for running OpenAusBAS as a **web app**: the same bookkeeping app you
 have on your phone, opened in a browser and installed to the phone's home screen
 so it looks and behaves like an app. A hosted copy is available at
@@ -59,7 +63,7 @@ Two consequences worth knowing:
 - There is no OpenAusBAS server or account: the hosted copy is static files on
   GitHub Pages, and self-hosted copies run only on your own machine.
 - It does not sync by default. Optional Google Drive sync between OpenAusBAS
-  and OpenAusBAS-Desktop is available when you tap **Sign in with Google**; see
+  and OpenAusBAS Desktop is available when you tap **Sign in with Google**; see
   [CLOUD_SYNC.md](CLOUD_SYNC.md).
 - It is not a replacement for the Android app's file system access. On the web,
   backups are downloaded/uploaded through the browser rather than written to a
@@ -254,7 +258,7 @@ A `.qbs` file is a complete copy. Treat it like your tax records: keep it
 somewhere safe, and keep it out of public cloud links you would not send to your
 accountant.
 
-Optional Google Drive backup/sync between OpenAusBAS and OpenAusBAS-Desktop
+Optional Google Drive backup/sync between OpenAusBAS and OpenAusBAS Desktop
 (one tap: **Sign in with Google**) is covered separately in
 [`docs/CLOUD_SYNC.md`](CLOUD_SYNC.md).
 
