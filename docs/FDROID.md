@@ -81,22 +81,26 @@ before submitting and confirm it reports `CurrentVersion: 0.9.0`, not `0.11.0`.
 
 ### Tag the F-Droid flavour before submitting
 
-The existing `v0.11.0` tag cannot build the F-Droid app: it predates both the
-application ID change to `au.openausbas.app` (commit
-`5ea0847e540cc78f1770965b3db6201ab59ef19a` changed it from `au.basmate.app`) and
-the F-Droid flavour (`mobile/pubspec_fdroid.yaml`, `mobile/fdroid/`, and the
-root `fastlane/` metadata are currently uncommitted/untracked). Before opening an
-`fdroiddata` merge request:
+The existing desktop `v0.11.0` tag cannot build the F-Droid app because it
+predates the F-Droid flavour and the application ID change to
+`au.openausbas.app`. The F-Droid flavour (`mobile/pubspec_fdroid.yaml`,
+`mobile/fdroid/`, root `fastlane/` metadata) and `docs/FDROID.md` are committed,
+and the mobile release tag `mobile-v0.9.0` exists at
+`9494a536691933c6f04d883199f959e1f66fe2f6`. That full commit hash is used in
+every `Builds[].commit` entry below.
 
-1. Commit the F-Droid flavour, `mobile/android` package ID change, `fastlane/`
-   metadata and `docs/FDROID.md`.
-2. Tag that commit with a mobile release tag: `git tag mobile-v0.9.0`
+For a future mobile release:
+
+1. Commit the changes and make sure `mobile/pubspec.yaml` has the new
+   version/build number.
+2. Tag that commit with a mobile release tag: `git tag mobile-vX.Y.Z`
    (root `v*` tags trigger the desktop release workflow and are ignored by
    F-Droid's update check).
 3. Put the **full commit hash** of that tag in every `Builds[].commit` entry
-   (`git rev-parse mobile-v0.9.0`), as required by the Build Metadata Reference.
+   (`git rev-parse mobile-vX.Y.Z`), as required by the Build Metadata Reference,
+   and update `CurrentVersion`/`CurrentVersionCode`.
 
-Every future mobile release needs its own `mobile-vX.Y.Z` tag; F-Droid will then
+Every mobile release needs its own `mobile-vX.Y.Z` tag; F-Droid will then
 ignore the desktop-only root tags.
 
 ## Submission checklist
@@ -117,7 +121,8 @@ Ready in this repo:
 
 - Public source code and MIT licence (`LICENSE`, `pyproject.toml`, `mobile/`).
 - Upstream metadata in `fastlane/metadata/android/en-US/`:
-  - `short_description.txt`, `full_description.txt`, `changelogs/10.txt`
+  - `short_description.txt`, `full_description.txt`, `changelogs/101.txt`–`103.txt`
+    (F-Droid's version codes; `10.txt` is the build-number changelog)
   - `images/icon.png`, `images/phoneScreenshots/1.png`–`5.png`
 - Donation link: `https://www.buymeacoffee.com/pikaga`.
 
@@ -129,8 +134,8 @@ copy the metadata below. `Categories` must be one of the names in
 the valid F-Droid category for this app is **`Finance Manager`** (there is no
 `Office` or `Finance` category).
 
-Replace `REPLACE_WITH_FULL_COMMIT_HASH_OF_TAGGED_FDROID_RELEASE` with the full
-hash from step 3 above.
+The `commit` entries below are the full hash of `mobile-v0.9.0`; for a newer
+release tag, replace them with `git rev-parse mobile-vX.Y.Z`.
 
 ```yaml
 Categories:
@@ -154,7 +159,7 @@ Repo: https://github.com/ThatPikaga/OpenAusBAS.git
 Builds:
   - versionName: '0.9.0'
     versionCode: 101
-    commit: REPLACE_WITH_FULL_COMMIT_HASH_OF_TAGGED_FDROID_RELEASE
+    commit: 9494a536691933c6f04d883199f959e1f66fe2f6
     subdir: mobile
     output: build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
     srclibs:
@@ -181,7 +186,7 @@ Builds:
 
   - versionName: '0.9.0'
     versionCode: 102
-    commit: REPLACE_WITH_FULL_COMMIT_HASH_OF_TAGGED_FDROID_RELEASE
+    commit: 9494a536691933c6f04d883199f959e1f66fe2f6
     subdir: mobile
     output: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
     srclibs:
@@ -208,7 +213,7 @@ Builds:
 
   - versionName: '0.9.0'
     versionCode: 103
-    commit: REPLACE_WITH_FULL_COMMIT_HASH_OF_TAGGED_FDROID_RELEASE
+    commit: 9494a536691933c6f04d883199f959e1f66fe2f6
     subdir: mobile
     output: build/app/outputs/flutter-apk/app-x86_64-release.apk
     srclibs:

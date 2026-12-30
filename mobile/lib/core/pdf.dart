@@ -1073,8 +1073,9 @@ void _basFooter(_Cursor c, DateTime now, String version) {
 /// is null). [form] is a key of [bas.formCodes] and picks the optional fields.
 /// [gstOptions] lists the GST options in use; the annual export can list
 /// several. [paygSet] says whether the quarter has a PAYG instalment option;
-/// null works it out from 5A. [printedAt] and [appVersion] default to now and
-/// the app version.
+/// null works it out from 5A. [g23Nil] marks an explicit varied-to-nil G23
+/// even though its value is zero. [printedAt] and [appVersion] default to now
+/// and the app version.
 Uint8List basPdfBytes({
   required String businessName,
   required String abn,
@@ -1084,6 +1085,7 @@ Uint8List basPdfBytes({
   String form = bas.defaultForm,
   List<int> gstOptions = const [1],
   bool? paygSet,
+  bool g23Nil = false,
   DateTime? printedAt,
   String? appVersion,
 }) {
@@ -1187,7 +1189,7 @@ Uint8List basPdfBytes({
         );
         c.y += _basRow;
       }
-      if (val('G23') != 0) {
+      if (val('G23') != 0 || g23Nil) {
         _basItem(
           pdf,
           _mLeft,

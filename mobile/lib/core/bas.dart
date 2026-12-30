@@ -329,6 +329,34 @@ const List<(int, String)> reasonCodes = [
 /// Share of the estimated annual GST (G22) due by the end of each quarter.
 const Map<int, double> gstPct = {1: 0.25, 2: 0.5, 3: 0.75, 4: 1.0};
 
+/// Labels where blank means "not varied" and an explicit 0 means "varied to
+/// nil". A nil variation is stored as a marker row in the existing extras
+/// table (label [nilMarkerLabel], amount 1) with the plain label row removed.
+/// No schema change: desktop reads the file and ignores unknown labels.
+const List<String> nilVariationLabels = ['T9', 'G23'];
+
+String nilMarkerLabel(String label) => '${label}_NIL';
+
+/// True when [label] was explicitly varied to nil for [quarter].
+///
+/// A marker alongside a plain label row (for example written later by the
+/// desktop app saving a blank field as 0) is not treated as nil, so an old or
+/// desktop 0 row can never silently understate tax.
+bool extraIsNil(List<Map<String, Object?>> extras, String label, int quarter) {
+  final marker = nilMarkerLabel(label);
+  var marked = false;
+  var hasValueRow = false;
+  for (final row in extras) {
+    if (asInt(row['quarter']) != quarter) continue;
+    if (row['label'] == label) {
+      hasValueRow = true;
+    } else if (row['label'] == marker && _f(row['amount']) != 0) {
+      marked = true;
+    }
+  }
+  return marked && !hasValueRow;
+}
+
 /// GST option (1, 2 or 3) stored for a quarter. Unset means option 1.
 int gstOptionFor(List<Map<String, Object?>> extras, int quarter) {
   final opt = _opt(extras, quarter, 'gst_option').round();
@@ -349,7 +377,7 @@ List<int> gstOptionsUsed(
 /// G22, else the G21 amount.
 double gstInstalment(List<Map<String, Object?>> extras, int quarter) {
   final g23 = _opt(extras, quarter, 'G23');
-  if (g23 != 0) return roundCents(g23);
+  if (extraIsNil(extras, 'G23', quarter) || g23 != 0) return roundCents(g23);
   if (_opt(extras, quarter, 'G22') != 0) return autoG23(extras, quarter);
   return roundCents(_opt(extras, quarter, 'G21'));
 }
@@ -368,6 +396,7 @@ double autoG23(List<Map<String, Object?>> extras, int quarter) {
 
 /// True when a PAYG tax instalment option (5A or T-values) is set for a quarter.
 bool paygOptionSet(List<Map<String, Object?>> extras, int quarter) =>
+    extraIsNil(extras, 'T9', quarter) ||
     ['5A', 'T1', 'T7', 'T8', 'T9', 'T11'].any(
       (label) => _opt(extras, quarter, label) != 0,
     );
@@ -587,7 +616,9 @@ Map<String, double> _computeQuarter({
       final t1 = _opt(extras, quarter, 'T1');
       final t2 = _opt(extras, quarter, 'T2');
       final t3 = _opt(extras, quarter, 'T3');
-      if (t9 != 0) {
+      if (extraIsNil(extras, 'T9', quarter)) {
+        value = 0;
+      } else if (t9 != 0) {
         value = t9;
       } else if (t8 != 0) {
         value = t8;
@@ -608,7 +639,9 @@ Map<String, double> _computeQuarter({
   if (_opt(extras, quarter, 'gst_option') == 3) {
     out['1A'] = gstInstalment(extras, quarter);
     out['1B'] = 0;
-    if (_opt(extras, quarter, 'G23') == 0 && _opt(extras, quarter, 'G22') != 0) {
+    if (!extraIsNil(extras, 'G23', quarter) &&
+        _opt(extras, quarter, 'G23') == 0 &&
+        _opt(extras, quarter, 'G22') != 0) {
       out['G23'] = autoG23(extras, quarter);
     }
   }

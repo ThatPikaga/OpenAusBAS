@@ -318,9 +318,10 @@ class BasGstCard extends StatelessWidget {
 String _option3Signature(AppController c) {
   final q = c.selectedQuarter;
   if (q == 0) return 'annual';
-  return ['G21', 'G22', 'G23', 'G24']
-      .map((label) => c.extraValue(label, q))
-      .join('|');
+  return [
+    for (final label in ['G21', 'G22', 'G23', 'G24'])
+      '${c.extraValue(label, q)}${bas.extraIsNil(c.extras, label, q) ? '!' : ''}',
+  ].join('|');
 }
 
 /// Option 2: the annual report explanation that replaces G1 to G11.
@@ -391,7 +392,11 @@ class _BasOption3BlockState extends State<BasOption3Block> {
 
     _g21 = TextEditingController(text: _annual ? '' : text('G21'));
     _g22 = TextEditingController(text: _annual ? '' : text('G22'));
-    _g23 = TextEditingController(text: _annual ? '' : text('G23'));
+    _g23 = TextEditingController(
+      text: _annual
+          ? ''
+          : (bas.extraIsNil(c.extras, 'G23', q) ? '0' : text('G23')),
+    );
     _reason = _annual ? 0 : c.extraValue('G24', q).round();
   }
 
@@ -420,13 +425,17 @@ class _BasOption3BlockState extends State<BasOption3Block> {
   Future<void> _save() async {
     final g21 = roundCents(_num(_g21));
     final g22 = roundCents(_num(_g22));
-    final g23 = roundCents(_num(_g23));
+    final g23Parsed = parseAmount(_g23.text);
+    final g23 = roundCents(g23Parsed ?? 0);
+    final g23Nil =
+        g23Parsed != null && _g23.text.trim().isNotEmpty && g23 == 0;
     final q = _quarter;
     await guardAction(context, () async {
       widget.controller.saveExtras(q, {
         'G21': g21,
         'G22': g22,
         'G23': g23,
+        bas.nilMarkerLabel('G23'): g23Nil ? 1.0 : 0.0,
         'G24': _reason.toDouble(),
       });
     });
@@ -462,11 +471,15 @@ class _BasOption3BlockState extends State<BasOption3Block> {
     final g21 = _num(_g21);
     final g22 = _num(_g22);
     final g23 = _num(_g23);
+    final g23Nil =
+        parseAmount(_g23.text) != null &&
+        _g23.text.trim().isNotEmpty &&
+        roundCents(g23) == 0;
     final notes = <String>[
-      if (g21 != 0 && (g22 != 0 || g23 != 0))
+      if (g21 != 0 && (g22 != 0 || g23 != 0 || g23Nil))
         'G21 and G22 or G23 are both set. G21 is not used when G23 or G22 '
             'is set.',
-      if (g23 == 0 && g22 != 0)
+      if (!g23Nil && g23 == 0 && g22 != 0)
         'Varied amount is worked out from G22: ${money(_autoFor(g22))}',
     ];
 

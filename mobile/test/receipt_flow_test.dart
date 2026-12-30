@@ -147,6 +147,24 @@ EFTPOS               54.50
     expect(again.suggestion.confidence, greaterThan(0.7));
   });
 
+  test('a corrected receipt GST is stored and claimed at 1B', () {
+    controller.addExpenseFromReceipt(
+      ReceiptDecision(
+        category: 'Tools & Consumables',
+        expenseType: ExpenseTypes.nonCapital,
+        date: DateTime(2026, 8, 16),
+        amount: 55,
+        gst: 2,
+      ),
+      merchant: 'Mixed Receipt',
+    );
+    final row = controller.expenses.single;
+    expect(row['gst'], 2.0);
+    expect(row['nett_gst'], 53.0);
+    controller.setQuarter(1);
+    expect(controller.basValues['1B'], closeTo(2, 0.01));
+  });
+
   test('input-taxed purchases claim no GST', () {
     controller.addExpenseFromReceipt(
       ReceiptDecision(

@@ -189,4 +189,111 @@ void main() {
     expect(db.transactions(copy, 'categories'), hasLength(1));
     expect(db.transactions(copy, 'income'), isEmpty);
   });
+
+  test('a receipt GST override is stored and survives an unrelated edit', () {
+    final id = db.addTransaction(ws, 'expenses', {
+      'entry_date': '2024-01-02',
+      'expense_category': 'Mixed',
+      'expense_type': 'Non-Capital Expense',
+      'amount': 55.0,
+      'business_use': 50,
+      'gst_override': 2.0,
+    });
+    Map<String, Object?> row() =>
+        db.transactions(ws, 'expenses').firstWhere((r) => r['id'] == id);
+    expect(row()['gst'], 2.0);
+    expect(row()['nett_gst'], 53.0);
+    expect(row()['business_use'], 50);
+    expect(row()['business_amount'], 27.5);
+    expect(row().containsKey('gst_override'), isFalse);
+
+    // Editing the notes (as the editor sends every field, unchanged) keeps it.
+    db.updateTransaction(ws, 'expenses', id, {
+      'entry_date': '2024-01-02',
+      'expense_category': 'Mixed',
+      'expense_type': 'Non-Capital Expense',
+      'amount': 55.0,
+      'business_use': 50,
+      'notes': 'edited',
+    });
+    expect(row()['gst'], 2.0);
+    expect(row()['nett_gst'], 53.0);
+    expect(row()['notes'], 'edited');
+
+    // Batch edit sends only the changed fields.
+    db.updateTransaction(ws, 'expenses', id, {'notes': 'batch'});
+    expect(row()['gst'], 2.0);
+    expect(row()['nett_gst'], 53.0);
+
+    // Changing the amount or type recomputes the derived GST.
+    db.updateTransaction(ws, 'expenses', id, {'amount': 110.0});
+    expect(row()['gst'], 10.0);
+    expect(row()['nett_gst'], 100.0);
+  });
+
+  test('a GST override is clamped and ignored without a GST credit', () {
+    int add(double amount, Object? override, String type) =>
+        db.addTransaction(ws, 'expenses', {
+          'entry_date': '2024-01-03',
+          'expense_category': 'Mixed',
+          'expense_type': type,
+          'amount': amount,
+          'business_use': 100,
+          'gst_override': override,
+        });
+    final over = add(55.0, 20.0, 'Non-Capital Expense');
+    final negative = add(55.0, -1.0, 'Non-Capital Expense');
+    final free = add(55.0, 2.0, 'GST-Free Expense');
+    Map<String, Object?> row(int id) =>
+        db.transactions(ws, 'expenses').firstWhere((r) => r['id'] == id);
+    expect(row(over)['gst'], 5.0);
+    expect(row(over)['nett_gst'], 50.0);
+    expect(row(negative)['gst'], 0.0);
+    expect(row(negative)['nett_gst'], 55.0);
+    expect(row(free)['gst'], 0.0);
+  });
+
+  test('clearing an extra removes the row', () {
+    db.setExtra(ws, 'G23', 1, 450.0);
+    expect(db.extraAmount(ws, 'G23', 1), 450.0);
+    db.setExtra(ws, 'G23', 1, 0.0);
+    expect(db.extraAmount(ws, 'G23', 1), 0.0);
+    expect(
+      db.transactions(ws, 'extras').where((r) => r['label'] == 'G23'),
+      isEmpty,
+    );
+  });
+
+  test('rejects a SQLite file that fails the integrity check', () {
+    final path = '${tmp.path}/corrupt.qbs';
+    final other = QbsDatabase.open(
+      path,
+      readOnly: false,
+      backupsDir: backups,
+      fs: fs,
+    );
+    final w = other.createWorksheet(
+      businessName: 'Corrupt',
+      taxYear: 2024,
+    );
+    for (var i = 0; i < 100; i++) {
+      other.addTransaction(w, 'income', {
+        'entry_date': '2024-01-0${(i % 9) + 1}',
+        'income_type': 'Income with GST',
+        'amount': 100.0 + i,
+      });
+    }
+    other.close();
+    final bytes = File(path).readAsBytesSync();
+    expect(bytes.length, greaterThan(8192));
+    // Corrupt the first freeblock pointer of page 2: SQLite still opens the
+    // file, but quick_check reports "free space corruption" instead of ok.
+    final corrupt = bytes.toList();
+    corrupt[4097] = 0xFF;
+    File(path).writeAsBytesSync(corrupt);
+    expect(
+      () => QbsDatabase.open(path, backupsDir: backups, fs: fs),
+      throwsA(isA<InvalidQbsException>()),
+    );
+  });
 }

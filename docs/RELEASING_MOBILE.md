@@ -26,10 +26,13 @@ F-Droid metadata and build recipe details see [`FDROID.md`](FDROID.md).
 
 1. **Bump the mobile version** in `mobile/pubspec.yaml` (`version: X.Y.Z+N`,
    where `N` is the Android versionCode base). Never reuse an `N`.
-2. **Add the F-Droid/Fastlane changelog** at
-   `fastlane/metadata/android/en-US/changelogs/N.txt` (same `N` as the build
-   number). Update `short_description.txt`, `full_description.txt` and
-   screenshots if the app changed visibly.
+2. **Add the F-Droid/Fastlane changelogs**. F-Droid matches the APK
+   version codes produced by `VercodeOperation` (`N * 10 + 1/2/3`), so for
+   build number `N` add `fastlane/metadata/android/en-US/changelogs/N01.txt`,
+   `N02.txt` and `N03.txt` (for `N=10`: `101.txt`, `102.txt`, `103.txt`); also
+   keep `N.txt` (e.g. `10.txt`) for the build number. Keep the notes accurate
+   for the F-Droid flavour (no Google Drive). Update `short_description.txt`,
+   `full_description.txt` and screenshots if the app changed visibly.
 3. **Run tests** (`flutter test` in `mobile/`, Python tests at the root as
    relevant) and commit/push to `master`.
 4. **Web PWA**: push to `master` touching `mobile/**` deploys to

@@ -85,6 +85,21 @@ void main() {
       expect(found.first.expectedNext, DateTime(2026, 10, 4));
     });
 
+    test('keeps the calendar day across the April DST change', () {
+      final rows = [
+        expense('2025-02-01', 55, category: 'Software Subscriptions',
+            notes: 'Xero'),
+        expense('2025-03-03', 55, category: 'Software Subscriptions',
+            notes: 'Xero'),
+        expense('2025-04-02', 55, category: 'Software Subscriptions',
+            notes: 'Xero'),
+      ];
+      final found = findRecurringExpenses(rows);
+      expect(found, hasLength(1));
+      expect(found.first.cadence, 'monthly');
+      expect(found.first.expectedNext, DateTime(2025, 5, 2));
+    });
+
     test('ignores one-offs and irregular spending', () {
       final rows = [
         expense('2026-07-01', 100, notes: 'A'),

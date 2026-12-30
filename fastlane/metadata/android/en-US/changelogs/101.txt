@@ -1,0 +1,1 @@
+OpenAusBAS Mobile 0.9.0 (build 10): redesigned BAS screen leading with the amount to pay or refund, quieter cards, combined reporting option and BAS form row, updated tutorial, and optional Dropbox or Nextcloud cloud backup.

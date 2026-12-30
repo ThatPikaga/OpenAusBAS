@@ -5,6 +5,10 @@
 /// from assets to the app's documents directory on first use.
 library;
 
+// The pure helpers live in ocr_fallback.dart so they can run in a VM test;
+// they are deliberately shared by the real engines.
+// ignore_for_file: invalid_use_of_visible_for_testing_member
+
 import 'dart:io';
 import 'dart:math' as math;
 

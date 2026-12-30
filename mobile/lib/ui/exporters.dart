@@ -143,6 +143,7 @@ Future<void> shareBasPdfFile(AppController controller) async {
     form: bas.formFor(extras),
     gstOptions: bas.gstOptionsUsed(extras, quarter: quarter),
     paygSet: quarter == null ? true : bas.paygOptionSet(extras, quarter),
+    g23Nil: quarter != null && bas.extraIsNil(extras, 'G23', quarter),
   );
   await _deliverPdf(
     controller,

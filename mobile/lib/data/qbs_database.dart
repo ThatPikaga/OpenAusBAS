@@ -135,7 +135,15 @@ class QbsDatabase {
         path,
         mode: readOnly ? OpenMode.readOnly : OpenMode.readWriteCreate,
       );
-      db.select('PRAGMA quick_check').first;
+      final check = db.select('PRAGMA quick_check');
+      final verdict = check.isEmpty
+          ? ''
+          : (check.first.values.first ?? '').toString();
+      if (verdict.toLowerCase() != 'ok') {
+        throw InvalidQbsException(
+          '$path failed SQLite integrity check${verdict.isEmpty ? '' : ' — $verdict'}',
+        );
+      }
       try {
         db.execute('PRAGMA trusted_schema=OFF');
       } catch (_) {
@@ -148,6 +156,9 @@ class QbsDatabase {
         instance._initSchema();
       }
       return instance;
+    } on InvalidQbsException {
+      db?.close();
+      rethrow;
     } on SqliteException catch (e) {
       db?.close();
       throw InvalidQbsException(
@@ -461,6 +472,7 @@ class QbsDatabase {
     _ensureWritable();
     final table = _table(ws, kind);
     final d = Map<String, Object?>.from(data);
+    final override = d.remove('gst_override');
     final rate = _gstRate(ws);
     if (kind == 'income') {
       final derived = deriveIncome(
@@ -472,16 +484,23 @@ class QbsDatabase {
       d['gst'] = derived.gst;
       d.putIfAbsent('notes', () => '');
     } else if (kind == 'expenses') {
+      final amount = asDouble(d['amount']);
+      final type = d['expense_type']?.toString();
       final derived = deriveExpense(
-        asDouble(d['amount']),
+        amount,
         d['business_use'],
-        d['expense_type']?.toString(),
+        type,
         gstRate: rate,
       );
+      var gst = derived.gst;
+      if (override != null && !ExpenseTypes.noGstCredit(type)) {
+        final maxGst = roundCents(amount * rate / (1 + rate));
+        gst = roundCents(asDouble(override)).clamp(0.0, maxGst).toDouble();
+      }
       d['business_use'] = derived.businessUse;
       d['business_amount'] = derived.businessAmount;
-      d['nett_gst'] = derived.nettGst;
-      d['gst'] = derived.gst;
+      d['nett_gst'] = roundCents(amount - gst);
+      d['gst'] = gst;
       d.putIfAbsent('notes', () => '');
     } else if (kind == 'wages') {
       d.putIfAbsent('notes', () => '');
@@ -507,7 +526,7 @@ class QbsDatabase {
     }
     merged.addAll(data);
 
-    final payload = Map<String, Object?>.from(data);
+    final payload = Map<String, Object?>.from(data)..remove('gst_override');
     final rate = _gstRate(ws);
     if (kind == 'income') {
       final derived = deriveIncome(
@@ -518,16 +537,25 @@ class QbsDatabase {
       payload['nett_gst'] = derived.nettGst;
       payload['gst'] = derived.gst;
     } else if (kind == 'expenses') {
+      final amount = asDouble(merged['amount']);
+      final type = merged['expense_type']?.toString();
       final derived = deriveExpense(
-        asDouble(merged['amount']),
+        amount,
         merged['business_use'],
-        merged['expense_type']?.toString(),
+        type,
         gstRate: rate,
       );
+      final changed =
+          (asDouble(row['amount']) - amount).abs() > 0.000001 ||
+          (row['expense_type'] ?? '').toString() != (type ?? '') ||
+          (asDouble(row['business_use'], 100) - derived.businessUse).abs() >
+              0.000001;
       payload['business_use'] = derived.businessUse;
       payload['business_amount'] = derived.businessAmount;
-      payload['nett_gst'] = derived.nettGst;
-      payload['gst'] = derived.gst;
+      if (changed) {
+        payload['nett_gst'] = derived.nettGst;
+        payload['gst'] = derived.gst;
+      }
     }
     _update(table, rowId, payload);
   }
@@ -609,6 +637,8 @@ class QbsDatabase {
     return updated;
   }
 
+  /// Stores an extra amount. Zero clears the row rather than saving a 0 row,
+  /// so a blank field stays absent from the file.
   void setExtra(Worksheet ws, String label, int quarter, double amount) {
     _ensureWritable();
     final table = _table(ws, 'extras');
@@ -616,6 +646,15 @@ class QbsDatabase {
       'SELECT id FROM "$table" WHERE label = ? AND quarter = ?',
       [label, quarter],
     );
+    if (amount == 0) {
+      if (existing.isNotEmpty) {
+        _db.execute(
+          'DELETE FROM "$table" WHERE label = ? AND quarter = ?',
+          [label, quarter],
+        );
+      }
+      return;
+    }
     if (existing.isNotEmpty) {
       _db.execute('UPDATE "$table" SET amount = ? WHERE id = ?', [
         amount,

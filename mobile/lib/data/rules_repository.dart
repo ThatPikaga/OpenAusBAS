@@ -18,7 +18,7 @@ class RulesRepository {
   final AppPaths paths;
   final http.Client? _client;
 
-  RulesRepository(this.paths, {http.Client? client}) : _client = client;
+  RulesRepository(this.paths, {this._client});
 
   Future<AtoRules> load() async {
     AtoRules? best;

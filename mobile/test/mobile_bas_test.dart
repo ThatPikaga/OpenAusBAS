@@ -304,4 +304,73 @@ void main() {
     expect(controller.extraValue('T8', 1), 800);
     expect(controller.basValues['5A'], 800);
   });
+
+  testWidgets('option 3 G23 of 0 is a nil variation, blank clears it', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    controller.setQuarter(1);
+    controller.saveExtras(1, {'gst_option': 3, 'G22': 2000});
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const Key('opt3-g23')));
+    await tester.enterText(find.byKey(const Key('opt3-g23')), '0');
+    await tester.ensureVisible(find.byKey(const Key('opt3-save')));
+    await tester.tap(find.byKey(const Key('opt3-save')));
+    await tester.pumpAndSettle();
+
+    expect(bas.extraIsNil(controller.extras, 'G23', 1), isTrue);
+    expect(controller.basValues['1A'], 0);
+    expect(controller.basValues['G23'], 0);
+
+    await tester.ensureVisible(find.byKey(const Key('opt3-g23')));
+    expect(
+      tester.widget<TextField>(find.byKey(const Key('opt3-g23'))).controller!.text,
+      '0',
+    );
+    await tester.enterText(find.byKey(const Key('opt3-g23')), '');
+    await tester.ensureVisible(find.byKey(const Key('opt3-save')));
+    await tester.tap(find.byKey(const Key('opt3-save')));
+    await tester.pumpAndSettle();
+
+    expect(bas.extraIsNil(controller.extras, 'G23', 1), isFalse);
+    expect(controller.basValues['1A'], 500);
+  });
+
+  testWidgets('PAYG T9 of 0 is a nil variation, blank clears it', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    controller.setQuarter(1);
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('PAYG income tax instalment'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('PAYG income tax instalment'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('pay-t7')), '1000');
+    await tester.enterText(find.byKey(const Key('pay-t8')), '800');
+    await tester.enterText(find.byKey(const Key('pay-t9')), '0');
+    await tester.tap(find.byKey(const Key('sheet-save')));
+    await tester.pumpAndSettle();
+
+    expect(bas.extraIsNil(controller.extras, 'T9', 1), isTrue);
+    expect(controller.basValues['5A'], 0);
+
+    await tester.ensureVisible(find.text('PAYG income tax instalment').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('PAYG income tax instalment').first);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(find.byKey(const Key('pay-t9'))).controller!.text,
+      '0',
+    );
+    await tester.enterText(find.byKey(const Key('pay-t9')), '');
+    await tester.tap(find.byKey(const Key('sheet-save')));
+    await tester.pumpAndSettle();
+
+    expect(bas.extraIsNil(controller.extras, 'T9', 1), isFalse);
+    expect(controller.extraValue('T9', 1), 0);
+    expect(controller.basValues['5A'], 800);
+  });
 }

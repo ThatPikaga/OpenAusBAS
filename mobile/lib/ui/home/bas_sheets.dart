@@ -88,7 +88,14 @@ class _AmountEditorState extends State<_AmountEditor> {
   void initState() {
     super.initState();
     final current = widget.controller.extraValue(widget.label, widget.quarter);
-    _text = TextEditingController(text: current == 0 ? '' : decimal(current));
+    final nil = bas.extraIsNil(
+      widget.controller.extras,
+      widget.label,
+      widget.quarter,
+    );
+    _text = TextEditingController(
+      text: nil ? '0' : (current == 0 ? '' : decimal(current)),
+    );
   }
 
   @override
@@ -104,10 +111,14 @@ class _AmountEditorState extends State<_AmountEditor> {
       setState(() => _error = 'Enter an amount of zero or more.');
       return;
     }
+    final rounded = roundCents(value);
+    final values = <String, double>{widget.label: rounded};
+    if (bas.nilVariationLabels.contains(widget.label)) {
+      values[bas.nilMarkerLabel(widget.label)] =
+          raw.isNotEmpty && rounded == 0 ? 1.0 : 0.0;
+    }
     try {
-      widget.controller.saveExtras(widget.quarter, {
-        widget.label: roundCents(value),
-      });
+      widget.controller.saveExtras(widget.quarter, values);
     } catch (error) {
       setState(() => _error = error.toString());
       return;
@@ -146,7 +157,10 @@ class _AmountEditorState extends State<_AmountEditor> {
         ),
         const SizedBox(height: 10),
         Text(
-          'Saved for this quarter only. Enter 0 to clear it.',
+          bas.nilVariationLabels.contains(widget.label)
+              ? 'Saved for this quarter only. Leave blank to clear it; '
+                  'enter 0 for nil.'
+              : 'Saved for this quarter only. Enter 0 to clear it.',
           style: context.text.bodySmall!.copyWith(fontSize: 11.5),
         ),
         if (_error != null) ...[
@@ -196,7 +210,9 @@ class _PaygSettingsState extends State<_PaygSettings> {
 
     _t7 = TextEditingController(text: text('T7'));
     _t8 = TextEditingController(text: text('T8'));
-    _t9 = TextEditingController(text: text('T9'));
+    _t9 = TextEditingController(
+      text: bas.extraIsNil(c.extras, 'T9', q) ? '0' : text('T9'),
+    );
     _t4 = TextEditingController(
       text: c.extraValue('T4', q) == 0
           ? ''
@@ -230,10 +246,12 @@ class _PaygSettingsState extends State<_PaygSettings> {
       return;
     }
     final t4 = int.tryParse(_t4.text.trim()) ?? 0;
+    final t9Text = _t9.text.trim();
     final values = <String, double>{
       'T7': t7,
       'T8': t8,
       'T9': t9,
+      'T9_NIL': t9Text.isNotEmpty && t9 == 0 ? 1.0 : 0.0,
       'T4': t4.toDouble(),
       // A direct 5A amount is replaced by these settings, as on desktop.
       if (_direct5a != 0) '5A': 0,

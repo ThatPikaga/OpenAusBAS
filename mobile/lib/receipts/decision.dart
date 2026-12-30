@@ -56,6 +56,10 @@ class ReceiptDecision {
   final int businessUse;
   final String notes;
 
+  /// GST the person corrected on the review screen, or null when the derived
+  /// 1/11th (or no GST credit for the expense type) should be used.
+  final double? gst;
+
   /// False when the person removed the photo before saving.
   final bool attachImage;
 
@@ -69,6 +73,7 @@ class ReceiptDecision {
     required this.amount,
     this.businessUse = 100,
     this.notes = '',
+    this.gst,
     this.attachImage = true,
     this.allowDuplicate = false,
   });

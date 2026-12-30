@@ -94,14 +94,24 @@ class IoFs implements AppFs {
 
   @override
   void writeBytes(String path, Uint8List bytes) {
-    final file = _file(path);
     try {
-      if (!file.parent.existsSync()) {
-        file.parent.createSync(recursive: true);
-      }
-      file.writeAsBytesSync(bytes, flush: true);
+      _replace(path, (temp) => temp.writeAsBytesSync(bytes, flush: true));
     } on FileSystemException catch (error) {
       throw FsException('$path could not be written (${error.osError?.message ?? error.message})');
+    }
+  }
+
+  /// Fills a sibling temp file, then renames it over [path], so a crash or a
+  /// full disk can never leave the target half written.
+  void _replace(String path, void Function(File temp) fill) {
+    final target = _file(path);
+    if (!target.parent.existsSync()) target.parent.createSync(recursive: true);
+    final temp = _file('$path.${DateTime.now().microsecondsSinceEpoch}.tmp');
+    try {
+      fill(temp);
+      temp.renameSync(target.path);
+    } finally {
+      if (temp.existsSync()) temp.deleteSync();
     }
   }
 
@@ -145,11 +155,8 @@ class IoFs implements AppFs {
 
   @override
   void copy(String from, String to) {
-    final source = _file(from);
-    final target = _file(to);
     try {
-      if (!target.parent.existsSync()) target.parent.createSync(recursive: true);
-      source.copySync(target.path);
+      _replace(to, (temp) => _file(from).copySync(temp.path));
     } on FileSystemException catch (error) {
       throw FsException('$from could not be copied (${error.osError?.message ?? error.message})');
     }

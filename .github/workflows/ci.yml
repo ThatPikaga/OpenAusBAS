@@ -55,4 +55,22 @@ jobs:
           cache: true
           cache-dependency-path: mobile/pubspec.lock
       - run: flutter pub get
+      - run: flutter analyze
       - run: flutter test
+      - name: Analyze F-Droid flavour (staged copy)
+        run: |
+          STAGE="$RUNNER_TEMP/fdroid-mobile"
+          rm -rf "$STAGE"
+          mkdir -p "$STAGE"
+          tar -C . \
+            --exclude='./build' \
+            --exclude='./.dart_tool' \
+            --exclude='./linux/flutter/ephemeral' \
+            --exclude='./android/.gradle' \
+            -cf - . | tar -C "$STAGE" -xf -
+          cp pubspec_fdroid.yaml "$STAGE/pubspec.yaml"
+          cp fdroid/google_drive_auth.dart "$STAGE/lib/services/google_drive_auth.dart"
+          cp fdroid/ocr_android.dart "$STAGE/lib/receipts/ocr/ocr_android.dart"
+          cd "$STAGE"
+          flutter pub get
+          flutter analyze

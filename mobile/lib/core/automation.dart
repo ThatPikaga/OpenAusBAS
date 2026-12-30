@@ -182,7 +182,9 @@ List<RecurringExpense> findRecurringExpenses(
       'monthly' => 30,
       _ => 0,
     };
-    final expected = period == 0 ? null : last.add(Duration(days: period));
+    final expected = period == 0
+        ? null
+        : DateTime(last.year, last.month, last.day + period);
     out.add(RecurringExpense(
       category: entry.key.split('|').first,
       merchant: rows.first.notes,

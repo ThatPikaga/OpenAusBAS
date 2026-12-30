@@ -63,7 +63,9 @@ class _ExtrasSheetState extends State<_ExtrasSheet> {
     _quarter = quarter;
     for (final label in _allExtraLabels) {
       final value = widget.controller.extraValue(label, quarter);
-      _fields[label]!.text = value == 0 ? '' : decimal(value);
+      final nil = extraIsNil(widget.controller.extras, label, quarter);
+      _fields[label]!.text =
+          nil ? '0' : (value == 0 ? '' : decimal(value));
     }
     final option = widget.controller.extraValue('gst_option', quarter).round();
     _gstOption = option == 2 || option == 3 ? option : 1;
@@ -89,13 +91,19 @@ class _ExtrasSheetState extends State<_ExtrasSheet> {
   void _save() {
     final values = <String, double>{};
     for (final label in _allExtraLabels) {
+      final raw = _fields[label]!.text.trim();
       final value = _value(label);
       if (value == null || value < 0) {
         setState(() => _error =
             'Check ${basLabels[label] ?? label}: enter an amount of zero or more.');
         return;
       }
-      values[label] = roundCents(value);
+      final rounded = roundCents(value);
+      values[label] = rounded;
+      if (nilVariationLabels.contains(label)) {
+        values[nilMarkerLabel(label)] =
+            raw.isNotEmpty && rounded == 0 ? 1.0 : 0.0;
+      }
     }
     values['gst_option'] = _gstOption.toDouble();
     try {

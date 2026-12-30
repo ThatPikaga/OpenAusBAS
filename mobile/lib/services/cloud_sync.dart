@@ -303,6 +303,34 @@ typedef DropboxTokenCallback =
       DateTime? expiresAt,
     );
 
+const Duration _requestTimeout = Duration(seconds: 60);
+const int _uploadBytesPerSecond = 20 * 1024;
+
+/// Send timeout for a request body: the base timeout plus time to upload the
+/// body at a slow 20 KB/s uplink, so a large ledger on a slow link still works.
+Duration _sendTimeout(Duration base, int? bodyBytes) {
+  if (bodyBytes == null || bodyBytes <= 0) return base;
+  return base +
+      Duration(
+        milliseconds: (bodyBytes * 1000 / _uploadBytesPerSecond).ceil(),
+      );
+}
+
+/// Reads the body, giving up if the server goes quiet for [idle]. An idle
+/// limit rather than a total one, so a large ledger on a slow link still works.
+Future<http.Response> _readResponse(
+  http.StreamedResponse streamed,
+  Duration idle,
+) async {
+  final bytes = await http.ByteStream(streamed.stream.timeout(idle)).toBytes();
+  return http.Response.bytes(
+    bytes,
+    streamed.statusCode,
+    headers: streamed.headers,
+    request: streamed.request,
+  );
+}
+
 /// Dropbox API v2 client with PKCE/refresh-token support.
 class DropboxClient implements CloudDrive {
   static final Uri _tokenUri = Uri.parse(
@@ -316,21 +344,20 @@ class DropboxClient implements CloudDrive {
   final String appKey;
   final http.Client _http;
   final DropboxTokenCallback? onTokensChanged;
+  final Duration timeout;
   String _accessToken;
   String _refreshToken;
   DateTime? _expiresAt;
 
   DropboxClient({
     required this.appKey,
-    required String accessToken,
-    required String refreshToken,
-    DateTime? expiresAt,
+    required this._accessToken,
+    required this._refreshToken,
+    this._expiresAt,
     http.Client? httpClient,
     this.onTokensChanged,
-  }) : _accessToken = accessToken,
-       _refreshToken = refreshToken,
-       _expiresAt = expiresAt,
-       _http = httpClient ?? http.Client();
+    this.timeout = _requestTimeout,
+  }) : _http = httpClient ?? http.Client();
 
   Future<void> _ensureToken({bool force = false}) async {
     final expires = _expiresAt;
@@ -402,10 +429,10 @@ class DropboxClient implements CloudDrive {
     try {
       final request = http.Request(method, uri)..headers.addAll(merged);
       if (body != null) request.bodyBytes = body;
-      final streamed = await _http
-          .send(request)
-          .timeout(const Duration(seconds: 60));
-      response = await http.Response.fromStream(streamed);
+      final streamed = await _http.send(request).timeout(
+        _sendTimeout(timeout, body?.length),
+      );
+      response = await _readResponse(streamed, timeout);
     } on TimeoutException {
       throw const CloudSyncException('Dropbox request timed out.');
     } catch (error) {
@@ -563,14 +590,25 @@ class NextcloudClient implements CloudDrive {
   final String serverUrl;
   final String username;
   final String password;
+  final Duration timeout;
 
   NextcloudClient({
     required String serverUrl,
     required this.username,
     required this.password,
     http.Client? httpClient,
+    this.timeout = _requestTimeout,
   }) : serverUrl = normalizeServer(serverUrl),
-       _http = httpClient ?? http.Client();
+       _http = httpClient ?? http.Client() {
+    // Basic auth over plain HTTP would send the password in clear text.
+    final scheme = Uri.tryParse(this.serverUrl)?.scheme;
+    if (this.serverUrl.isNotEmpty && scheme != 'https') {
+      throw const CloudSyncException(
+        'Use https://... for the Nextcloud server. '
+        'Other addresses would send your password unencrypted.',
+      );
+    }
+  }
 
   static String normalizeServer(String value) {
     var text = value.trim();
@@ -619,10 +657,10 @@ class NextcloudClient implements CloudDrive {
       final request = http.Request(method, uri)
         ..headers.addAll(_headers(headers));
       if (body != null) request.bodyBytes = body;
-      final streamed = await _http
-          .send(request)
-          .timeout(const Duration(seconds: 60));
-      return await http.Response.fromStream(streamed);
+      final streamed = await _http.send(request).timeout(
+        _sendTimeout(timeout, body?.length),
+      );
+      return await _readResponse(streamed, timeout);
     } on TimeoutException {
       throw const CloudSyncException('Nextcloud request timed out.');
     } catch (error) {
@@ -902,7 +940,10 @@ class CloudSyncEngine {
 
     // Remote only: restore it onto this device.
     if (localBytes == null) {
-      final downloaded = await _downloadAndReplace(remote);
+      final downloaded = await _downloadAndReplace(remote, null);
+      if (downloaded == null) {
+        return _changedDuringSync(remote, remoteTime, localHash);
+      }
       return SyncResult(
         action: SyncAction.download,
         message: 'Downloaded ledger from $providerName',
@@ -934,7 +975,10 @@ class CloudSyncEngine {
 
     // Only the cloud copy changed.
     if (remoteChanged && !localChanged) {
-      final downloaded = await _downloadAndReplace(remote);
+      final downloaded = await _downloadAndReplace(remote, currentLocalHash);
+      if (downloaded == null) {
+        return _changedDuringSync(remote, remoteTime, localHash);
+      }
       return SyncResult(
         action: SyncAction.download,
         message: 'Downloaded changes from $providerName',
@@ -961,13 +1005,22 @@ class CloudSyncEngine {
     // Both changed, or this is the first connection with data on both sides.
     // Do not pick a side or touch files/config yet: the user chooses via
     // [resolve], which saves the losing copy to backups/ first.
+    return _conflict(remote, remoteTime, localHash, localBytes.length);
+  }
+
+  SyncResult _conflict(
+    RemoteFile remote,
+    String? remoteTime,
+    String? localHash,
+    int localSize,
+  ) {
     return SyncResult(
       action: SyncAction.conflict,
       message:
           'Both this device and $providerName changed; choose which copy to keep',
       conflict: SyncConflict(
         localModified: _localModifiedTime(),
-        localSize: localBytes.length,
+        localSize: localSize,
         remoteModified: remote.modifiedTime,
         remoteSize: remote.size,
       ),
@@ -977,6 +1030,14 @@ class CloudSyncEngine {
       ),
     );
   }
+
+  /// The local ledger was edited while the remote copy was downloading, so it
+  /// was not replaced.
+  SyncResult _changedDuringSync(
+    RemoteFile remote,
+    String? remoteTime,
+    String? localHash,
+  ) => _conflict(remote, remoteTime, localHash, fs.size(localPath));
 
   /// Applies the user's choice for a pending conflict.
   ///
@@ -1045,7 +1106,8 @@ class CloudSyncEngine {
     }
     // Losing local copy is saved before downloading/replacing local.
     final localBackup = _writeBackup(localBytes, 'openausbas-conflict');
-    final downloaded = await _downloadAndReplace(remote);
+    final downloaded = await _downloadAndReplace(remote, _hash(localBytes));
+    if (downloaded == null) return _changedDuringSync(remote, null, null);
     return SyncResult(
       action: SyncAction.conflict,
       message:
@@ -1086,7 +1148,13 @@ class CloudSyncEngine {
     );
   }
 
-  Future<Uint8List> _downloadAndReplace(RemoteFile remote) async {
+  /// Replaces the local ledger with [remote] and returns the new bytes, or
+  /// null (touching nothing) if the local file no longer matches
+  /// [expectedHash] (null: there was no local ledger).
+  Future<Uint8List?> _downloadAndReplace(
+    RemoteFile remote,
+    String? expectedHash,
+  ) async {
     final bytes = await drive.download(remote.id);
     if (bytes.isEmpty) {
       throw CloudSyncException(
@@ -1118,6 +1186,10 @@ class CloudSyncEngine {
           'local data was left untouched',
         );
       }
+      final current = fs.exists(localPath) && fs.size(localPath) > 0
+          ? _hash(fs.readBytes(localPath))
+          : null;
+      if (current != expectedHash) return null;
       await beforeReplace?.call();
       fs.copy(temp, localPath);
       fs.externalWrite(localPath);
@@ -1191,8 +1263,13 @@ class GoogleDriveClient implements CloudDrive {
   final AccessTokenProvider tokenProvider;
   final http.Client _http;
 
-  GoogleDriveClient({required this.tokenProvider, http.Client? httpClient})
-    : _http = httpClient ?? http.Client();
+  final Duration timeout;
+
+  GoogleDriveClient({
+    required this.tokenProvider,
+    http.Client? httpClient,
+    this.timeout = _requestTimeout,
+  }) : _http = httpClient ?? http.Client();
 
   @override
   Future<RemoteFile?> find() async {
@@ -1297,8 +1374,14 @@ class GoogleDriveClient implements CloudDrive {
         ..headers['Authorization'] = 'Bearer $token';
       if (contentType != null) request.headers['Content-Type'] = contentType;
       if (body != null) request.bodyBytes = body;
-      final streamed = await _http.send(request);
-      return http.Response.fromStream(streamed);
+      try {
+        final streamed = await _http.send(request).timeout(
+          _sendTimeout(timeout, body?.length),
+        );
+        return await _readResponse(streamed, timeout);
+      } on TimeoutException {
+        throw const CloudSyncException('Google Drive request timed out.');
+      }
     }
 
     var token = await tokenProvider(forceRefresh: false);

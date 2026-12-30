@@ -289,6 +289,7 @@ class _ReceiptReviewSheetState extends State<ReceiptReviewSheet> {
       amount: roundCents(_amountValue),
       businessUse: _businessUse,
       notes: _notes.text.trim(),
+      gst: _noGstCredit ? null : _gstOverride,
       attachImage: _attachImage,
       allowDuplicate: _allowDuplicate,
     );
@@ -335,41 +336,15 @@ class _ReceiptReviewSheetState extends State<ReceiptReviewSheet> {
   }
 
   Future<void> _editGst() async {
-    final controller = TextEditingController(
-      text: _gstValue == 0 ? '' : _gstValue.toStringAsFixed(2),
-    );
     final entered = await showDialog<double>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('GST in this amount'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          inputFormatters: [
-            FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-          ],
-          decoration: InputDecoration(
-            prefixText: r'$ ',
-            hintText: money(_gstValue),
-            helperText: 'Usually 1/11th of the total — '
-                '${money(roundCents(_amountValue * args.gstRate / (1 + args.gstRate)))}',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () =>
-                Navigator.of(ctx).pop(parseAuAmount(controller.text) ?? 0),
-            child: const Text('Use this'),
-          ),
-        ],
+      builder: (_) => _GstEditDialog(
+        initialText: _gstValue == 0 ? '' : _gstValue.toStringAsFixed(2),
+        hintText: money(_gstValue),
+        helperText: 'Usually 1/11th of the total — '
+            '${money(roundCents(_amountValue * args.gstRate / (1 + args.gstRate)))}',
       ),
     );
-    controller.dispose();
     if (entered != null && mounted) {
       setState(() => _gstOverride = entered);
     }
@@ -1585,6 +1560,68 @@ class _CategorySearchDialogState extends State<_CategorySearchDialog> {
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cancel'),
+        ),
+      ],
+    );
+  }
+}
+
+class _GstEditDialog extends StatefulWidget {
+  final String initialText;
+  final String hintText;
+  final String helperText;
+
+  const _GstEditDialog({
+    required this.initialText,
+    required this.hintText,
+    required this.helperText,
+  });
+
+  @override
+  State<_GstEditDialog> createState() => _GstEditDialogState();
+}
+
+class _GstEditDialogState extends State<_GstEditDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialText);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('GST in this amount'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        inputFormatters: [
+          FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+        ],
+        decoration: InputDecoration(
+          prefixText: r'$ ',
+          hintText: widget.hintText,
+          helperText: widget.helperText,
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          onPressed: () =>
+              Navigator.of(context).pop(parseAuAmount(_controller.text) ?? 0),
+          child: const Text('Use this'),
         ),
       ],
     );

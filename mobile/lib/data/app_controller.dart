@@ -75,14 +75,31 @@ class AppController extends ChangeNotifier {
   List<String> _warnings = [];
   bas.AnnualCheck? _annualCheck;
 
+  final CloudDrive? _cloudDriveOverride;
+
+  /// Bumped when the cloud account changes, so that a sync already running
+  /// cannot write its result back.
+  int _cloudGeneration = 0;
+
+  /// Bumped when a data file is deleted (its name may then be reused).
+  int _deletedFiles = 0;
+
+  /// Last deletion sequence for each path, so a sync only stops when its own
+  /// ledger was deleted.
+  final Map<String, int> _deletedPathSeq = {};
+
+  /// A sync was asked for while one was running.
+  bool _syncAgain = false;
+
   AppController(
     this.paths, {
     GoogleAuthConfig? googleAuthConfig,
     DropboxAuthConfig? dropboxAuthConfig,
     RulesRepository? rulesRepository,
-    bool autoCheckRulesOnStartup = false,
-  }) : _rulesRepository = rulesRepository ?? RulesRepository(paths),
-       _autoCheckRulesOnStartup = autoCheckRulesOnStartup,
+    this._autoCheckRulesOnStartup = false,
+    @visibleForTesting CloudDrive? cloudDrive,
+  }) : _cloudDriveOverride = cloudDrive,
+       _rulesRepository = rulesRepository ?? RulesRepository(paths),
        _googleAuthOverride = googleAuthConfig,
        _googleAuthConfig = googleAuthConfig,
        _dropboxAuthOverride = dropboxAuthConfig,
@@ -166,15 +183,15 @@ class AppController extends ChangeNotifier {
     _cloudSyncTimer = null;
     _pendingCloudConflict = null;
     _cloudBusy = false;
+    _cloudGeneration++;
+    _syncAgain = false;
     _cloudError = null;
     _dropboxVerifier = null;
     _dropboxAppKey = null;
     config.cloudProvider = provider;
     config.cloudConnected = false;
     config.cloudAccount = '';
-    config.cloudLastRemoteTime = null;
-    config.cloudLastLocalHash = null;
-    config.cloudLastSyncAt = null;
+    _forgetSyncMarkers();
     _cloudEmail = null;
     unawaited(config.save(paths));
     notifyListeners();
@@ -393,6 +410,7 @@ class AppController extends ChangeNotifier {
   Future<void> disconnectCloud() async {
     _cloudSyncTimer?.cancel();
     _cloudSyncTimer = null;
+    _cloudGeneration++;
     final provider = cloudProvider;
     if (provider == googleDriveProvider) {
       final auth = _cloudAuth ?? GoogleDriveAuth();
@@ -420,11 +438,32 @@ class AppController extends ChangeNotifier {
     // Forget the sync markers too, so reconnecting (possibly to a different
     // account) starts from the safe first-connect comparison instead of
     // assuming the old account's remote revision is still ours.
+    _forgetSyncMarkers();
+    // Again: a sync may have started while signing out.
+    _cloudGeneration++;
+    _cloudBusy = false;
+    _syncAgain = false;
+    await config.save(paths);
+    if (!_disposed) notifyListeners();
+  }
+
+  void _forgetSyncMarkers() {
     config.cloudLastRemoteTime = null;
     config.cloudLastLocalHash = null;
     config.cloudLastSyncAt = null;
-    await config.save(paths);
-    if (!_disposed) notifyListeners();
+    config.cloudSyncedFile = null;
+  }
+
+  /// Captures the account and ledger a sync is working on; the returned check
+  /// turns true once either has changed.
+  bool Function() _staleCheck(String localPath) {
+    final generation = _cloudGeneration;
+    final deletedLocal = _deletedPathSeq[localPath] ?? 0;
+    return () =>
+        _disposed ||
+        generation != _cloudGeneration ||
+        (_deletedPathSeq[localPath] ?? 0) != deletedLocal ||
+        (_activePath != null && _activePath != localPath);
   }
 
   CloudSyncEngine _createCloudEngine(
@@ -432,6 +471,7 @@ class AppController extends ChangeNotifier {
     String providerName,
     String localPath,
     void Function() onClosedForReplace,
+    bool Function() stale,
   ) {
     return CloudSyncEngine(
       fs: paths.fs,
@@ -440,8 +480,9 @@ class AppController extends ChangeNotifier {
       localPath: localPath,
       backupsDir: paths.backupsDir,
       tempDir: paths.tempDir,
-      uploadSnapshot: _cloudSnapshotBytes,
+      uploadSnapshot: () => _cloudSnapshotBytes(localPath),
       beforeReplace: () async {
+        if (stale()) throw const CloudSyncException(_syncInterrupted);
         final db = _db;
         if (db != null) {
           try {
@@ -461,6 +502,9 @@ class AppController extends ChangeNotifier {
   }
 
   Future<CloudDrive?> _cloudDrive() async {
+    final override = _cloudDriveOverride;
+    if (override != null) return override;
+    final generation = _cloudGeneration;
     switch (cloudProvider) {
       case dropboxProvider:
         if (config.dropboxAccessToken.isEmpty &&
@@ -473,7 +517,11 @@ class AppController extends ChangeNotifier {
           accessToken: config.dropboxAccessToken,
           refreshToken: config.dropboxRefreshToken,
           expiresAt: DateTime.tryParse(config.dropboxExpiresAt ?? ''),
-          onTokensChanged: _saveDropboxTokens,
+          onTokensChanged: (access, refresh, expires) async {
+            if (generation == _cloudGeneration) {
+              await _saveDropboxTokens(access, refresh, expires);
+            }
+          },
         );
       case nextcloudProvider:
         if (config.nextcloudServer.isEmpty ||
@@ -495,7 +543,11 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> syncCloudNow() async {
-    if (_disposed || _cloudBusy) return;
+    if (_disposed) return;
+    if (_cloudBusy) {
+      _syncAgain = true;
+      return;
+    }
     // While a conflict is waiting for the user's choice, don't re-run sync
     // behind the open dialog. Dismissing clears it so the next sync asks again.
     if (_pendingCloudConflict != null) return;
@@ -503,12 +555,15 @@ class AppController extends ChangeNotifier {
     _cloudError = null;
     notifyListeners();
     var closedForPull = false;
+    final generation = _cloudGeneration;
+    final localPath = _activePath ?? paths.defaultQbsPath;
+    final stale = _staleCheck(localPath);
     try {
       final drive = await _cloudDrive();
       if (drive == null) {
         throw CloudSyncException('$cloudProviderLabel is not connected');
       }
-      final localPath = _activePath ?? paths.defaultQbsPath;
+      if (stale()) return;
       final engine = _createCloudEngine(
         drive,
         cloudProviderLabel,
@@ -516,12 +571,16 @@ class AppController extends ChangeNotifier {
         () {
           closedForPull = true;
         },
+        stale,
       );
+      // Markers only describe the ledger they were recorded for. For any other
+      // one, pass none, so that existing data on both sides raises a conflict.
+      final bound = config.cloudSyncedFile == localPath;
       final result = await engine.sync(
-        remoteTime: config.cloudLastRemoteTime,
-        localHash: config.cloudLastLocalHash,
+        remoteTime: bound ? config.cloudLastRemoteTime : null,
+        localHash: bound ? config.cloudLastLocalHash : null,
       );
-      if (_disposed) return;
+      if (stale()) return;
       if (result.conflictPending) {
         // Leave local files, remote files and sync markers untouched.
         _pendingCloudConflict = result.conflict;
@@ -541,10 +600,13 @@ class AppController extends ChangeNotifier {
       config.cloudLastRemoteTime = result.state.remoteTime;
       config.cloudLastLocalHash = result.state.localHash;
       config.cloudLastSyncAt = DateTime.now().toIso8601String();
+      config.cloudSyncedFile = localPath;
       _cloudError = null;
       await config.save(paths);
     } catch (error) {
-      _cloudError = _friendlyCloudError(error);
+      if (generation == _cloudGeneration) {
+        _cloudError = _friendlyCloudError(error);
+      }
       if (closedForPull && _db == null && !_disposed) {
         try {
           final localPath = _activePath ?? paths.defaultQbsPath;
@@ -554,9 +616,20 @@ class AppController extends ChangeNotifier {
         }
       }
     } finally {
-      _cloudBusy = false;
-      if (!_disposed) notifyListeners();
+      _finishSync(generation);
     }
+  }
+
+  void _finishSync(int generation) {
+    // After an account change the busy flag belongs to someone else.
+    if (generation == _cloudGeneration) {
+      _cloudBusy = false;
+      if (_syncAgain) {
+        _syncAgain = false;
+        _scheduleCloudSync();
+      }
+    }
+    if (!_disposed) notifyListeners();
   }
 
   /// Applies the user's choice for a pending sync conflict.
@@ -571,12 +644,15 @@ class AppController extends ChangeNotifier {
     _cloudError = null;
     notifyListeners();
     var closedForPull = false;
+    final generation = _cloudGeneration;
+    final localPath = _activePath ?? paths.defaultQbsPath;
+    final stale = _staleCheck(localPath);
     try {
       final drive = await _cloudDrive();
       if (drive == null) {
         throw CloudSyncException('$cloudProviderLabel is not connected');
       }
-      final localPath = _activePath ?? paths.defaultQbsPath;
+      if (stale()) return;
       final engine = _createCloudEngine(
         drive,
         cloudProviderLabel,
@@ -584,11 +660,16 @@ class AppController extends ChangeNotifier {
         () {
           closedForPull = true;
         },
+        stale,
       );
       final result = await engine.resolve(
         choice: useLocalDevice ? 'local' : 'remote',
       );
-      if (_disposed) return;
+      if (stale()) return;
+      if (result.conflictPending) {
+        _pendingCloudConflict = result.conflict;
+        return;
+      }
       if (result.pulled) {
         if (_db != null) {
           _db!.close();
@@ -603,11 +684,14 @@ class AppController extends ChangeNotifier {
       config.cloudLastLocalHash = result.state.localHash;
       config.cloudLastSyncAt =
           result.state.lastSyncAt ?? DateTime.now().toIso8601String();
+      config.cloudSyncedFile = localPath;
       _pendingCloudConflict = null;
       _cloudError = null;
       await config.save(paths);
     } catch (error) {
-      _cloudError = _friendlyCloudError(error);
+      if (generation == _cloudGeneration) {
+        _cloudError = _friendlyCloudError(error);
+      }
       if (closedForPull && _db == null && !_disposed) {
         try {
           final localPath = _activePath ?? paths.defaultQbsPath;
@@ -617,8 +701,7 @@ class AppController extends ChangeNotifier {
         }
       }
     } finally {
-      _cloudBusy = false;
-      if (!_disposed) notifyListeners();
+      _finishSync(generation);
     }
   }
 
@@ -685,11 +768,17 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  Future<Uint8List> _cloudSnapshotBytes() async {
+  static const _syncInterrupted =
+      'Sync stopped because the open file or account changed.';
+
+  Future<Uint8List> _cloudSnapshotBytes(String path) async {
+    // Never upload a different ledger from the one being synced.
+    if (_activePath != null && _activePath != path) {
+      throw const CloudSyncException(_syncInterrupted);
+    }
     final db = _db;
     if (db == null) {
-      final path = _activePath;
-      if (path != null && paths.fs.exists(path)) {
+      if (paths.fs.exists(path)) {
         return paths.fs.readBytes(path);
       }
       throw const CloudSyncException('No local ledger is open to upload');
@@ -910,6 +999,7 @@ class AppController extends ChangeNotifier {
         'amount': decision.amount,
         'business_use': decision.businessUse,
         'notes': decision.notes,
+        if (decision.gst != null) 'gst_override': decision.gst,
       });
       if (image != null && decision.attachImage) {
         db.setAttachment(ws, 'expenses', rowId!, image);
@@ -995,6 +1085,12 @@ class AppController extends ChangeNotifier {
     }
     rules = await _rulesRepository.load();
 
+    // Markers saved by older versions belong to the file that was open then.
+    if (config.cloudLastRemoteTime != null ||
+        config.cloudLastLocalHash != null) {
+      config.cloudSyncedFile ??= config.activeFile;
+    }
+
     final files = paths.dataFiles();
     var target = config.activeFile;
     if (target == null || !paths.fs.exists(target)) {
@@ -1046,6 +1142,8 @@ class AppController extends ChangeNotifier {
     );
     _db?.close();
     _db = opened;
+    // A conflict describes one ledger; do not apply its answer to another.
+    if (_activePath != path) _pendingCloudConflict = null;
     _activePath = path;
     _worksheets = opened.worksheets();
 
@@ -1234,6 +1332,8 @@ class AppController extends ChangeNotifier {
     final active = _activePath;
     if (active == null) throw StateError('No data file is open');
     final fs = paths.fs;
+    // Refuse a damaged backup before anything is touched.
+    QbsDatabase.inspect(fs, backup.path);
     // Keep a safety copy of what is being replaced.
     final safety = joinPath(
       paths.backupsDir,
@@ -1243,10 +1343,16 @@ class AppController extends ChangeNotifier {
     db.backup();
     db.close();
     _db = null;
-    fs.copy(active, safety);
-    fs.externalWrite(safety);
-    fs.copy(backup.path, active);
-    _open(active);
+    try {
+      fs.copy(active, safety);
+      fs.externalWrite(safety);
+      fs.copy(backup.path, active);
+      _open(active);
+    } catch (_) {
+      if (fs.exists(safety)) fs.copy(safety, active);
+      _open(active);
+      rethrow;
+    }
     _lastError = null;
     notifyListeners();
     _scheduleCloudSync();
@@ -1262,6 +1368,13 @@ class AppController extends ChangeNotifier {
       _worksheets = [];
     }
     paths.fs.delete(file.path);
+    _deletedFiles++;
+    _deletedPathSeq[file.path] = _deletedFiles;
+    if (file.path == config.cloudSyncedFile) {
+      // A later file may reuse this name; it must not inherit the markers.
+      _forgetSyncMarkers();
+      unawaited(config.save(paths));
+    }
     if (isActive) {
       final remaining = paths.dataFiles();
       if (remaining.isNotEmpty) {

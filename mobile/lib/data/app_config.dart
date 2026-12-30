@@ -25,6 +25,9 @@ class AppConfig {
   String? cloudLastRemoteTime;
   String? cloudLastLocalHash;
   String? cloudLastSyncAt;
+
+  /// Ledger path the sync markers describe.
+  String? cloudSyncedFile;
   String dropboxAccessToken;
   String dropboxRefreshToken;
   String? dropboxExpiresAt;
@@ -48,6 +51,7 @@ class AppConfig {
     this.cloudLastRemoteTime,
     this.cloudLastLocalHash,
     this.cloudLastSyncAt,
+    this.cloudSyncedFile,
     this.dropboxAccessToken = '',
     this.dropboxRefreshToken = '',
     this.dropboxExpiresAt,
@@ -78,6 +82,7 @@ class AppConfig {
         cloudLastRemoteTime: data['cloudLastRemoteTime'] as String?,
         cloudLastLocalHash: data['cloudLastLocalHash'] as String?,
         cloudLastSyncAt: data['cloudLastSyncAt'] as String?,
+        cloudSyncedFile: data['cloudSyncedFile'] as String?,
         dropboxAccessToken: (data['dropboxAccessToken'] as String?) ?? '',
         dropboxRefreshToken: (data['dropboxRefreshToken'] as String?) ?? '',
         dropboxExpiresAt: data['dropboxExpiresAt'] as String?,
@@ -110,6 +115,7 @@ class AppConfig {
           'cloudLastRemoteTime': cloudLastRemoteTime,
           'cloudLastLocalHash': cloudLastLocalHash,
           'cloudLastSyncAt': cloudLastSyncAt,
+          'cloudSyncedFile': cloudSyncedFile,
           'dropboxAccessToken': dropboxAccessToken,
           'dropboxRefreshToken': dropboxRefreshToken,
           'dropboxExpiresAt': dropboxExpiresAt,

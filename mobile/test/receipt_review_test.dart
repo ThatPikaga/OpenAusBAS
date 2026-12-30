@@ -201,6 +201,44 @@ void main() {
     expect(host.decision.amount, 123.45);
   });
 
+  testWidgets('a typed GST correction is carried on the decision',
+      (tester) async {
+    final host = await _pumpSheet(tester, _args());
+    await _tapKey(tester, ReceiptReviewKeys.gstEdit);
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      '2.00',
+    );
+    await tester.tap(find.text('Use this'));
+    await tester.pumpAndSettle();
+    expect(_textOf(tester, ReceiptReviewKeys.gst), money(2));
+
+    await _tapKey(tester, ReceiptReviewKeys.submit);
+    expect(host.decision.gst, 2.0);
+  });
+
+  testWidgets('a GST correction is not carried for a GST-free treatment',
+      (tester) async {
+    final host = await _pumpSheet(tester, _args());
+    await _tapKey(tester, ReceiptReviewKeys.gstEdit);
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      '2.00',
+    );
+    await tester.tap(find.text('Use this'));
+    await tester.pumpAndSettle();
+    await _tapKey(tester, ReceiptReviewKeys.treatmentChip(ExpenseTypes.gstFree));
+    await _tapKey(tester, ReceiptReviewKeys.submit);
+    expect(host.decision.expenseType, ExpenseTypes.gstFree);
+    expect(host.decision.gst, isNull);
+  });
+
   testWidgets('an alternative chip becomes the chosen category',
       (tester) async {
     final host = await _pumpSheet(tester, _args());
@@ -388,6 +426,7 @@ void main() {
     expect(decision.amount, 123.45);
     expect(decision.date, DateTime(2025, 6, 12));
     expect(decision.businessUse, 100);
+    expect(decision.gst, isNull);
     expect(decision.attachImage, isFalse);
     expect(decision.allowDuplicate, isFalse);
   });
