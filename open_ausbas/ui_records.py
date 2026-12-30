@@ -353,6 +353,11 @@ class PeriodBar(QWidget):
             h.addWidget(b)
             self._buttons.append(b)
         self._buttons[0].setChecked(True)
+        self.buttons = self._buttons
+        for i, (button, label) in enumerate(zip(self._buttons, PERIOD_LABELS)):
+            button.setObjectName(f"recordPeriod_{label}")
+            button.setProperty("periodIndex", i)
+            button.setAccessibleName(f"{label} period filter")
         ui_tables.install_text_autofit(self)
 
     def restyle(self):
@@ -530,6 +535,16 @@ class EntryPanel(QWidget):
         self.add_btn.clicked.connect(self._on_add)
         self.delete_btn.clicked.connect(self.delete_requested.emit)
 
+        for name, widget in self.fields.items():
+            widget.setObjectName(f"entryField_{kind}_{name}")
+            widget.setAccessibleName(f"{name} field")
+        self.title.setObjectName(f"entryTitle_{kind}")
+        self.subtitle.setObjectName(f"entrySubtitle_{kind}")
+        self.preview.setObjectName(f"entryPreview_{kind}")
+        self.cancel_btn.setObjectName(f"entryCancel_{kind}")
+        self.add_btn.setObjectName(f"entryAdd_{kind}")
+        self.delete_btn.setObjectName(f"entryDelete_{kind}")
+        self.setObjectName(f"entryPanel_{kind}")
         self.reset()
 
     @staticmethod
@@ -958,6 +973,16 @@ class RecordsView(QWidget):
         self.table.horizontalScrollBar().valueChanged.connect(
             self.footer.horizontalScrollBar().setValue)
         self.table.horizontalHeader().sectionResized.connect(self._copy_width)
+        self.setObjectName(f"recordsView_{kind}")
+        self.period.setObjectName(f"periodBar_{kind}")
+        self.category.setObjectName(f"categoryFilter_{kind}")
+        self.search.setObjectName(f"searchBox_{kind}")
+        self.filter_btn.setObjectName(f"filterButton_{kind}")
+        self.export_pdf.setObjectName(f"exportPdf_{kind}")
+        self.export_csv.setObjectName(f"exportCsv_{kind}")
+        self.export_tsv.setObjectName(f"exportTsv_{kind}")
+        self.table.setObjectName(f"recordsTable_{kind}")
+        self.footer.setObjectName(f"recordsFooter_{kind}")
         ui_tables.install_text_autofit(self)
 
     # ---- filter state ----------------------------------------------------

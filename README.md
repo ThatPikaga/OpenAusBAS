@@ -79,7 +79,7 @@ flowchart LR
       A full paper-style <b>BAS sheet</b> with My BAS Form profiles, QuickBAS-style GST options
       (including G21–G24), a July–June <b>Monthly</b> dialog, branded PDFs, a full-page
       <b>Worksheet Manager</b>, Records, Reports, Data Health, themes/layouts, backups, optional
-      Drive sync, an in-app updater and a scriptable <b>CLI</b>.
+      Drive sync, a non-blocking interactive guided tutorial, an in-app updater and a scriptable <b>CLI</b>.
     </td>
     <td width="50%" valign="top">
       <h3>📱 Mobile</h3>

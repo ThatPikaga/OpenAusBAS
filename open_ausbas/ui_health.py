@@ -29,11 +29,15 @@ class DataHealthTab(QWidget):
         self.summary.setStyleSheet("font-weight:700; font-size:14px; padding:6px 0")
         top.addWidget(self.summary, 1)
         refresh = QPushButton("Refresh")
+        refresh.setObjectName("healthRefresh")
+        refresh.setToolTip("Re-run the Data Health checks")
         refresh.clicked.connect(self.refresh)
+        self.refresh_btn = refresh
         top.addWidget(refresh)
         outer.addLayout(top)
 
         self.table = QTableWidget(0, 2)
+        self.table.setObjectName("healthTable")
         self.table.setHorizontalHeaderLabels(["", "Issue"])
         self.table.setStyleSheet(theme.table_style("reports"))
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)

@@ -87,6 +87,7 @@ class SettingsDialog(QDialog):
 
         footer = QHBoxLayout()
         self.tutorial_btn = QPushButton("Tutorial")
+        self.tutorial_btn.setObjectName("settingsTutorial")
         self.tutorial_btn.setToolTip(
             "Replay the guided walkthrough and help tour of OpenAusBAS")
         self.tutorial_btn.clicked.connect(self._replay_tutorial)
@@ -109,6 +110,7 @@ class SettingsDialog(QDialog):
         form = QFormLayout()
 
         self.theme_combo = QComboBox()
+        self.theme_combo.setObjectName("settingsTheme")
         for key, label in THEME_CHOICES:
             self.theme_combo.addItem(label, key)
         idx = self.theme_combo.findData(theme.color_theme_name())
@@ -118,6 +120,7 @@ class SettingsDialog(QDialog):
         form.addRow("Theme", self.theme_combo)
 
         self.layout_combo = QComboBox()
+        self.layout_combo.setObjectName("settingsLayout")
         for key, label in LAYOUT_CHOICES:
             self.layout_combo.addItem(label, key)
         idx = self.layout_combo.findData(theme.layout_name())
@@ -127,6 +130,7 @@ class SettingsDialog(QDialog):
         form.addRow("Layout", self.layout_combo)
 
         self.ui_style_combo = QComboBox()
+        self.ui_style_combo.setObjectName("settingsUiStyle")
         for key, spec in theme.UI_STYLES.items():
             label = spec.get("label", key) if isinstance(spec, dict) else str(spec)
             self.ui_style_combo.addItem(label, key)
@@ -137,6 +141,7 @@ class SettingsDialog(QDialog):
         form.addRow("UI style", self.ui_style_combo)
 
         self.sound_check = QCheckBox("Sound effects")
+        self.sound_check.setObjectName("settingsSound")
         self.sound_check.setChecked(self.app.sound.enabled)
         self.sound_check.toggled.connect(self._toggle_sound)
         form.addRow("", self.sound_check)
@@ -160,6 +165,7 @@ class SettingsDialog(QDialog):
         v = QVBoxLayout(page)
         self.about_version = QLabel(f"{__app_name__} {__version__}")
         self.about_version.setObjectName("sectionTitle")
+        self.about_version.setAccessibleName("About version")
         v.addWidget(self.about_version)
 
         self.github_link = _link_label(self._open_url)
@@ -216,12 +222,15 @@ class SettingsDialog(QDialog):
 
         row = QHBoxLayout()
         self.connect_btn = QPushButton("Sign in with Google")
+        self.connect_btn.setObjectName("settingsCloudConnect")
         self.connect_btn.clicked.connect(self._on_connect)
         row.addWidget(self.connect_btn)
         self.sync_btn = QPushButton("Sync now")
+        self.sync_btn.setObjectName("settingsCloudSyncNow")
         self.sync_btn.clicked.connect(self._on_sync_now)
         row.addWidget(self.sync_btn)
         self.disconnect_btn = QPushButton("Disconnect")
+        self.disconnect_btn.setObjectName("settingsCloudDisconnect")
         self.disconnect_btn.clicked.connect(self._on_disconnect)
         row.addWidget(self.disconnect_btn)
         row.addStretch(1)

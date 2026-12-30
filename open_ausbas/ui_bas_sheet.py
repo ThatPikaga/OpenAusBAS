@@ -434,6 +434,8 @@ class BasSheet(QWidget):
             button = QPushButton(text)
             button.setCheckable(True)
             button.setObjectName("basPeriod")
+            button.setProperty("periodKey", ["annual", "q1", "q2", "q3", "q4"][idx])
+            button.setAccessibleName(f"BAS period {text}")
             button.setToolTip("Show the whole year" if idx == 0
                               else f"Show {bas_mod.QUARTERS[idx]}")
             self.period_group.addButton(button, idx)
@@ -455,6 +457,12 @@ class BasSheet(QWidget):
         top.addWidget(self.copy_btn)
         self.export_csv_btn = self._button("Export CSV", "csv", on_csv)
         top.addWidget(self.export_csv_btn)
+        self.monthly_btn.setProperty("periodKey", "monthly")
+        self.monthly_btn.setAccessibleName("Monthly BAS summary")
+        self.export_pdf_btn.setObjectName("basExportPdf")
+        self.export_html_btn.setObjectName("basExportHtml")
+        self.copy_btn.setObjectName("basCopySummary")
+        self.export_csv_btn.setObjectName("basExportCsv")
         outer.addLayout(top)
 
         self.rules_banner = QLabel("")
@@ -476,6 +484,8 @@ class BasSheet(QWidget):
         self.rules_progress.setRange(0, 0)
         self.rules_progress.hide()
         rate_row.addWidget(self.rules_progress)
+        self.auto_update_rules.setObjectName("autoUpdateRules")
+        self.rules_check_btn.setObjectName("rulesCheckButton")
         self.rules_status = QLabel("")
         self.rules_status.setObjectName("rulesStatus")
         self.rules_status.hide()
@@ -503,6 +513,10 @@ class BasSheet(QWidget):
         self.owe_card = self._owe_card()
         self.owed_card = self._owed_card()
         self.payment_card = self._payment_card()
+        for card, key in ((self.gst_card, "gstCard"), (self.payg_card, "paygCard"),
+                          (self.owe_card, "oweCard"), (self.owed_card, "owedCard"),
+                          (self.payment_card, "paymentCard")):
+            card.setProperty("basCardKey", key)
         for card in (self.gst_card, self.payg_card, self.owe_card, self.owed_card):
             # Keep titles at the top when a neighbouring card is taller.
             card.layout().addStretch(1)
@@ -561,6 +575,8 @@ class BasSheet(QWidget):
         self.form_picker = QComboBox()
         for code, name in bas_mod.FORM_CHOICES:
             self.form_picker.addItem(name, code)
+        self.form_picker.setObjectName("basFormPicker")
+        self.form_picker.setAccessibleName("My BAS Form")
         self.form_picker.setToolTip("The BAS form you lodge. Fields it does not use "
                                     "are hidden here and left out of the PDF. "
                                     "Every figure is still calculated.")
@@ -639,6 +655,8 @@ class BasSheet(QWidget):
         if editable:
             button = QPushButton("Edit")
             button.setObjectName("basEdit")
+            button.setProperty("basEditKey", key)
+            button.setAccessibleName(f"Edit {code}")
             button.setToolTip(f"Edit {code} for the selected quarter")
             button.clicked.connect(lambda _c=False, k=key: self._edit_key(k))
             grid.addWidget(button, row, 3)
@@ -662,6 +680,8 @@ class BasSheet(QWidget):
         self.gst_option = QComboBox()
         for num, text in GST_OPTIONS:
             self.gst_option.addItem(text, num)
+        self.gst_option.setObjectName("basGstOption")
+        self.gst_option.setAccessibleName("GST reporting option")
         self.gst_option.setToolTip("GST reporting option for the selected quarter")
         self.gst_option.currentIndexChanged.connect(self._gst_option_changed)
         v.addWidget(self.gst_option)
@@ -711,7 +731,11 @@ class BasSheet(QWidget):
         self.opt3_g21 = _spin()
         self.opt3_g22 = _spin()
         self.opt3_g23 = _spin()
+        self.opt3_g21.setObjectName("basG21")
+        self.opt3_g22.setObjectName("basG22")
+        self.opt3_g23.setObjectName("basG23")
         self.opt3_reason = QComboBox()
+        self.opt3_reason.setObjectName("basG24")
         self.opt3_reason.addItem("", 0)
         for code, text in bas_mod.REASON_CODES:
             self.opt3_reason.addItem(text, code)
