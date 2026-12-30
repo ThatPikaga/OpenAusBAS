@@ -98,7 +98,7 @@ In the file names below, `<ver>` is the **desktop** version (for example `0.11.0
 | System | File / link | Install / notes |
 |---|---|---|
 | **Android** | `OpenAusBAS-mobile-<mobile-ver>-android-arm64.apk` (most phones), `-armv7.apk` (older 32-bit), `-x86_64.apk` (emulators) | Download from the [latest release](https://github.com/ThatPikaga/OpenAusBAS/releases/latest) and allow installing from your browser or file manager. No Play Store listing |
-| **Android (F-Droid build)** | `OpenAusBAS-mobile-<mobile-ver>-fdroid-android-arm64.apk`, `-armv7.apk`, `-x86_64.apk` | Same app without Google services: Dropbox/Nextcloud sync and on-device Tesseract OCR. See [`docs/FDROID.md`](docs/FDROID.md) |
+| **F-Droid** | Not on GitHub | The F-Droid build is published by [F-Droid](https://f-droid.org) once accepted. Build it yourself with [`docs/FDROID.md`](docs/FDROID.md) |
 | **Web / PWA** | [Hosted app](https://thatpikaga.github.io/OpenAusBAS/) or `OpenAusBAS-<ver>-web.zip` | Chrome (Android): menu → **Install app**. Safari (iPhone/iPad): **Share → Add to Home Screen**. The zip can be served from any static HTTPS host |
 
 ### Source installers (desktop fallback)

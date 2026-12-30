@@ -98,7 +98,7 @@ The scripts can be run locally; CI runs them on matrix jobs.
 | `freebsd` | ubuntu + FreeBSD VM | pkg, tar.gz |
 | `web` | ubuntu | web zip |
 | `android` | ubuntu | regular split APKs (3 ABIs) |
-| `android-fdroid` | ubuntu | F-Droid flavour split APKs (3 ABIs) |
+| (not in release) | ubuntu | F-Droid flavour APKs are built locally with `packaging/android/package-fdroid.sh`; F-Droid builds its own |
 | `source` | ubuntu | demo workbook + install scripts |
 | `checksums` | ubuntu | verifies every expected file via `packaging/release_assets.py`, writes `SHA256SUMS.txt`, optionally signs it |
 | `release` | ubuntu (tags only) | publishes GitHub Release with notes from `packaging/RELEASE_BODY.md` |

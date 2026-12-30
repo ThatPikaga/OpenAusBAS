@@ -36,9 +36,6 @@ def expected_assets(version, mobile_version):
     # Companion Android app, one APK per ABI (arm64 is the one most phones need).
     for abi in ("arm64", "armv7", "x86_64"):
         names.append(f"OpenAusBAS-mobile-{mobile_version}-android-{abi}.apk")
-    # F-Droid-compatible flavour: no Google Play Services/ML Kit; Tesseract OCR.
-    for abi in ("arm64", "armv7", "x86_64"):
-        names.append(f"OpenAusBAS-mobile-{mobile_version}-fdroid-android-{abi}.apk")
     # Demo workbook and the one-line source installers.
     names.append("OpenAusBAS-demo.qbs")
     for script in ("install-linux.sh", "install-macos.sh", "install-windows.ps1", "install-freebsd.sh"):

@@ -32,8 +32,6 @@ The release notes for each version are in [CHANGELOG.md](https://github.com/That
 | Android (most phones) | `OpenAusBAS-mobile-@MOBILE_VERSION@-android-arm64.apk` | Sideload: allow installs from your browser or files app first |
 | Android (older 32-bit) | `OpenAusBAS-mobile-@MOBILE_VERSION@-android-armv7.apk` | |
 | Android (emulator, x86) | `OpenAusBAS-mobile-@MOBILE_VERSION@-android-x86_64.apk` | |
-| Android F-Droid flavour (most phones) | `OpenAusBAS-mobile-@MOBILE_VERSION@-fdroid-android-arm64.apk` | No Google Play Services or ML Kit; Tesseract on-device OCR; Dropbox/Nextcloud sync |
-| Android F-Droid flavour (32-bit / x86) | the same with `armv7` or `x86_64` in the name | |
 | Web | `OpenAusBAS-@VERSION@-web.zip` | Static site: unzip and host it, see `HOSTING.md` inside. Also hosted at <https://thatpikaga.github.io/OpenAusBAS/> |
 
 ## Verify your download

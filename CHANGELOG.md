@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.12.0
+
+Mobile companion: 0.9.1 (build 11), see `mobile/CHANGELOG.md`.
+
+### Fixed (desktop data safety)
+
+- Sync is bound to the ledger, provider, account and remote file it last synced.
+  A different ledger, account or server gets the conflict prompt instead of an
+  overwrite of the cloud copy. The remote copy is backed up before any overwrite.
+- Import never overwrites an existing ledger and validates the source first.
+  A failed open reopens the previous ledger.
+- Backups get unique names; bulk delete makes one backup and one transaction.
+- Downloads must be valid `.qbs` files before they replace the ledger.
+- Pending SQLite journals are recovered before a ledger is read or replaced.
+- Multi-step database writes run in transactions.
+- Edits made during an upload are detected.
+- The category editor resets when you switch worksheets.
+
+### Fixed (reports and BAS)
+
+- The G1 "includes GST" answer is Yes in the Monthly dialog and both PDFs.
+- Profit and Loss and Expense Categories count only the business-use share of
+  each expense.
+- Monthly reports read day-first dates such as `16/08/2024`.
+- HTML exports get the `.html` extension.
+- The Wages dropdown lists employees you have added.
+
+### Changed
+
+- Release tags may carry a prerelease suffix (for example `v0.12.0-rc1`).
+- The F-Droid flavour APKs are no longer attached to the GitHub release;
+  F-Droid builds its own from source.
+
 ## 0.11.0
 
 ### Added

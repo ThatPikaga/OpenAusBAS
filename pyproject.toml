@@ -1,6 +1,6 @@
 [project]
 name = "openausbas-desktop"
-version = "0.11.0"
+version = "0.12.0"
 description = "Australian BAS/GST bookkeeping for Linux, macOS and Windows"
 requires-python = ">=3.9"
 dependencies = ["PySide6>=6.8", "google-auth-oauthlib>=1.2"]
