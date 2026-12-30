@@ -7,7 +7,7 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QSettings
-from PySide6.QtWidgets import QApplication, QDialog
+from PySide6.QtWidgets import QApplication, QDialog, QLabel
 
 from open_ausbas import bas as bas_mod
 from open_ausbas import gui_qt, theme, ui_bas_sheet
@@ -249,21 +249,257 @@ class TestBasSheet(unittest.TestCase):
         sheet = self.win.bas_sheet
         sheet.period_buttons[1].click()
         self.app.processEvents()
-        self.assertTrue(sheet._option3_widgets[0].isHidden())
+        self.assertTrue(sheet._option3_box.isHidden())
+        self.assertFalse(sheet._gst_box.isHidden())
         sheet.gst_option.setCurrentIndex(2)  # Option 3
         self.app.processEvents()
         self.assertEqual(self._stored("gst_option", 1), [("gst_option", 1, 3.0)])
-        self.assertFalse(sheet._option3_widgets[0].isHidden())
-        _FakeAmount.value_to_return = 75.0
-        with patch.object(ui_bas_sheet, "AmountDialog", _FakeAmount):
-            sheet._edit_key("G21")
+        self.assertFalse(sheet._option3_box.isHidden())
+        self.assertTrue(sheet._gst_box.isHidden())
+        self.assertEqual(sheet._name_1a.text(), "GST Instalment")
+        sheet.opt3_g21.setValue(75.0)
+        sheet._save_option3()
         self.app.processEvents()
+        self.assertEqual(self._stored("G21", 1), [("G21", 1, 75.0)])
         values = self.win._values(1)
         self.assertEqual(values["1A"], 75.0)
         self.assertEqual(values["1B"], 0.0)
+        self.assertEqual(self._label("1A"), "$75.00")
         sheet.gst_option.setCurrentIndex(0)  # back to Option 1
         self.app.processEvents()
-        self.assertTrue(sheet._option3_widgets[0].isHidden())
+        self.assertTrue(sheet._option3_box.isHidden())
+        self.assertFalse(sheet._gst_box.isHidden())
+        self.assertEqual(sheet._name_1a.text(), "GST on sales")
+
+    def test_option3_annual_view_is_read_only(self):
+        sheet = self.win.bas_sheet
+        sheet.period_buttons[1].click()
+        self.app.processEvents()
+        sheet.gst_option.setCurrentIndex(2)
+        sheet.opt3_g21.setValue(40.0)
+        sheet._save_option3()
+        sheet.period_buttons[0].click()
+        self.app.processEvents()
+        self.assertFalse(sheet._option3_box.isHidden())
+        self.assertFalse(sheet.opt3_g21.isEnabled())
+        self.assertFalse(sheet.opt3_save.isEnabled())
+        self.assertFalse(sheet.opt3_reason.isEnabled())
+        self.assertEqual(sheet.opt3_g21.value(), 40.0)
+
+    def test_payg_line_says_when_no_instalment_option_is_set(self):
+        sheet = self.win.bas_sheet
+        sheet.period_buttons[1].click()
+        self.app.processEvents()
+        self.assertEqual(sheet._payg_5a[0].text(), "No PAYG instalment set")
+        self.assertIn("No PAYG tax instalment option set", sheet._payg_5a[0].toolTip())
+        _FakePayg.values_to_return = {"T7": 240.0, "T8": 0.0, "T9": 0.0, "T4": 0.0}
+        with patch.object(ui_bas_sheet, "PaymentSettingsDialog", _FakePayg):
+            sheet._edit_key("5A")
+        self.app.processEvents()
+        self.assertEqual(sheet._payg_5a[0].text(), "PAYG Income Tax Instalment")
+        sheet.period_buttons[0].click()
+        self.app.processEvents()
+        self.assertEqual(sheet._payg_5a[0].text(), "Annual PAYG income tax")
+
+    def test_option_labels_match_quickbas(self):
+        sheet = self.win.bas_sheet
+        self.assertEqual([sheet.gst_option.itemText(i) for i in range(3)], [
+            "Option 1: Calculate GST and report quarterly",
+            "Option 2: Calculate GST quarterly, report annually",
+            "Option 3: Pay GST instalment amount quarterly"])
+
+    def test_option2_hides_gst_lines_and_shows_explanation(self):
+        sheet = self.win.bas_sheet
+        sheet.period_buttons[1].click()
+        self.app.processEvents()
+        sheet.gst_option.setCurrentIndex(1)
+        self.app.processEvents()
+        self.assertTrue(sheet._gst_box.isHidden())
+        self.assertFalse(sheet._option2_box.isHidden())
+        self.assertTrue(sheet._option3_box.isHidden())
+        texts = [lbl.text() for lbl in sheet._option2_box.findChildren(QLabel)]
+        self.assertIn("Calculate GST quarterly and report annually", texts)
+        self.assertIn("Make sure you tick Option 2 in the GST section of your BAS form.",
+                      texts)
+        # The summary cards stay on screen.
+        self.assertFalse(sheet.owe_card.isHidden())
+        self.assertEqual(self._label("G1"), "$110.00")
+
+    def test_option3_reason_codes_and_tooltip(self):
+        sheet = self.win.bas_sheet
+        self.assertEqual(sheet.opt3_reason.itemText(0), "")
+        self.assertEqual([sheet.opt3_reason.itemText(i) for i in range(1, 6)], [
+            "22 - Current business structure not continuing",
+            "23 - Significant changes in trading conditions",
+            "24 - Internal business restructure",
+            "25 - Change in legislation or product mix",
+            "26 - Financial market change"])
+        self.assertEqual(sheet.opt3_reason.toolTip(),
+                         "Choose a reason code for varying the GST amount.")
+
+    def test_option3_help_dialog_text(self):
+        sheet = self.win.bas_sheet
+        seen = []
+        with patch.object(ui_bas_sheet.QMessageBox, "information",
+                          lambda *a, **k: seen.append(a[2])):
+            sheet.opt3_help.click()
+        self.assertEqual(seen, [bas_mod.OPTION3_HELP])
+        self.assertIn("For Q1: G23 is 25% of estimated annual GST at G22", seen[0])
+        self.assertIn("For Q4: G23 is 100% of estimated annual GST at G22 less any "
+                      "instalments paid in Q1 - Q3", seen[0])
+
+    def test_option3_varied_amount_auto_from_g22(self):
+        sheet = self.win.bas_sheet
+        for q in (1, 2):
+            sheet.period_buttons[q].click()
+            self.app.processEvents()
+            sheet.gst_option.setCurrentIndex(2)
+            sheet.opt3_g22.setValue(1000.0)
+            sheet.opt3_g23.setValue(0.0)
+            sheet._save_option3()
+            self.app.processEvents()
+        # Q1: 25% of 1000. Q2: 50% of 1000 less the Q1 instalment of 250.
+        self.assertEqual(self.win._values(1)["G23"], 250.0)
+        self.assertEqual(self.win._values(1)["1A"], 250.0)
+        self.assertEqual(self.win._values(2)["1A"], 250.0)
+        sheet.period_buttons[2].click()
+        self.app.processEvents()
+        self.assertIn("worked out from G22", sheet.opt3_note.text())
+        # An explicit G23 wins over the formula.
+        sheet.opt3_g23.setValue(400.0)
+        sheet._save_option3()
+        self.app.processEvents()
+        self.assertEqual(self.win._values(2)["1A"], 400.0)
+        self.assertEqual(self._stored("G23", 2), [("G23", 2, 400.0)])
+
+    def test_option3_warns_when_g21_and_g22_both_set(self):
+        sheet = self.win.bas_sheet
+        sheet.period_buttons[1].click()
+        self.app.processEvents()
+        sheet.gst_option.setCurrentIndex(2)
+        self.app.processEvents()
+        self.assertTrue(sheet.opt3_note.isHidden())
+        sheet.opt3_g21.setValue(100.0)
+        sheet.opt3_g22.setValue(500.0)
+        self.app.processEvents()
+        self.assertFalse(sheet.opt3_note.isHidden())
+        self.assertIn("G21 and G22 or G23 are both set", sheet.opt3_note.text())
+
+    # ---- BAS form picker and field visibility ----------------------------
+    def _pick_form(self, code):
+        sheet = self.win.bas_sheet
+        sheet.form_picker.setCurrentIndex(sheet.form_picker.findData(code))
+        self.app.processEvents()
+
+    def _shown(self, token):
+        sheet = self.win.bas_sheet
+        widgets = sheet._field_widgets[token]
+        return all(not w.isHidden() for w in widgets)
+
+    def test_form_picker_lists_exact_choices(self):
+        picker = self.win.bas_sheet.form_picker
+        self.assertEqual([picker.itemText(i) for i in range(picker.count())], [
+            "Show All Options", "Simpler BAS", "Form A", "Form C", "Form D",
+            "Form F", "Form U", "Form V", "Form W", "Form X"])
+        self.assertEqual(picker.currentText(), "Show All Options")
+
+    def test_show_all_shows_every_optional_field(self):
+        self.win.bas_sheet.period_buttons[1].click()
+        self.app.processEvents()
+        for token in ("W1", "W5", "4", "1C", "1E", "5A", "6A", "7", "7C",
+                      "1D", "1F", "5B", "6B", "7D"):
+            self.assertTrue(self._shown(token), token)
+
+    def test_simpler_form_hides_wages_and_owe_fields(self):
+        sheet = self.win.bas_sheet
+        sheet.period_buttons[1].click()
+        self._pick_form("simpler")
+        for token in ("W1", "W5", "4", "1C", "5A", "5B", "7C", "7D"):
+            self.assertFalse(self._shown(token), token)
+        self.assertTrue(sheet._field_widgets["W5"][0].isHidden())
+        # 1A, 1B and the PAYG line 5A stay on the sheet.
+        self.assertFalse(sheet._value_labels["1A"][0].isHidden())
+        self.assertFalse(sheet._payg_5a[2].isHidden())
+
+    def test_form_a_and_c_field_sets(self):
+        sheet = self.win.bas_sheet
+        sheet.period_buttons[1].click()
+        self._pick_form("A")
+        for token in ("W1", "W2", "4", "5A", "5B", "7"):
+            self.assertTrue(self._shown(token), token)
+        for token in ("1C", "1E", "6A", "1D", "7C", "7D"):
+            self.assertFalse(self._shown(token), token)
+        self._pick_form("C")
+        for token in ("1C", "1E", "4", "5A", "6A", "7", "1D", "1F", "5B", "6B"):
+            self.assertTrue(self._shown(token), token)
+        for token in ("7C", "7D"):
+            self.assertFalse(self._shown(token), token)
+
+    def test_form_choice_is_saved_and_restored_on_reopen(self):
+        self._pick_form("U")
+        with DataFile(self.qbs) as db:
+            ws = db.worksheet(2025, "Test Co")
+            self.assertEqual(bas_mod.form_for(db.transactions(ws, "extras")), "U")
+        self.assertEqual(self._stored(bas_mod.FORM_LABEL, 0),
+                         [(bas_mod.FORM_LABEL, 0, float(bas_mod.FORM_CODES.index("U")))])
+        win2 = gui_qt.App(self.qbs)
+        win2.show()
+        self.app.processEvents()
+        try:
+            self.assertEqual(win2.bas_sheet.form_picker.currentData(), "U")
+            self.assertFalse(win2.bas_sheet._field_widgets["7C"][0].isHidden())
+        finally:
+            win2.db.close()
+            win2.close()
+            self.app.processEvents()
+            win2.deleteLater()
+            self.app.processEvents()
+
+    def test_hidden_fields_with_values_are_flagged_not_dropped(self):
+        with DataFile(self.qbs, read_only=False) as db:
+            ws = db.worksheet(2025, "Test Co")
+            db.set_extra(ws, "7C", 1, 12.0)
+        sheet = self.win.bas_sheet
+        sheet.period_buttons[1].click()
+        self._pick_form("simpler")
+        self.assertFalse(sheet.form_note.isHidden())
+        self.assertIn("7C $12.00", sheet.form_note.text())
+        # Still counted in the totals: 8A = 1A 10 + W5 100 (form 4) + 7C 12.
+        self.assertEqual(self._label("8A"), "$122.00")
+        self._pick_form("all")
+        self.assertTrue(sheet.form_note.isHidden())
+
+    def test_form_choice_is_per_worksheet(self):
+        with DataFile(self.qbs, read_only=False) as db:
+            db.create_worksheet("Other Co", abn="", tax_year=2025,
+                                copy_categories=False)
+        self._pick_form("D")
+        with DataFile(self.qbs) as db:
+            ws = db.worksheet(2025, "Other Co")
+            self.assertEqual(bas_mod.form_for(db.transactions(ws, "extras")), "all")
+        self.assertEqual(self.win.bas_sheet.form_picker.currentData(), "D")
+
+    def test_export_pdf_uses_selected_form_and_quarter(self):
+        self._pick_form("W")
+        self.win.bas_sheet.period_buttons[1].click()
+        self.app.processEvents()
+        seen = {}
+
+        def fake_pdf(ws, values, quarter=None, form=None, gst_options=None,
+                     payg_set=None, path=None):
+            seen.update(form=form, quarter=quarter, gst=gst_options,
+                        payg=payg_set, path=path)
+            return path
+
+        out = os.path.join(self.tmp, "bas.pdf")
+        with patch.object(gui_qt, "pdf_mod") as mod, \
+                patch.object(self.win, "_asksave", lambda *a: out):
+            mod.bas_pdf.side_effect = fake_pdf
+            self.win._export_bas_pdf()
+        self.assertEqual(seen["form"], "W")
+        self.assertEqual(seen["quarter"], 1)
+        self.assertEqual(seen["gst"], [1])
+        self.assertTrue(seen["path"].endswith("bas.pdf"))
 
     # ---- dialogs and copies ---------------------------------------------
     def test_monthly_dialog_opens_with_twelve_months(self):
@@ -284,25 +520,48 @@ class TestBasSheet(unittest.TestCase):
         self.assertEqual(seen["annual"]["G1"], 330.0)
         self.assertAlmostEqual(sum(v["G1"] for _n, v in seen["months"]), 330.0)
 
-    def test_monthly_dialog_table_and_year_row(self):
+    def test_monthly_dialog_tabs_and_cards(self):
         sheet = self.win.bas_sheet
         db, ws = self.win.db, self.win.ws
         months = bas_mod.monthly(db.transactions(ws, "income"),
                                  db.transactions(ws, "expenses"),
                                  db.transactions(ws, "wages"), ws.tax_year)
-        annual = sheet._values or {}
-        dlg = ui_bas_sheet.MonthlyDialog(ws, months, bas_mod.compute(
-            db.transactions(ws, "income"), db.transactions(ws, "expenses"),
-            db.transactions(ws, "wages"), db.transactions(ws, "extras"),
-            ws.tax_year, None), parent=sheet)
-        self.assertEqual(dlg.table.rowCount(), 13)
-        self.assertEqual(dlg.table.item(0, 0).text(), "Jul")
-        self.assertEqual(dlg.table.item(1, 0).text(), "Aug")
-        self.assertEqual(dlg.table.item(1, 1).text(), "110.00")
-        self.assertEqual(dlg.table.item(12, 0).text(), "Year")
-        self.assertEqual(dlg.table.item(12, 1).text(), "330.00")
-        self.assertTrue(annual)
+        dlg = ui_bas_sheet.MonthlyDialog(ws, months, None, parent=sheet)
+        self.assertEqual([b.text() for b in dlg.month_buttons],
+                         ["Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+                          "Jan", "Feb", "Mar", "Apr", "May", "Jun"])
+        self.assertEqual(dlg.gst_title.text(), "GST Summary for July")
+        self.assertEqual(dlg.payg_title.text(), "PAYG Withholding for July")
+        dlg.select_month(1)
+        self.assertEqual(dlg.gst_title.text(), "GST Summary for August")
+        self.assertEqual(dlg.payg_title.text(), "PAYG Withholding for August")
+        self.assertEqual(dlg._value_labels["G1"].text(), "$110.00")
+        self.assertEqual(dlg._value_labels["INC"].text(), "No")
+        self.assertEqual(dlg._value_labels["W1"].text(), "$800.00")
+        self.assertEqual(dlg._value_labels["W5"].text(), "$100.00")
+        self.assertEqual(dlg._value_labels["1A"].text(), "$10.00")
         dlg.close()
+
+    def test_monthly_export_writes_selected_month(self):
+        sheet = self.win.bas_sheet
+        db, ws = self.win.db, self.win.ws
+        months = bas_mod.monthly(db.transactions(ws, "income"),
+                                 db.transactions(ws, "expenses"),
+                                 db.transactions(ws, "wages"), ws.tax_year)
+        dlg = ui_bas_sheet.MonthlyDialog(ws, months, None, parent=sheet)
+        dlg.select_month(1)
+        out = os.path.join(self.tmp, "aug.pdf")
+        seen = {}
+        with patch.object(ui_bas_sheet.file_dialog, "get_save_file_name",
+                          lambda *a, **k: out), \
+                patch.object(ui_bas_sheet.pdf_mod, "monthly_pdf",
+                             lambda ws_, month, vals, path: seen.update(
+                                 month=month, vals=vals, path=path)):
+            dlg._export_pdf()
+        dlg.close()
+        self.assertEqual(seen["month"], "August")
+        self.assertEqual(seen["vals"]["G1"], 110.0)
+        self.assertEqual(seen["path"], out)
 
     def test_copy_summary_puts_fields_on_clipboard(self):
         self.win.bas_sheet.period_buttons[1].click()

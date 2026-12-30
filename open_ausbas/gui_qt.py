@@ -2381,10 +2381,12 @@ class App(QMainWindow):
         if not path:
             return
         p = path if path.lower().endswith(".pdf") else path + ".pdf"
+        settings = bas_mod.export_settings(self.db.transactions(self.ws, "extras"), q)
         pdf_mod.bas_pdf(self.ws, self._values(q), q,
-                        bas_mod.options(self.db.transactions(self.ws, "extras"), q),
-                        bas_mod.super_estimate(self.db.transactions(self.ws, "wages"), self.ws.tax_year),
-                        p)
+                        form=settings["form"],
+                        gst_options=settings["gst_options"],
+                        payg_set=settings["payg_set"],
+                        path=p)
         self.statusBar().showMessage("Wrote " + p)
 
     def _export_bas_html(self):

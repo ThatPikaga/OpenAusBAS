@@ -6,13 +6,16 @@ extras (1C, 1E, 5A, 6A, 7, 7C and the owed side) are stored in the worksheet's
 ``extras`` table for the selected quarter with ``DataFile.set_extra``. In the
 Annual view those extras are read-only.
 
+The chosen BAS form (My BAS Form) and the GST option per quarter are stored in
+the same extras table, so they travel with the .qbs file. The form only hides
+fields on screen and in the PDF: every value is still calculated and counted.
+
 No Qt-free logic lives here except the small helpers at the top; the
 calculation itself stays in ``bas.py``.
 """
 import csv
 import io
 import os
-import textwrap
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
@@ -27,12 +30,10 @@ from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
     QHBoxLayout,
-    QHeaderView,
     QLabel,
+    QMessageBox,
     QProgressBar,
     QPushButton,
-    QTableWidget,
-    QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
@@ -43,11 +44,7 @@ from . import pdf as pdf_mod
 
 PERIOD_LABELS = ["Annual", "Q1 Jul-Sep", "Q2 Oct-Dec", "Q3 Jan-Mar", "Q4 Apr-Jun"]
 
-GST_OPTIONS = [
-    (1, "Option 1: Calculate GST and report quarterly"),
-    (2, "Option 2: Calculate quarterly, report annually"),
-    (3, "Option 3: Pay GST instalment amount"),
-]
+GST_OPTIONS = [(num, bas_mod.GST_OPTION_LABELS[num]) for num in (1, 2, 3)]
 
 # Fields in the order they appear in the copied summary and the CSV.
 BAS_ORDER = [
@@ -70,8 +67,6 @@ EDIT_TITLES = {
     "7C": "Fuel tax credit over-claim",
     "7D": "Fuel tax credit",
     "W4": "Withheld, no ABN quoted",
-    "G21": "GST instalment amount",
-    "G23": "Varied GST instalment amount",
 }
 
 TIPS_HTML = (
@@ -81,6 +76,13 @@ TIPS_HTML = (
     "<b>Never type G or W figures.</b> They come from your income, expense "
     "and wage rows.<br><br>"
     "<b>Check before you lodge.</b> Data Health lists rows that need attention."
+)
+
+MONTHLY_NOTE = (
+    "IMPORTANT: The main BAS sheet only does quarterly Activity Statements. This "
+    "monthly view is for the small group of businesses that report GST and/or PAYG "
+    "withholding monthly. These monthly figures are not part of the quarterly BAS. "
+    "If you use them, add them to your own BAS manually."
 )
 
 
@@ -149,6 +151,17 @@ def _banner_qss(key, size=15):
             f"padding: {m['banner_padding']}; border-radius: {m['banner_radius']}px; }}")
 
 
+def _spin(value=0.0):
+    """A money input in the same style as the rest of the sheet."""
+    spin = QDoubleSpinBox()
+    spin.setRange(0, 99999999.99)
+    spin.setDecimals(2)
+    spin.setPrefix("$ ")
+    spin.setGroupSeparatorShown(True)
+    spin.setValue(float(value or 0.0))
+    return spin
+
+
 # ---- dialogs ---------------------------------------------------------------
 class AmountDialog(QDialog):
     """Edit one amount for the selected quarter."""
@@ -160,12 +173,7 @@ class AmountDialog(QDialog):
         head = QLabel(heading)
         head.setObjectName("sectionTitle")
         v.addWidget(head)
-        self.spin = QDoubleSpinBox()
-        self.spin.setRange(0, 99999999.99)
-        self.spin.setDecimals(2)
-        self.spin.setPrefix("$ ")
-        self.spin.setGroupSeparatorShown(True)
-        self.spin.setValue(float(current or 0.0))
+        self.spin = _spin(current)
         form = QFormLayout()
         form.addRow("Amount", self.spin)
         v.addLayout(form)
@@ -234,13 +242,7 @@ class PaymentSettingsDialog(QDialog):
 
     @staticmethod
     def _money_spin(value):
-        spin = QDoubleSpinBox()
-        spin.setRange(0, 99999999.99)
-        spin.setDecimals(2)
-        spin.setPrefix("$ ")
-        spin.setGroupSeparatorShown(True)
-        spin.setValue(float(value or 0.0))
-        return spin
+        return _spin(value)
 
     def values(self):
         return {"T7": float(self.t7.value()), "T8": float(self.t8.value()),
@@ -248,86 +250,160 @@ class PaymentSettingsDialog(QDialog):
 
 
 class MonthlyDialog(QDialog):
-    """Read-only GST and PAYG summary for each month of the year."""
+    """Monthly GST and PAYG figures, one month at a time. Read-only.
 
-    KEYS = ["G1", "G2", "G3", "G10", "G11", "1A", "1B",
-            "W1", "W2", "W3", "W4", "W5"]
-    HEADERS = ["Month", "G1 Total sales", "G2 Export", "G3 GST-free",
-               "G10 Capital", "G11 Non-capital", "1A GST on sales",
-               "1B GST on purchases", "W1 Wages", "W2 Withheld",
-               "W3 Other withheld", "W4 No ABN", "W5 Total withheld"]
+    The months are tabs (July to June, as on the quarterly BAS year). Each month
+    shows two cards and can be exported to its own PDF. These figures are not
+    part of the quarterly BAS.
+    """
 
-    def __init__(self, ws, months, annual, parent=None):
+    GST_ROWS = [
+        ("G1", "Total sales"), ("INC", "Does G1 include GST?"),
+        ("G2", "Export sales"), ("G3", "Other GST-free sales"),
+        ("G10", "Capital purchases"), ("G11", "Non-capital purchases"),
+        ("1A", "GST on sales"), ("1B", "GST on purchases"),
+    ]
+    PAYG_ROWS = [
+        ("W1", "Total wages and salary"), ("W2", "Amount withheld from W1"),
+        ("W4", "Withheld, no ABN quoted"), ("W3", "Other amounts withheld"),
+        ("W5", "Total withheld (W2+W4+W3)"),
+    ]
+
+    def __init__(self, ws, months, annual=None, parent=None):
         super().__init__(parent)
         self.ws = ws
-        self.setWindowTitle("Monthly summary")
-        self.resize(1120, 520)
+        self.months = list(months)          # [(short name, values)] July first
+        self.setWindowTitle("Monthly")
+        self.resize(820, 480)
+        first_year = ws.tax_year - 1
         v = QVBoxLayout(self)
-        head = QLabel(f"Monthly summary - FY {ws.fy}")
+
+        bar = QHBoxLayout()
+        head = QLabel("Monthly")
         head.setObjectName("sectionTitle")
-        v.addWidget(head)
-        note = QLabel("GST and PAYG withholding for each month. These help if you "
-                      "report monthly. They are not part of the quarterly BAS and "
-                      "are not sent anywhere.")
+        bar.addWidget(head)
+        bar.addWidget(QLabel(str(first_year)))
+        self.month_group = QButtonGroup(self)
+        self.month_group.setExclusive(True)
+        self.month_buttons = []
+        for i, (short, _vals) in enumerate(self.months):
+            button = QPushButton(short)
+            button.setCheckable(True)
+            button.setObjectName("basPeriod")
+            year = first_year if i < 6 else ws.tax_year
+            full = bas_mod.MONTH_FULL[i]
+            button.setToolTip(f"{full} {year}")
+            self.month_group.addButton(button, i)
+            self.month_buttons.append(button)
+            bar.addWidget(button)
+        bar.addStretch(1)
+        bar.addWidget(QLabel(str(ws.tax_year)))
+        v.addLayout(bar)
+        self.month_group.idToggled.connect(self._on_month_toggled)
+
+        note = QLabel(MONTHLY_NOTE)
         note.setWordWrap(True)
         note.setObjectName("warn")
         v.addWidget(note)
 
-        rows = []
-        for name, vals in months:
-            rows.append([name] + [vals[k] for k in self.KEYS])
-        rows.append(["Year"] + [annual[k] for k in self.KEYS])
-        self._rows = [[r[0]] + [f"{x:,.2f}" for x in r[1:]] for r in rows]
+        cards = QHBoxLayout()
+        cards.setSpacing(12)
+        self._value_labels = {}
+        gst_frame, gst_v = self._month_card()
+        self.gst_title = QLabel("")
+        self.gst_title.setObjectName("basSection")
+        gst_v.insertWidget(0, self.gst_title)
+        self._fill_rows(gst_v, self.GST_ROWS)
+        payg_frame, payg_v = self._month_card()
+        self.payg_title = QLabel("")
+        self.payg_title.setObjectName("basSection")
+        payg_v.insertWidget(0, self.payg_title)
+        self._fill_rows(payg_v, self.PAYG_ROWS)
+        cards.addWidget(gst_frame, 1)
+        cards.addWidget(payg_frame, 1)
+        v.addLayout(cards, 1)
 
-        self.table = QTableWidget(len(rows), len(self.HEADERS))
-        # Two-line column titles (code, then name) so none are cut off on screen.
-        self.table.setHorizontalHeaderLabels(
-            ["\n".join(textwrap.wrap(h, 12)) for h in self.HEADERS])
-        self.table.verticalHeader().setVisible(False)
-        self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self.table.setAlternatingRowColors(True)
-        self.table.horizontalHeader().setSectionResizeMode(
-            QHeaderView.ResizeMode.Stretch)
-        for r, row in enumerate(self._rows):
-            for c, text in enumerate(row):
-                item = QTableWidgetItem(text)
-                if c:
-                    item.setTextAlignment(int(Qt.AlignmentFlag.AlignRight
-                                              | Qt.AlignmentFlag.AlignVCenter))
-                if r == len(self._rows) - 1:
-                    f = item.font()
-                    f.setBold(True)
-                    item.setFont(f)
-                self.table.setItem(r, c, item)
-        v.addWidget(self.table, 1)
-
-        bar = QHBoxLayout()
+        bar2 = QHBoxLayout()
         export = QPushButton("Export PDF")
         export.clicked.connect(self._export_pdf)
-        bar.addWidget(export)
-        bar.addStretch(1)
+        bar2.addWidget(export)
+        bar2.addStretch(1)
         done = QPushButton("Done")
         done.setDefault(True)
         done.clicked.connect(self.accept)
-        bar.addWidget(done)
-        v.addLayout(bar)
+        bar2.addWidget(done)
+        v.addLayout(bar2)
+
+        self.select_month(0)
+
+    @staticmethod
+    def _month_card():
+        frame = QFrame()
+        frame.setObjectName("basCard")
+        v = QVBoxLayout(frame)
+        return frame, v
+
+    def _fill_rows(self, v, rows):
+        grid = QGridLayout()
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(2, 1)
+        grid.setHorizontalSpacing(8)
+        grid.setVerticalSpacing(5)
+        v.addLayout(grid)
+        for r, (code, label) in enumerate(rows):
+            name = QLabel(label)
+            name.setObjectName("basHint")
+            name.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            code_lbl = QLabel("" if code == "INC" else code)
+            code_lbl.setObjectName("basCode")
+            value = QLabel("$0.00")
+            value.setObjectName("basValue")
+            value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            value.setMinimumWidth(110)
+            grid.addWidget(name, r, 0)
+            grid.addWidget(code_lbl, r, 1)
+            grid.addWidget(value, r, 2)
+            self._value_labels[code] = value
+        v.addStretch(1)
+
+    def select_month(self, index):
+        button = self.month_buttons[index]
+        if not button.isChecked():
+            button.setChecked(True)
+        self._show(index)
+
+    def current_month(self):
+        return self.month_group.checkedId()
+
+    def _on_month_toggled(self, idx, checked):
+        if checked:
+            self._show(idx)
+
+    def _show(self, index):
+        _short, vals = self.months[index]
+        full = bas_mod.MONTH_FULL[index]
+        self.gst_title.setText(f"GST Summary for {full}")
+        self.payg_title.setText(f"PAYG Withholding for {full}")
+        for code, value in self._value_labels.items():
+            if code == "INC":
+                value.setText("No")
+            else:
+                value.setText(money(vals.get(code, 0.0)))
 
     def _export_pdf(self):
-        start = os.path.join(paths.exports_dir(), f"BAS_monthly_{self.ws.fy}.pdf")
+        index = self.current_month()
+        if index < 0:
+            return
+        full = bas_mod.MONTH_FULL[index]
+        start = os.path.join(paths.exports_dir(),
+                             f"BAS_monthly_{full}_{self.ws.fy}.pdf")
         path = file_dialog.get_save_file_name(
-            self, "Export monthly summary PDF", start, "PDF (*.pdf)")
+            self, "Export monthly BAS PDF", start, "PDF (*.pdf)")
         if not path:
             return
         if not path.lower().endswith(".pdf"):
             path += ".pdf"
-        pdf_mod.table_pdf(
-            "Monthly GST and PAYG summary",
-            f"{self.ws.business_name}  ABN {self.ws.abn or 'n/a'}  FY {self.ws.fy}",
-            self.HEADERS, self._rows, path,
-            widths=[2] + [1] * (len(self.HEADERS) - 1),
-            right_cols=set(range(1, len(self.HEADERS))),
-            note="Monthly figures are a guide only and are not a monthly BAS. "
-                 "Not financial advice.")
+        pdf_mod.monthly_pdf(self.ws, full, self.months[index][1], path)
 
 
 # ---- the sheet -------------------------------------------------------------
@@ -343,7 +419,8 @@ class BasSheet(QWidget):
         self.status = status or (lambda _msg: None)
         self._value_labels = {}     # key -> [QLabel]
         self._edit_buttons = {}     # key -> QPushButton
-        self._option3_widgets = []
+        self._field_widgets = {}    # form token -> widgets hidden by the form
+        self._opt3_auto = 0.0       # G23 worked out from G22 (shown as a hint)
         self._card_layouts = []
         self._icon_buttons = []
         self._values = None
@@ -491,10 +568,18 @@ class BasSheet(QWidget):
         form_label.setObjectName("basCode")
         v.addWidget(form_label)
         self.form_picker = QComboBox()
-        self.form_picker.addItem("Show All Options", "all")
-        self.form_picker.setToolTip("Every BAS field is shown. Hiding fields is not "
-                                    "available yet.")
+        for code, name in bas_mod.FORM_CHOICES:
+            self.form_picker.addItem(name, code)
+        self.form_picker.setToolTip("The BAS form you lodge. Fields it does not use "
+                                    "are hidden here and left out of the PDF. "
+                                    "Every figure is still calculated.")
+        self.form_picker.currentIndexChanged.connect(self._form_changed)
         v.addWidget(self.form_picker)
+        self.form_note = QLabel("")
+        self.form_note.setObjectName("muted")
+        self.form_note.setWordWrap(True)
+        self.form_note.hide()
+        v.addWidget(self.form_note)
         v.addStretch(1)
         tips = QFrame()
         tips.setObjectName("basTips")
@@ -531,8 +616,21 @@ class BasSheet(QWidget):
         v.addLayout(grid)
         return grid
 
-    def _line(self, grid, row, key, code, label, editable=False):
-        """One figure: label, code, value and an Edit button when editable."""
+    @staticmethod
+    def _box(v):
+        """A container so a whole group of rows can be shown or hidden at once."""
+        box = QWidget()
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(0, 0, 0, 0)
+        v.addWidget(box)
+        return box, lay
+
+    def _line(self, grid, row, key, code, label, editable=False, token=None):
+        """One figure: label, code, value and an Edit button when editable.
+
+        ``token`` is the form field this row belongs to (see bas.FORM_FIELDS);
+        rows without a token are always shown.
+        """
         name = QLabel(label)
         name.setObjectName("basHint")
         name.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
@@ -556,13 +654,18 @@ class BasSheet(QWidget):
             grid.addWidget(button, row, 3)
             self._edit_buttons[key] = button
             widgets.append(button)
+        if token:
+            self._field_widgets.setdefault(token, []).extend(widgets)
         return widgets
 
-    def _rule(self, grid, row):
+    def _rule(self, grid, row, token=None):
         line = QFrame()
         line.setFrameShape(QFrame.Shape.HLine)
         line.setObjectName("basRule")
         grid.addWidget(line, row, 0, 1, 4)
+        if token:
+            self._field_widgets.setdefault(token, []).append(line)
+        return line
 
     def _gst_card(self):
         frame, v = self._card("GST")
@@ -572,7 +675,10 @@ class BasSheet(QWidget):
         self.gst_option.setToolTip("GST reporting option for the selected quarter")
         self.gst_option.currentIndexChanged.connect(self._gst_option_changed)
         v.addWidget(self.gst_option)
-        grid = self._grid(v)
+
+        # Option 1: the G1 to G11 figures.
+        self._gst_box, gst_lay = self._box(v)
+        grid = self._grid(gst_lay)
         self._line(grid, 0, "G1", "G1", "Total sales")
         yn = QWidget()
         yh = QHBoxLayout(yn)
@@ -594,34 +700,97 @@ class BasSheet(QWidget):
         self._line(grid, 3, "G3", "G3", "Other GST-free sales")
         self._line(grid, 4, "G10", "G10", "Capital purchases")
         self._line(grid, 5, "G11", "G11", "Non-capital purchases")
-        self._option3_widgets += self._line(grid, 6, "G21", "G21",
-                                            "GST instalment amount", editable=True)
-        self._option3_widgets += self._line(grid, 7, "G23", "G23",
-                                            "Varied GST instalment", editable=True)
+
+        # Option 2: no G1 to G11 on the BAS, just the explanation.
+        self._option2_box, opt2_lay = self._box(v)
+        title = QLabel(bas_mod.GST_OPTION2_TITLE)
+        title.setObjectName("basSection")
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        title.setWordWrap(True)
+        opt2_lay.addWidget(title)
+        for text in bas_mod.GST_OPTION2_NOTES:
+            para = QLabel(text)
+            para.setObjectName("basHint")
+            para.setWordWrap(True)
+            opt2_lay.addWidget(para)
+        opt2_lay.addStretch(1)
+
+        # Option 3: pay the GST instalment amount quarterly (G21 to G24).
+        self._option3_box, opt3_lay = self._box(v)
+        grid3 = self._grid(opt3_lay)
+        self.opt3_g21 = _spin()
+        self.opt3_g22 = _spin()
+        self.opt3_g23 = _spin()
+        self.opt3_reason = QComboBox()
+        self.opt3_reason.addItem("", 0)
+        for code, text in bas_mod.REASON_CODES:
+            self.opt3_reason.addItem(text, code)
+        self.opt3_reason.setToolTip("Choose a reason code for varying the GST amount.")
+        self.opt3_help = QPushButton("?")
+        self.opt3_help.setMaximumWidth(28)
+        self.opt3_help.setToolTip("How G23 is worked out")
+        self.opt3_help.clicked.connect(self._show_option3_help)
+        self.opt3_save = QPushButton("Save")
+        self.opt3_save.clicked.connect(self._save_option3)
+        rows = [
+            ("GST Instalment", "G21", self.opt3_g21),
+            ("OR", "", None),
+            ("Est. GST for year", "G22", self.opt3_g22),
+            ("Varied amount", "G23", self.opt3_g23),
+            ("Reason code for variation", "G24", self.opt3_reason),
+        ]
+        for r, (label, code, widget) in enumerate(rows):
+            name = QLabel(label)
+            name.setObjectName("muted" if code == "" else "basHint")
+            name.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            grid3.addWidget(name, r, 0)
+            if code:
+                code_lbl = QLabel(code)
+                code_lbl.setObjectName("basCode")
+                grid3.addWidget(code_lbl, r, 1)
+                grid3.addWidget(widget, r, 2)
+        grid3.addWidget(self.opt3_help, 3, 3)
+        grid3.addWidget(self.opt3_save, 5, 2, Qt.AlignmentFlag.AlignRight)
+        self.opt3_note = QLabel("")
+        self.opt3_note.setObjectName("warn")
+        self.opt3_note.setWordWrap(True)
+        self.opt3_note.hide()
+        grid3.addWidget(self.opt3_note, 6, 0, 1, 4)
+        self.opt3_g21.valueChanged.connect(self._option3_note_changed)
+        self.opt3_g22.valueChanged.connect(self._option3_note_changed)
+        self.opt3_g23.valueChanged.connect(self._option3_note_changed)
         return frame
 
     def _payg_card(self):
         frame, v = self._card("PAYG Tax Withheld")
         grid = self._grid(v)
-        self._line(grid, 0, "W1", "W1", "Total wages and salary")
-        self._line(grid, 1, "W2", "W2", "Amount withheld from W1")
-        self._line(grid, 2, "W4", "W4", "Withheld, no ABN quoted", editable=True)
-        self._line(grid, 3, "W3", "W3", "Other amounts withheld")
-        self._rule(grid, 4)
-        self._line(grid, 5, "W5", "W5", "Total withheld (W2 + W3 + W4)")
+        # The PAYG income tax line 5A is always shown; its wording depends on the
+        # view. It is edited on the amounts-you-owe card.
+        self._payg_5a = self._line(grid, 0, "5A", "5A", "Annual PAYG income tax")
+        self._line(grid, 1, "W1", "W1", "Total wages and salary", token="W1")
+        self._line(grid, 2, "W2", "W2", "Amount withheld from W1", token="W2")
+        self._line(grid, 3, "W4", "W4", "Withheld, no ABN quoted", editable=True,
+                   token="W4")
+        self._line(grid, 4, "W3", "W3", "Other amounts withheld", token="W3")
+        self._rule(grid, 5, token="W5")
+        self._line(grid, 6, "W5", "W5", "Total withheld (W2+W4+W3)", token="W5")
         return frame
 
     def _owe_card(self):
         frame, v = self._card("Summary - amounts you owe the ATO")
         grid = self._grid(v)
-        self._line(grid, 0, "1A", "1A", "GST on sales")
-        self._line(grid, 1, "1C", "1C", "Wine equalisation tax", editable=True)
-        self._line(grid, 2, "1E", "1E", "Luxury car tax", editable=True)
-        self._line(grid, 3, "W5", "4", "PAYG tax withheld")
-        self._line(grid, 4, "5A", "5A", "PAYG income tax instalment", editable=True)
-        self._line(grid, 5, "6A", "6A", "FBT instalment", editable=True)
-        self._line(grid, 6, "7", "7", "Deferred company instalment", editable=True)
-        self._line(grid, 7, "7C", "7C", "Fuel tax credit over-claim", editable=True)
+        self._name_1a = self._line(grid, 0, "1A", "1A", "GST on sales")[0]
+        self._line(grid, 1, "1C", "1C", "Wine equalisation tax", editable=True,
+                   token="1C")
+        self._line(grid, 2, "1E", "1E", "Luxury car tax", editable=True, token="1E")
+        self._line(grid, 3, "W5", "4", "PAYG tax withheld", token="4")
+        self._line(grid, 4, "5A", "5A", "PAYG income tax instalment", editable=True,
+                   token="5A")
+        self._line(grid, 5, "6A", "6A", "FBT instalment", editable=True, token="6A")
+        self._line(grid, 6, "7", "7", "Deferred company instalment", editable=True,
+                   token="7")
+        self._line(grid, 7, "7C", "7C", "Fuel tax credit over-claim", editable=True,
+                   token="7C")
         self._rule(grid, 8)
         self._line(grid, 9, "8A", "8A", "Total amounts you owe")
         return frame
@@ -630,13 +799,15 @@ class BasSheet(QWidget):
         frame, v = self._card("Summary - amounts the ATO owes you")
         grid = self._grid(v)
         self._line(grid, 0, "1B", "1B", "GST on purchases")
-        self._line(grid, 1, "1D", "1D", "Wine equalisation tax refundable", editable=True)
-        self._line(grid, 2, "1F", "1F", "Luxury car tax refundable", editable=True)
+        self._line(grid, 1, "1D", "1D", "Wine equalisation tax refundable",
+                   editable=True, token="1D")
+        self._line(grid, 2, "1F", "1F", "Luxury car tax refundable", editable=True,
+                   token="1F")
         self._line(grid, 3, "5B", "5B", "Credit from PAYG instalment variation",
-                   editable=True)
+                   editable=True, token="5B")
         self._line(grid, 4, "6B", "6B", "Credit from FBT instalment variation",
-                   editable=True)
-        self._line(grid, 5, "7D", "7D", "Fuel tax credit", editable=True)
+                   editable=True, token="6B")
+        self._line(grid, 5, "7D", "7D", "Fuel tax credit", editable=True, token="7D")
         self._rule(grid, 6)
         self._line(grid, 7, "8B", "8B", "Total amounts the ATO owes you")
         return frame
@@ -704,26 +875,113 @@ class BasSheet(QWidget):
         self.copy_btn.setEnabled(has)
 
         extras = db.transactions(ws, "extras") if has else []
-        opts = {qq: int(stored_total(extras, "gst_option", qq) or 1)
-                for qq in (1, 2, 3, 4)}
-        self.gst_option.blockSignals(True)
-        if q is None:
-            distinct = set(opts.values())
-            self.gst_option.setCurrentIndex(
-                self.gst_option.findData(distinct.pop()) if len(distinct) == 1 else -1)
-            show_opt3 = 3 in opts.values()
-        else:
-            cur = opts[q] if opts[q] in (1, 2, 3) else 1
-            self.gst_option.setCurrentIndex(self.gst_option.findData(cur))
-            show_opt3 = cur == 3
-        self.gst_option.blockSignals(False)
-        self.gst_option.setEnabled(editable)
-        for widget in self._option3_widgets:
-            widget.setVisible(bool(has and show_opt3))
-
+        form = bas_mod.form_for(extras) if has else bas_mod.DEFAULT_FORM
+        used = bas_mod.gst_options_used(extras, q) if has else [1]
+        self._sync_pickers(has, form, extras, q, editable)
+        self._apply_visibility(form, used)
+        payg_set = bas_mod.payg_option_set(extras, q) if (has and q is not None) else True
+        self._refresh_payg_line(q, payg_set)
+        self._refresh_option3(has, q, extras, vals, editable)
+        self._refresh_hidden(has, form, vals)
         self._refresh_payment(vals if has else None)
         self._refresh_sidebar(ws if has else None, q)
-        self.workings.setText(self._workings_text(vals, has, q, show_opt3))
+        self.workings.setText(self._workings_text(vals, has, q, 3 in used))
+
+    def _sync_pickers(self, has, form, extras, q, editable):
+        """Set the form and GST option pickers from the stored values."""
+        self.form_picker.blockSignals(True)
+        self.form_picker.setCurrentIndex(bas_mod.FORM_CODES.index(form))
+        self.form_picker.blockSignals(False)
+        self.form_picker.setEnabled(has)
+
+        self.gst_option.blockSignals(True)
+        if q is None:
+            distinct = set(bas_mod.gst_options_used(extras)) if has else {1}
+            cur = distinct.pop() if len(distinct) == 1 else -1
+            self.gst_option.setCurrentIndex(self.gst_option.findData(cur) if cur != -1 else -1)
+        else:
+            cur = bas_mod.gst_option_for(extras, q) if has else 1
+            self.gst_option.setCurrentIndex(self.gst_option.findData(cur))
+        self.gst_option.blockSignals(False)
+        self.gst_option.setEnabled(editable)
+
+    def _apply_visibility(self, form, used):
+        """Show the GST block for the options in use and the fields the form uses."""
+        self._gst_box.setVisible(1 in used)
+        self._option2_box.setVisible(2 in used)
+        self._option3_box.setVisible(3 in used)
+        self._name_1a.setText("GST Instalment" if 3 in used else "GST on sales")
+        for token, widgets in self._field_widgets.items():
+            shown = bas_mod.form_shows(form, token)
+            for widget in widgets:
+                widget.setVisible(shown)
+
+    def _refresh_payg_line(self, q, payg_set):
+        tip = ""
+        if q is None:
+            text = "Annual PAYG income tax"
+        elif payg_set:
+            text = "PAYG Income Tax Instalment"
+        else:
+            # Short enough to fit the card; the PDF prints the full wording.
+            text = "No PAYG instalment set"
+            tip = ("No PAYG tax instalment option set for this quarter. Use Edit on "
+                   "5A in the amounts-you-owe card to set one.")
+        self._payg_5a[0].setText(text)
+        self._payg_5a[0].setToolTip(tip)
+
+    def _refresh_option3(self, has, q, extras, vals, editable):
+        """Fill the GST option 3 inputs: stored values for a quarter, sums for the year."""
+        if q is None:
+            g21 = float(vals.get("G21", 0.0) or 0.0)
+            g22 = float(vals.get("G22", 0.0) or 0.0)
+            g23 = float(vals.get("G23", 0.0) or 0.0)
+            reasons = {int(stored_total(extras, "G24", qq))
+                       for qq in (1, 2, 3, 4)} - {0}
+            g24 = reasons.pop() if len(reasons) == 1 else 0
+            g23_entered = g23
+        else:
+            g21 = stored_total(extras, "G21", q)
+            g22 = stored_total(extras, "G22", q)
+            g23_entered = stored_total(extras, "G23", q)
+            g24 = int(stored_total(extras, "G24", q))
+            g23 = float(vals.get("G23", 0.0) or 0.0) if has else 0.0
+        for spin, amount in ((self.opt3_g21, g21), (self.opt3_g22, g22),
+                             (self.opt3_g23, g23_entered)):
+            spin.blockSignals(True)
+            spin.setValue(float(amount or 0.0))
+            spin.blockSignals(False)
+            spin.setEnabled(editable)
+        self.opt3_reason.blockSignals(True)
+        self.opt3_reason.setCurrentIndex(max(0, self.opt3_reason.findData(g24)))
+        self.opt3_reason.blockSignals(False)
+        self.opt3_reason.setEnabled(editable)
+        self.opt3_save.setEnabled(editable)
+        self._opt3_auto = g23 if (q is not None and g23_entered == 0 and g22) else 0.0
+        self._option3_note_changed()
+
+    def _option3_note_changed(self, *_a):
+        """Warn when G21 is set alongside G22/G23, and show an auto-calculated G23."""
+        notes = []
+        g21, g22, g23 = (self.opt3_g21.value(), self.opt3_g22.value(),
+                         self.opt3_g23.value())
+        if g21 and (g22 or g23):
+            notes.append("G21 and G22 or G23 are both set. G21 is not used when "
+                         "G23 or G22 is set.")
+        if self._opt3_auto and not g23 and g22:
+            notes.append(f"Varied amount is worked out from G22: {money(self._opt3_auto)}")
+        self.opt3_note.setText("\n".join(notes))
+        self.opt3_note.setVisible(bool(notes))
+
+    def _refresh_hidden(self, has, form, vals):
+        hidden = bas_mod.hidden_values(form, vals) if has else []
+        if hidden:
+            text = ("Hidden by this form but still counted: "
+                    + ", ".join(f"{token} {money(amount)}" for token, amount in hidden))
+        else:
+            text = ""
+        self.form_note.setText(text)
+        self.form_note.setVisible(bool(hidden))
 
     def _refresh_sidebar(self, ws, q):
         if ws is None:
@@ -866,6 +1124,16 @@ class BasSheet(QWidget):
         if checked:
             self.refresh()
 
+    def _form_changed(self, _idx=0):
+        db, ws = self._data()
+        code = self.form_picker.currentData()
+        if db is None or ws is None or code is None:
+            return
+        if bas_mod.form_for(db.transactions(ws, "extras")) == code:
+            return
+        db.set_extra(ws, bas_mod.FORM_LABEL, 0, float(bas_mod.FORM_CODES.index(code)))
+        self._saved(f"BAS form set to {bas_mod.FORM_NAMES[code]}")
+
     def _gst_option_changed(self, *_a):
         db, ws = self._data()
         q = self.quarter()
@@ -876,6 +1144,21 @@ class BasSheet(QWidget):
             return
         db.set_extra(ws, "gst_option", q, float(num))
         self._saved(f"GST reporting option saved for Quarter {q}")
+
+    def _show_option3_help(self):
+        QMessageBox.information(self, "Varied GST instalment (G23)",
+                                bas_mod.OPTION3_HELP)
+
+    def _save_option3(self):
+        db, ws = self._data()
+        q = self.quarter()
+        if db is None or ws is None or q is None:
+            return
+        db.set_extra(ws, "G21", q, float(self.opt3_g21.value()))
+        db.set_extra(ws, "G22", q, float(self.opt3_g22.value()))
+        db.set_extra(ws, "G23", q, float(self.opt3_g23.value()))
+        db.set_extra(ws, "G24", q, float(self.opt3_reason.currentData() or 0))
+        self._saved(f"GST instalment details saved for Quarter {q}")
 
     def _edit_key(self, key):
         db, ws = self._data()
@@ -913,6 +1196,7 @@ class BasSheet(QWidget):
 
     def _saved(self, message):
         self.status(message)
+        self.refresh()
         self.on_changed()
 
     def copy_summary(self):

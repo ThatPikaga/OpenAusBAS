@@ -58,7 +58,11 @@ def cmd_bas(args):
                 f.write(reports.bas_html(w, v, args.quarter))
             print("Wrote", args.html)
         if args.pdf:
-            pdf_mod.bas_pdf(w, v, args.quarter, opts, sup, args.pdf)
+            settings = bas_mod.export_settings(db.transactions(w, "extras"), args.quarter)
+            form = args.form or settings["form"]
+            pdf_mod.bas_pdf(w, v, args.quarter, form=form,
+                            gst_options=settings["gst_options"],
+                            payg_set=settings["payg_set"], path=args.pdf)
             print("Wrote", args.pdf)
 
 
@@ -82,10 +86,12 @@ def cmd_export(args):
             with open(p, "w", encoding="utf-8", newline="") as f:
                 f.write(text)
             print("Wrote", p)
-        opts = bas_mod.options(db.transactions(w, "extras"), args.quarter)
-        sup = bas_mod.super_estimate(db.transactions(w, "wages"), w.tax_year)
+        settings = bas_mod.export_settings(db.transactions(w, "extras"), args.quarter)
+        form = args.form or settings["form"]
         pdf_out = os.path.join(out_dir, f"{w.fy}_bas.pdf")
-        pdf_mod.bas_pdf(w, v, args.quarter, opts, sup, pdf_out)
+        pdf_mod.bas_pdf(w, v, args.quarter, form=form,
+                        gst_options=settings["gst_options"],
+                        payg_set=settings["payg_set"], path=pdf_out)
         print("Wrote", pdf_out)
         for kind in ("income", "expenses", "wages"):
             rows = reports.period_rows(db.transactions(w, kind), w.tax_year,
@@ -138,6 +144,8 @@ def main(argv=None):
     p.add_argument("--business", help="business name if several share a year")
     p.add_argument("--html", help="write a printable HTML BAS")
     p.add_argument("--pdf", help="write a PDF BAS")
+    p.add_argument("--form", choices=bas_mod.FORM_CODES,
+                   help="BAS form for the PDF (default: the form saved in the .qbs)")
     p.set_defaults(func=cmd_bas)
 
     p = sub.add_parser("export", help="export CSV, TSV, HTML and PDF reports")
@@ -146,6 +154,8 @@ def main(argv=None):
     p.add_argument("--quarter", type=int, choices=[1, 2, 3, 4])
     p.add_argument("--business")
     p.add_argument("--out", default=None, help="default: OpenAusBAS/exports/")
+    p.add_argument("--form", choices=bas_mod.FORM_CODES,
+                   help="BAS form for the PDF (default: the form saved in the .qbs)")
     p.set_defaults(func=cmd_export)
 
     p = sub.add_parser("new", help="create a worksheet")

@@ -58,6 +58,109 @@ BAS_LABELS = {
 }
 
 
+# ---- GST reporting options (labels as the ATO and QuickBAS show them) ------
+GST_OPTION_LABELS = {
+    1: "Option 1: Calculate GST and report quarterly",
+    2: "Option 2: Calculate GST quarterly, report annually",
+    3: "Option 3: Pay GST instalment amount quarterly",
+}
+GST_OPTION2_TITLE = "Calculate GST quarterly and report annually"
+GST_OPTION2_NOTES = (
+    "Make sure you tick Option 2 in the GST section of your BAS form.",
+    "In addition to your BAS, you will also need to fill out an annual GST report. "
+    "See the ATO website for further details about reporting for Option 2.",
+)
+OPTION3_HELP = (
+    "The G23 value depends on the BAS quarter\n\n"
+    "For Q1: G23 is 25% of estimated annual GST at G22\n"
+    "For Q2: G23 is 50% of estimated annual GST at G22 less any instalment paid in Q1\n"
+    "For Q3: G23 is 75% of estimated annual GST at G22 less any instalments paid in Q1 and Q2\n"
+    "For Q4: G23 is 100% of estimated annual GST at G22 less any instalments paid in Q1 - Q3"
+)
+# G24: reason code for varying the GST instalment (0 means none).
+REASON_CODES = [
+    (22, "22 - Current business structure not continuing"),
+    (23, "23 - Significant changes in trading conditions"),
+    (24, "24 - Internal business restructure"),
+    (25, "25 - Change in legislation or product mix"),
+    (26, "26 - Financial market change"),
+]
+# Share of the estimated annual GST (G22) due by the end of each quarter.
+GST_PCT = {1: 0.25, 2: 0.5, 3: 0.75, 4: 1.0}
+
+MONTH_FULL = ["July", "August", "September", "October", "November", "December",
+              "January", "February", "March", "April", "May", "June"]
+
+# ---- BAS forms: which optional fields each form shows ----------------------
+# Field tokens are the codes printed on the form. "5A" here is the PAYG
+# instalment in the amounts-you-owe card; the annual PAYG line is always shown.
+FORM_CHOICES = [
+    ("all", "Show All Options"),
+    ("simpler", "Simpler BAS"),
+    ("A", "Form A"),
+    ("C", "Form C"),
+    ("D", "Form D"),
+    ("F", "Form F"),
+    ("U", "Form U"),
+    ("V", "Form V"),
+    ("W", "Form W"),
+    ("X", "Form X"),
+]
+FORM_CODES = [code for code, _name in FORM_CHOICES]
+FORM_NAMES = dict(FORM_CHOICES)
+DEFAULT_FORM = "all"
+# Where the chosen form is stored: an extras row with quarter 0 (never summed).
+FORM_LABEL = "BAS_FORM"
+
+WAGE_TOKENS = ("W1", "W2", "W4", "W3", "W5")
+OWE_TOKENS = ("1C", "1E", "4", "5A", "6A", "7", "7C")
+OWED_TOKENS = ("1D", "1F", "5B", "6B", "7D")
+_ALL_TOKENS = frozenset(WAGE_TOKENS + OWE_TOKENS + OWED_TOKENS)
+FORM_FIELDS = {
+    "all": _ALL_TOKENS,
+    "simpler": frozenset(),
+    "A": frozenset(WAGE_TOKENS + ("4", "5A", "5B", "7")),
+    "C": _ALL_TOKENS - {"7C", "7D"},
+    "D": frozenset(),
+    "F": frozenset(WAGE_TOKENS + ("4",)),
+    "U": frozenset(WAGE_TOKENS + ("4", "5A", "5B", "7C", "7D")),
+    "V": _ALL_TOKENS - {"7"},
+    "W": frozenset(("7C", "7D")),
+    "X": frozenset(WAGE_TOKENS + ("4", "7C", "7D")),
+}
+# Token -> the value it displays (token 4 is PAYG tax withheld, i.e. W5).
+TOKEN_VALUE = {"4": "W5"}
+
+
+# GST on sales and purchases are on every form.
+ALWAYS_TOKENS = frozenset(("1A", "1B"))
+
+
+def form_shows(form, token):
+    """True when ``form`` displays the field ``token``."""
+    if token in ALWAYS_TOKENS:
+        return True
+    return token in FORM_FIELDS.get(form, _ALL_TOKENS)
+
+
+def form_has_wages(form):
+    return any(form_shows(form, t) for t in WAGE_TOKENS)
+
+
+def hidden_values(form, values):
+    """Non-zero optional amounts that ``form`` hides (still counted in totals)."""
+    out = []
+    for token in WAGE_TOKENS + OWE_TOKENS + OWED_TOKENS:
+        # 5A is always shown; token 4 repeats W5, which is listed when hidden.
+        if token in ("5A", "4") or form_shows(form, token):
+            continue
+        key = TOKEN_VALUE.get(token, token)
+        amount = float((values or {}).get(key, 0.0) or 0.0)
+        if abs(amount) >= 0.005:
+            out.append((token, amount))
+    return out
+
+
 def parse_date(value):
     """Parse ISO or common Australian date formats. Returns date or None."""
     if value is None:
@@ -133,6 +236,65 @@ def withheld_bucket(withheld_type):
     if "no abn" in t or "no-abn" in t or "noabn" in t:
         return "W4"
     return "W3"
+
+
+def auto_g23(extras, q):
+    """Varied GST instalment for quarter q worked out from G22 (estimated annual GST).
+
+    The instalments paid in earlier quarters are taken off the share due by the
+    end of quarter q (25/50/75/100% for Q1-Q4). Never negative.
+    """
+    paid = sum(gst_instalment(extras, p) for p in range(1, q)
+               if _opt(extras, p, "gst_option") == 3)
+    return max(0.0, _r2(GST_PCT[q] * _opt(extras, q, "G22") - paid))
+
+
+def gst_instalment(extras, q):
+    """Option 3 instalment for quarter q: explicit G23, else auto from G22, else G21."""
+    g23 = _opt(extras, q, "G23")
+    if g23:
+        return _r2(g23)
+    if _opt(extras, q, "G22"):
+        return auto_g23(extras, q)
+    return _r2(_opt(extras, q, "G21"))
+
+
+def form_for(extras):
+    """The BAS form chosen for this worksheet (FORM_CODES), default Show All."""
+    for r in extras or []:
+        if r.get("label") == FORM_LABEL and int(r.get("quarter") or 0) == 0:
+            idx = int(_f(r.get("amount")))
+            if 0 <= idx < len(FORM_CODES):
+                return FORM_CODES[idx]
+    return DEFAULT_FORM
+
+
+def gst_option_for(extras, quarter):
+    """GST option (1, 2 or 3) stored for a quarter. Unset means Option 1."""
+    opt = int(_opt(extras, quarter, "gst_option") or 1)
+    return opt if opt in (1, 2, 3) else 1
+
+
+def gst_options_used(extras, quarter=None):
+    """Sorted GST options in use: one for a quarter, the set of four for the year."""
+    if quarter is not None:
+        return [gst_option_for(extras, quarter)]
+    return sorted({gst_option_for(extras, q) for q in (1, 2, 3, 4)})
+
+
+def payg_option_set(extras, quarter):
+    """True when a PAYG tax instalment option (5A or T-values) is set for a quarter."""
+    return any(_opt(extras, quarter, label)
+               for label in ("5A", "T1", "T7", "T8", "T9", "T11"))
+
+
+def export_settings(extras, quarter=None):
+    """What a BAS export needs: form, GST option(s) and whether PAYG is set."""
+    return {
+        "form": form_for(extras),
+        "gst_options": gst_options_used(extras, quarter),
+        "payg_set": True if quarter is None else payg_option_set(extras, quarter),
+    }
 
 
 def _compute_quarter(income, expenses, wages, extras, fy_end, q):
@@ -215,11 +377,14 @@ def _compute_quarter(income, expenses, wages, extras, fy_end, q):
                 v = t1 * ((t3 or t2) / 100.0)
         out["5A"] = v
 
-    # ---- GST option 3: report G21/G23 at 1A and leave 1B blank -----
+    # ---- GST option 3: instalment at 1A and leave 1B blank -----
+    # G23 (varied) if entered, else worked out from G22, else G21. G23 shows the
+    # figure actually used, so an auto-calculated varied amount is visible too.
     if _opt(extras, q, "gst_option") == 3:
-        g23, g21 = _opt(extras, q, "G23"), _opt(extras, q, "G21")
-        out["1A"] = g23 if g23 else g21
+        out["1A"] = gst_instalment(extras, q)
         out["1B"] = 0.0
+        if not _opt(extras, q, "G23") and _opt(extras, q, "G22"):
+            out["G23"] = auto_g23(extras, q)
 
     out["8A"] = sum(out[k] for k in PAYABLE)
     out["8B"] = sum(out[k] for k in RECEIVABLE)

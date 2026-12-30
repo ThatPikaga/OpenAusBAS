@@ -9,9 +9,8 @@ wrapping, right alignment and column sizing match what the viewer draws.
 import zlib
 from datetime import datetime
 
-from . import __app_name__, __version__, abn
+from . import __app_name__, __version__
 from . import bas as bas_mod
-from . import rules as rules_mod
 
 PAGE_W, PAGE_H = 595.0, 842.0  # A4 points
 M_LEFT, M_RIGHT, M_TOP, M_BOTTOM = 42.0, 42.0, 48.0, 46.0
@@ -130,7 +129,7 @@ class PDF:
         """Add the footer (title on the left, ``Page N of M`` on the right)."""
         self.title = title
         n = len(self.pages)
-        y = self.h - FOOTER_BASELINE
+        y = FOOTER_BASELINE  # PDF y is measured from the bottom edge
         for i, ops in enumerate(self.pages):
             label = f"Page {i + 1} of {n}"
             label_w = text_width(label, 7.5)
@@ -287,95 +286,331 @@ def _cap_lines(lines, max_w, size, bold, max_lines):
     return lines
 
 
-def bas_pdf(ws, values, quarter=None, opts=None, super_est=None, path="BAS.pdf", note=None):
-    """Render a BAS summary PDF."""
-    pdf = PDF()
-    c = _Cursor(pdf)
-    title = f"BAS - {ws.business_name} - FY {ws.fy}"
-    if quarter:
-        title += f" - {bas_mod.QUARTERS[quarter]}"
-    else:
-        title += " - Annual summary"
-    usable = PAGE_W - M_LEFT - M_RIGHT
+# ---------------------------------------------------------------------------
+# BAS statements. The layout follows the QuickBAS examples (two columns, bold
+# section heads, code column, rules) with OpenAusBAS branding and wording.
+# ---------------------------------------------------------------------------
+BAS_RIGHT_COL = 300.0      # left edge of the right-hand column
+BAS_CODE_OFF = 140.0       # code (G1, 1A ...) offset from a column's left edge
+BAS_AMOUNT_OFF = 168.0     # amount offset from a column's left edge
+BAS_LABEL_W = 134.0        # widest label before it shrinks
+BAS_COL_W = 198.0          # length of a rule under one column
+BAS_ROW = 17.0             # line height of a figure row
+BAS_TEXT_SIZE = 9.5
+BAS_HEAD_SIZE = 11.5
+BAS_URL = "https://github.com/ThatPikaga/OpenAusBAS"
 
-    c.pdf.text(M_LEFT, c.y, title, size=15, bold=True)
-    c.y += 20
-    c.pdf.text(M_LEFT, c.y, f"ABN: {ws.abn or 'n/a'}", size=9.5, gray=0.25)
-    if opts:
-        opt = ", ".join(f"{k}: {v:g}" for k, v in sorted(opts.items()))
-        c.pdf.text_right(PAGE_W - M_RIGHT, c.y, f"Options: {opt}", size=9, gray=0.35)
-    c.y += 16
-    c.pdf.line(M_LEFT, c.y, PAGE_W - M_RIGHT, c.y)
-    c.y += 16
+# Owed and owing rows, paired by position as on the form. None = no entry.
+_OWE_ROWS = [("1A", "GST on sales"), ("1C", "Wine Equalisation Tax"),
+             ("1E", "Luxury Car Tax"), ("4", "PAYG Tax Withheld"),
+             ("5A", "PAYG Income Tax Instalment"),
+             ("6A", "Fringe Benefits Tax Instalment"),
+             ("7", "Deferred Company instalment"), ("7C", "Fuel Tax Over Claim")]
+_OWED_ROWS = [("1B", "GST on purchases"), ("1D", "WET Refundable"),
+              ("1F", "LCT Refundable"), None,
+              ("5B", "Credit from PAYG Variation"),
+              ("6B", "Credit from FBT Variation"), None,
+              ("7D", "Fuel Tax Credit")]
 
-    groups = [
-        ("GST", ["G1", "G2", "G3", "1A", "1B", "G10", "G11"]),
-        ("PAYG and wages", ["W1", "W2", "W3", "W4", "W5"]),
-        ("Other", ["5A", "5B", "6A", "6B", "7", "1C", "1D", "1E", "1F", "7C", "7D"]),
-        ("Totals", ["8A", "8B", "9"]),
-    ]
-    x_val = PAGE_W - M_RIGHT - 6
-    for gname, keys in groups:
-        c.ensure(30)
-        c.pdf.text(M_LEFT, c.y, gname.upper(), size=9, bold=True, gray=0.35)
-        c.y += 13
-        for k in keys:
-            v = float(values.get(k, 0.0))
-            if abs(v) < 1e-9 and k not in ("8A", "8B", "9"):
-                continue
-            c.ensure(16)
-            label = bas_mod.BAS_LABELS[k]
-            c.pdf.text(M_LEFT + 6, c.y, label, size=10)
-            c.pdf.text_right(x_val, c.y, f"${v:,.2f}", size=10, bold=(k == "9"))
-            c.pdf.line(M_LEFT, c.y + 5, PAGE_W - M_RIGHT, c.y + 5, width=0.25, gray=0.85)
-            c.y += 16
-        c.y += 8
 
-    if super_est:
-        c.ensure(24)
-        c.pdf.text(M_LEFT, c.y, f"Superannuation estimate @ {super_est[1] * 100:.1f}%: "
-                               f"${super_est[0]:,.2f}", size=9.5, gray=0.25)
-        c.y += 18
+def _money(v):
+    v = round(float(v or 0.0), 2)
+    return f"-${abs(v):,.2f}" if v < 0 else f"${v:,.2f}"
 
-    status = "valid" if abn.valid_abn(ws.abn) else "INVALID - check digits"
-    c.ensure(12)
-    c.pdf.text(M_LEFT, c.y, f"ABN checksum: {status}", size=8, gray=0.4)
-    c.y += 11
 
-    try:
-        checked = rules_mod.load().get("checked_on", "unknown")
-    except Exception:
-        checked = "unknown"
-    c.ensure(12)
-    c.pdf.text(M_LEFT, c.y, f"Rules checked on: {checked}", size=8, gray=0.45)
-    c.y += 20
+def _abn_text(value):
+    """'51 824 753 556' for an 11-digit ABN, as the examples print it."""
+    digits = "".join(ch for ch in str(value or "") if ch.isdigit())
+    if len(digits) == 11:
+        return f"{digits[:2]} {digits[2:5]} {digits[5:8]} {digits[8:]}"
+    return str(value or "").strip() or "n/a"
 
-    c.ensure(18)
-    c.pdf.text(M_LEFT, c.y, "RECONCILIATION", size=9, bold=True, gray=0.35)
-    c.y += 13
-    taxable = (float(values.get("G1", 0.0)) - float(values.get("G2", 0.0))
-               - float(values.get("G3", 0.0)))
-    purchases = float(values.get("G10", 0.0)) + float(values.get("G11", 0.0))
-    for label, amount in [
-        ("Taxable sales (G1 - G2 - G3)", taxable),
-        ("Total purchases (G10 + G11)", purchases),
-    ]:
-        c.ensure(16)
-        c.pdf.text(M_LEFT + 6, c.y, label, size=10)
-        c.pdf.text_right(PAGE_W - M_RIGHT - 6, c.y, f"${amount:,.2f}", size=10)
-        c.pdf.line(M_LEFT, c.y + 5, PAGE_W - M_RIGHT, c.y + 5, width=0.25, gray=0.85)
-        c.y += 16
 
-    c.y += 10
-    for para in _wrap_px(note or (
-            "Generated from your own .qbs data and the rate table in rules.json. "
-            "This app does not lodge anything. Check every figure against the ATO or "
-            "your accountant before submitting a BAS. Not financial advice."), usable, 8):
-        c.ensure(12)
-        c.pdf.text(M_LEFT, c.y, para, size=8, gray=0.45)
+def _tax_year_text(ws):
+    return f"{ws.tax_year - 1} - {ws.tax_year}"
+
+
+def bas_period_text(ws, quarter):
+    """'Tax Year Summary 2026 - 2027' or 'Quarter 1 Jul-Sep 2026'."""
+    if not quarter:
+        return f"Tax Year Summary {_tax_year_text(ws)}"
+    year = ws.tax_year - 1 if quarter <= 2 else ws.tax_year
+    span = bas_mod.QUARTERS[quarter].split(" ", 1)[1]
+    return f"Quarter {quarter} {span} {year}"
+
+
+def _bas_rule(pdf, y, x1=M_LEFT, x2=PAGE_W - M_RIGHT):
+    pdf.line(x1, y, x2, y, width=0.6, gray=0.45)
+
+
+def _bas_section(pdf, x, y, text, size=BAS_HEAD_SIZE):
+    pdf.text(x, y, text, size=size, bold=True, gray=0.2)
+
+
+def _bas_item(pdf, x, y, label, code=None, value=None, bold_value=False):
+    """One figure row: label, bold code and amount in fixed columns from x."""
+    size = BAS_TEXT_SIZE
+    if text_width(label, size) > BAS_LABEL_W:
+        size = 8.5
+    pdf.text(x, y, _fit_text(label, BAS_LABEL_W, size), size=size, gray=0.1)
+    if code:
+        pdf.text(x + BAS_CODE_OFF, y, code, size=BAS_TEXT_SIZE, bold=True, gray=0.1)
+    if value is not None:
+        pdf.text(x + BAS_AMOUNT_OFF, y, value, size=BAS_TEXT_SIZE,
+                 bold=bold_value, gray=0.1)
+
+
+def _bas_header(c, ws, title, period):
+    """Title, then Business Name / ABN / Tax Year / Time Period and a rule."""
+    c.pdf.text(M_LEFT, c.y, title, size=15, bold=True, gray=0.15)
+    c.y += 22
+    for label, value in (("Business Name", ws.business_name or ""),
+                         ("ABN", _abn_text(ws.abn)),
+                         ("Tax Year", _tax_year_text(ws)),
+                         ("Time Period", period)):
+        c.pdf.text(M_LEFT, c.y, label, size=BAS_TEXT_SIZE, gray=0.25)
+        c.pdf.text(M_LEFT + BAS_CODE_OFF, c.y, value, size=BAS_TEXT_SIZE, gray=0.25)
+        c.y += 15
+    c.y += 3
+    _bas_rule(c.pdf, c.y)
+    c.y += 14
+
+
+def _bas_footer(c):
+    """OpenAusBAS branding, version, the print time and the project address."""
+    pdf = c.pdf
+    c.ensure(70)
+    now = datetime.now()
+    hour = now.hour % 12 or 12
+    stamp = f"{now:%A}, {now:%B} {now.day}, {now.year} {hour}:{now:%M} {now:%p}"
+    c.y += 6
+    for text, size, bold, gray in (
+            (__app_name__, 9.5, True, 0.2),
+            (f"{__app_name__} version {__version__}", 8, False, 0.35),
+            (stamp, 8, False, 0.35),
+            (BAS_URL, 8, False, 0.35)):
+        pdf.text(M_LEFT, c.y, text, size=size, bold=bold, gray=gray)
         c.y += 11
 
+
+def bas_pdf(ws, values, quarter=None, form=bas_mod.DEFAULT_FORM, gst_options=None,
+            payg_set=None, path="BAS.pdf"):
+    """Render a BAS statement like the QuickBAS examples.
+
+    values: ``bas.compute`` output for the quarter (or the year when quarter is
+    None). form: a key of ``bas.FORM_CODES``; it picks the optional fields.
+    gst_options: GST option numbers in use (1, 2, 3). Annual exports can list
+    several. payg_set: whether a quarter has a PAYG instalment option; None
+    works it out from 5A.
+    """
+    pdf = PDF()
+    c = _Cursor(pdf)
+    opts = sorted({int(o) for o in (gst_options or [1]) if int(o) in (1, 2, 3)}) or [1]
+
+    def val(key):
+        return float(values.get(key, 0.0) or 0.0)
+
+    if payg_set is None:
+        payg_set = quarter is None or abs(val("5A")) >= 0.005
+    has_wages = bas_mod.form_has_wages(form)
+    title = f"BAS - {ws.business_name} - FY {ws.fy}"
+    title += f" - {bas_mod.QUARTERS[quarter]}" if quarter else " - Annual summary"
+
+    _bas_header(c, ws, "BUSINESS ACTIVITY STATEMENT", bas_period_text(ws, quarter))
+
+    # ---- GST ----------------------------------------------------------------
+    c.ensure(120)
+    _bas_section(pdf, M_LEFT, c.y, "GST")
+    c.y += 18
+    labelled = quarter is not None or opts != [1]
+    for opt in opts:
+        if labelled:
+            c.ensure(BAS_ROW)
+            pdf.text(M_LEFT, c.y, bas_mod.GST_OPTION_LABELS[opt],
+                     size=BAS_TEXT_SIZE, gray=0.1)
+            c.y += BAS_ROW
+        if opt == 1:
+            for label, code in (("Total Sales", "G1"), ("Export Sales", "G2"),
+                                ("Other GST-free Sales", "G3"),
+                                ("Capital Purchases", "G10"),
+                                ("Non-Capital Purchases", "G11")):
+                if code == "G2":
+                    c.ensure(BAS_ROW)
+                    _bas_item(pdf, M_LEFT, c.y, "Does G1 Include GST?", None, "No")
+                    c.y += BAS_ROW
+                c.ensure(BAS_ROW)
+                _bas_item(pdf, M_LEFT, c.y, label, code, _money(val(code)))
+                c.y += BAS_ROW
+        elif opt == 2:
+            for note in bas_mod.GST_OPTION2_NOTES:
+                for line in _wrap_px(note, PAGE_W - M_LEFT - M_RIGHT, BAS_TEXT_SIZE):
+                    c.ensure(13)
+                    pdf.text(M_LEFT, c.y, line, size=BAS_TEXT_SIZE, gray=0.1)
+                    c.y += 13
+            c.y += 4
+        else:
+            c.ensure(BAS_ROW * 4)
+            _bas_item(pdf, M_LEFT, c.y, "GST Instalment", "G21", _money(val("G21")))
+            c.y += BAS_ROW
+            if val("G22"):
+                _bas_item(pdf, M_LEFT, c.y, "Est. GST for year", "G22",
+                          _money(val("G22")))
+                c.y += BAS_ROW
+            if val("G23"):
+                _bas_item(pdf, M_LEFT, c.y, "Varied GST instalment", "G23",
+                          _money(val("G23")))
+                c.y += BAS_ROW
+            if val("G24"):
+                reason = dict(bas_mod.REASON_CODES).get(int(val("G24")),
+                                                       str(int(val("G24"))))
+                _bas_item(pdf, M_LEFT, c.y, "Reason code for variation", "G24", reason)
+                c.y += BAS_ROW
+    _bas_rule(pdf, c.y)
+    c.y += 14
+
+    # ---- PAYG instalments and wages -------------------------------------------
+    c.ensure(150)
+    _bas_section(pdf, M_LEFT, c.y, "PAYG INCOME TAX INSTALMENTS")
+    if has_wages:
+        _bas_section(pdf, BAS_RIGHT_COL, c.y, "WAGES AND WITHHOLDING")
+    c.y += 18
+    y0 = c.y
+    if quarter is None:
+        _bas_item(pdf, M_LEFT, y0, "Annual PAYG income tax", "5A", _money(val("5A")))
+    elif payg_set:
+        _bas_item(pdf, M_LEFT, y0, "PAYG Income Tax Instalment", "5A",
+                  _money(val("5A")))
+    else:
+        pdf.text(M_LEFT, y0, "No PAYG tax instalment option set",
+                 size=BAS_TEXT_SIZE, gray=0.1)
+    bottom = y0
+    if has_wages:
+        wy = y0
+        for label, code in (("Total Salary and Wages", "W1"),
+                            ("Amount Withheld from W1", "W2"),
+                            ("Withheld no ABN Quoted", "W4"),
+                            ("Other Amounts Withheld", "W3")):
+            _bas_item(pdf, BAS_RIGHT_COL, wy, label, code, _money(val(code)))
+            wy += BAS_ROW
+        rule_y = wy - BAS_ROW + 6
+        _bas_rule(pdf, rule_y, BAS_RIGHT_COL, BAS_RIGHT_COL + BAS_COL_W)
+        _bas_item(pdf, BAS_RIGHT_COL, rule_y + 14, "Total Withheld (W2+W4+W3)", "W5",
+                  _money(val("W5")))
+        bottom = rule_y + 14
+    c.y = bottom + BAS_ROW
+    _bas_rule(pdf, c.y)
+    c.y += 14
+
+    # ---- amounts owing and owed ------------------------------------------------
+    c.ensure(200)
+    gst_label = "GST Instalment" if 3 in opts else "GST on sales"
+    _bas_section(pdf, M_LEFT, c.y, "AMOUNTS YOU OWE THE ATO")
+    _bas_section(pdf, BAS_RIGHT_COL, c.y, "AMOUNTS THE ATO OWES YOU")
+    c.y += 18
+    for owe, owed in zip(_OWE_ROWS, _OWED_ROWS):
+        left = owe if bas_mod.form_shows(form, owe[0]) else None
+        right = owed if (owed and bas_mod.form_shows(form, owed[0])) else None
+        if left is None and right is None:
+            continue
+        c.ensure(BAS_ROW)
+        if left:
+            code = left[0]
+            label = gst_label if code == "1A" else left[1]
+            _bas_item(pdf, M_LEFT, c.y, label, code,
+                      _money(val(bas_mod.TOKEN_VALUE.get(code, code))))
+        if right:
+            code = right[0]
+            _bas_item(pdf, BAS_RIGHT_COL, c.y, right[1], code,
+                      _money(val(bas_mod.TOKEN_VALUE.get(code, code))))
+        c.y += BAS_ROW
+    c.y += 2
+    _bas_rule(pdf, c.y, M_LEFT, M_LEFT + BAS_COL_W)
+    _bas_rule(pdf, c.y, BAS_RIGHT_COL, BAS_RIGHT_COL + BAS_COL_W)
+    c.y += 13
+    _bas_item(pdf, M_LEFT, c.y, "Total", "8A", _money(val("8A")))
+    _bas_item(pdf, BAS_RIGHT_COL, c.y, "Total", "8B", _money(val("8B")))
+    c.y += BAS_ROW + 4
+    _bas_rule(pdf, c.y)
+    c.y += 14
+
+    # ---- payment or refund --------------------------------------------------------
+    c.ensure(110)
+    nine = val("9")
+    payable = nine > 0.005
+    _bas_section(pdf, M_LEFT, c.y, "PAYMENT OR REFUND?")
+    pdf.text(BAS_RIGHT_COL, c.y, "This amount is payable to the ATO" if payable
+             else "This amount is refundable to you from the ATO",
+             size=BAS_TEXT_SIZE, gray=0.1)
+    c.y += 19
+    _bas_item(pdf, M_LEFT, c.y, "Is 8A more than 8B?", None,
+              "YES" if payable else "NO")
+    _bas_item(pdf, BAS_RIGHT_COL, c.y, "Amount You Owe" if payable
+              else "Your Refund Amount", "9", _money(abs(nine)))
+    c.y += BAS_ROW + 6
+    _bas_rule(pdf, c.y)
+    c.y += 14
+
+    _bas_footer(c)
     pdf.finish(title)
+    pdf.save(path)
+    return path
+
+
+def monthly_pdf(ws, month, values, path="BAS_monthly.pdf"):
+    """Render one month's GST and PAYG withholding (not part of the quarterly BAS).
+
+    month: the full month name, e.g. "December". values: one month from
+    ``bas.monthly``.
+    """
+    pdf = PDF()
+    c = _Cursor(pdf)
+
+    def val(key):
+        return float(values.get(key, 0.0) or 0.0)
+
+    upper = month.upper()
+    _bas_header(c, ws, "MONTHLY BAS REPORT", month)
+
+    c.ensure(150)
+    _bas_section(pdf, M_LEFT, c.y, f"GST SUMMARY FOR {upper}")
+    c.y += 18
+    for label, code, value in (
+            ("Total Sales", "G1", _money(val("G1"))),
+            ("Does G1 Include GST?", None, "No"),
+            ("Export Sales", "G2", _money(val("G2"))),
+            ("Other GST-free Sales", "G3", _money(val("G3"))),
+            ("Capital Purchases", "G10", _money(val("G10"))),
+            ("Non-Capital Purchases", "G11", _money(val("G11"))),
+            ("GST on Sales", "1A", _money(val("1A"))),
+            ("GST on Purchases", "1B", _money(val("1B")))):
+        c.ensure(BAS_ROW)
+        _bas_item(pdf, M_LEFT, c.y, label, code, value)
+        c.y += BAS_ROW
+    c.y += 4
+    _bas_rule(pdf, c.y)
+    c.y += 14
+
+    c.ensure(150)
+    _bas_section(pdf, M_LEFT, c.y, f"WAGES AND WITHHOLDING FOR {upper}")
+    c.y += 18
+    for label, code in (("Total Salary and Wages", "W1"),
+                        ("Amount Withheld from W1", "W2"),
+                        ("Withheld no ABN Quoted", "W4"),
+                        ("Other Amounts Withheld", "W3")):
+        c.ensure(BAS_ROW)
+        _bas_item(pdf, M_LEFT, c.y, label, code, _money(val(code)))
+        c.y += BAS_ROW
+    c.y += 6
+    _bas_rule(pdf, c.y, M_LEFT, M_LEFT + BAS_COL_W)
+    c.y += 14
+    _bas_item(pdf, M_LEFT, c.y, "Total Withheld (W2+W4+W3)", "W5",
+              _money(val("W5")))
+    c.y += BAS_ROW + 4
+    _bas_rule(pdf, c.y)
+    c.y += 14
+
+    _bas_footer(c)
+    pdf.finish(f"Monthly BAS - {ws.business_name} - FY {ws.fy} - {month}")
     pdf.save(path)
     return path
 

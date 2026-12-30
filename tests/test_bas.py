@@ -23,6 +23,10 @@ def exp(date, etype, amount, business_use=100, gst=None, business_amount=None):
             "nett_gst": round(amount - gst, 2), "gst": gst}
 
 
+def inc_row(date, itype, amount, gst):
+    return inc(date, itype, amount, gst)
+
+
 def wage(date, wtype, wage, withheld):
     return {"entry_date": date, "withheld_type": wtype, "wage": wage, "withheld": withheld}
 
@@ -141,6 +145,117 @@ class TestBAS(unittest.TestCase):
         self.assertEqual(bas_mod.quarter_of("2024-01-01", 2024), 3)
         self.assertEqual(bas_mod.quarter_of("2024-06-30", 2024), 4)
         self.assertIsNone(bas_mod.quarter_of("2024-07-01", 2024))
+
+
+
+class TestBasForms(unittest.TestCase):
+    """BAS form profiles, GST option 3 instalments and per-worksheet settings."""
+
+    def test_form_field_sets(self):
+        shows = bas_mod.form_shows
+        self.assertTrue(all(shows("all", t) for t in
+                            ("W1", "W5", "4", "1C", "1E", "5A", "6A", "7", "7C",
+                             "1D", "1F", "5B", "6B", "7D")))
+        # Simpler BAS and Form D: GST, PAYG 5A, 1A, 1B only.
+        for form in ("simpler", "D"):
+            self.assertFalse(any(shows(form, t) for t in
+                                 ("W1", "4", "1C", "5A", "7", "7C", "7D")), form)
+        self.assertEqual(sorted(t for t in bas_mod.FORM_FIELDS["A"]),
+                         sorted(["W1", "W2", "W4", "W3", "W5", "4", "5A", "5B", "7"]))
+        self.assertFalse(shows("C", "7C") or shows("C", "7D"))
+        self.assertTrue(shows("C", "7") and shows("C", "6A") and shows("C", "1E"))
+        self.assertFalse(shows("V", "7"))
+        self.assertTrue(shows("V", "7C") and shows("V", "7D"))
+        self.assertEqual({t for t in bas_mod.FORM_FIELDS["W"]}, {"7C", "7D"})
+        self.assertEqual(bas_mod.FORM_FIELDS["X"],
+                         frozenset(["W1", "W2", "W4", "W3", "W5", "4", "7C", "7D"]))
+        self.assertFalse(bas_mod.form_has_wages("simpler"))
+        self.assertFalse(bas_mod.form_has_wages("W"))
+        self.assertTrue(bas_mod.form_has_wages("F"))
+        # 1A and 1B are on every form.
+        for form in bas_mod.FORM_CODES:
+            self.assertTrue(shows(form, "1A") and shows(form, "1B"), form)
+
+    def test_form_choices_are_the_quickbas_list(self):
+        self.assertEqual([name for _c, name in bas_mod.FORM_CHOICES], [
+            "Show All Options", "Simpler BAS", "Form A", "Form C", "Form D",
+            "Form F", "Form U", "Form V", "Form W", "Form X"])
+        self.assertEqual(bas_mod.form_for([]), "all")
+
+    def test_hidden_values_lists_only_hidden_non_zero_fields(self):
+        vals = {"W1": 800.0, "W5": 0.0, "7C": 12.0, "5A": 300.0, "1A": 10.0}
+        hidden = bas_mod.hidden_values("simpler", vals)
+        self.assertIn(("7C", 12.0), hidden)
+        self.assertIn(("W1", 800.0), hidden)
+        self.assertNotIn("5A", [t for t, _a in hidden])   # PAYG line always shown
+        self.assertNotIn("4", [t for t, _a in hidden])    # same amount as W5
+        self.assertEqual(bas_mod.hidden_values("all", vals), [])
+
+    def test_form_is_stored_in_extras_quarter_zero(self):
+        extras = [{"label": bas_mod.FORM_LABEL, "quarter": 0,
+                   "amount": float(bas_mod.FORM_CODES.index("X"))}]
+        self.assertEqual(bas_mod.form_for(extras), "X")
+        # Quarter 0 never adds into a quarter or the year.
+        rows = [inc_row("2023-08-01", "Income with GST", 1100.00, 100.00)]
+        v = bas_mod.compute(rows, [], [], extras, 2024, None)
+        self.assertEqual(v["G1"], 1100.0)
+
+    def test_option3_instalment_uses_g23_then_g22_then_g21(self):
+        ex = [{"label": "gst_option", "quarter": 1, "amount": 3.0},
+              {"label": "G21", "quarter": 1, "amount": 100.0}]
+        self.assertEqual(bas_mod.gst_instalment(ex, 1), 100.0)
+        ex.append({"label": "G22", "quarter": 1, "amount": 1000.0})
+        self.assertEqual(bas_mod.gst_instalment(ex, 1), 250.0)
+        ex.append({"label": "G23", "quarter": 1, "amount": 300.0})
+        self.assertEqual(bas_mod.gst_instalment(ex, 1), 300.0)
+        v = bas_mod.compute([], [], [], ex, 2024, 1)
+        self.assertEqual((v["1A"], v["1B"], v["G23"]), (300.0, 0.0, 300.0))
+
+    def test_auto_varied_amount_formula_per_quarter(self):
+        ex = []
+        for q in (1, 2, 3, 4):
+            ex += [{"label": "gst_option", "quarter": q, "amount": 3.0},
+                   {"label": "G22", "quarter": q, "amount": 1000.0}]
+        # 25%, then 50%/75%/100% less the instalments already paid.
+        self.assertEqual([bas_mod.gst_instalment(ex, q) for q in (1, 2, 3, 4)],
+                         [250.0, 250.0, 250.0, 250.0])
+        ex.append({"label": "G23", "quarter": 3, "amount": 600.0})
+        self.assertEqual([bas_mod.gst_instalment(ex, q) for q in (1, 2, 3, 4)],
+                         [250.0, 250.0, 600.0, 0.0])  # Q4 is never negative
+
+    def test_auto_formula_ignores_quarters_not_on_option_3(self):
+        ex = [{"label": "gst_option", "quarter": 2, "amount": 3.0},
+              {"label": "G22", "quarter": 2, "amount": 1000.0},
+              {"label": "G21", "quarter": 1, "amount": 900.0}]  # Q1 is option 1
+        self.assertEqual(bas_mod.gst_instalment(ex, 2), 500.0)
+
+    def test_gst_options_used_and_export_settings(self):
+        ex = [{"label": "gst_option", "quarter": 1, "amount": 1.0},
+              {"label": "gst_option", "quarter": 2, "amount": 2.0},
+              {"label": "gst_option", "quarter": 3, "amount": 3.0},
+              {"label": bas_mod.FORM_LABEL, "quarter": 0, "amount": 2.0}]
+        self.assertEqual(bas_mod.gst_options_used(ex, 2), [2])
+        self.assertEqual(bas_mod.gst_options_used(ex), [1, 2, 3])
+        settings = bas_mod.export_settings(ex, 3)
+        self.assertEqual(settings["form"], "A")
+        self.assertEqual(settings["gst_options"], [3])
+        self.assertFalse(bas_mod.export_settings(ex, 1)["payg_set"])
+
+    def test_payg_option_set_for_quarters(self):
+        ex = [{"label": "T7", "quarter": 1, "amount": 240.0}]
+        self.assertTrue(bas_mod.payg_option_set(ex, 1))
+        self.assertFalse(bas_mod.payg_option_set(ex, 2))
+        self.assertTrue(bas_mod.payg_option_set(
+            [{"label": "5A", "quarter": 4, "amount": 1.0}], 4))
+
+    def test_monthly_names_and_order(self):
+        self.assertEqual(bas_mod.MONTH_FULL[0], "July")
+        self.assertEqual(bas_mod.MONTH_FULL[5], "December")
+        self.assertEqual(bas_mod.MONTH_FULL[-1], "June")
+        months = bas_mod.monthly([inc_row("2024-12-03", "Income with GST", 110.0, 10.0)],
+                                 [], [], 2025)
+        self.assertEqual([m for m, _v in months][5], "Dec")
+        self.assertEqual(months[5][1]["G1"], 110.0)
 
 
 if __name__ == "__main__":
