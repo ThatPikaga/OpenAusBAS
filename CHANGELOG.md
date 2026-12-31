@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.1
+
+### Fixed
+
+- The app reported version 0.11.0 even when newer, so the in-app updater kept
+  offering the same update. The version string now matches the release.
+- The release fails if the app's version string and `pyproject.toml` disagree.
+
 ## 0.12.0
 
 Mobile companion: 0.9.1 (build 11), see `mobile/CHANGELOG.md`.

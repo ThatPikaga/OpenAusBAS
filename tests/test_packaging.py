@@ -62,7 +62,9 @@ class VersionTests(unittest.TestCase):
                 fh.write(f'[project]\nversion = "{pyproject_version}"\n')
             real = version.desktop_version
             with patch.object(version, "desktop_version",
-                              lambda: real(root=tmp)):
+                              lambda: real(root=tmp)), \
+                 patch.object(version, "runtime_version",
+                              lambda: pyproject_version):
                 return _quiet_main(["--tag", tag])
 
     def test_prerelease_tag_is_accepted_for_matching_base_version(self):
@@ -218,3 +220,13 @@ class WorkflowRulesTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestVersionAgreement(unittest.TestCase):
+    def test_runtime_version_matches_pyproject(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "version_tool", os.path.join(ROOT, "packaging", "version.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        self.assertEqual(mod.runtime_version(), mod.desktop_version())

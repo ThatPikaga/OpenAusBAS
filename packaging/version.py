@@ -31,6 +31,17 @@ def desktop_version(root=ROOT):
     raise SystemExit("version: no [project] version in pyproject.toml")
 
 
+def runtime_version(root=ROOT):
+    """The version the app reports (open_ausbas/__init__.py), used by the updater."""
+    path = os.path.join(root, "open_ausbas", "__init__.py")
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            match = re.match(r'__version__\s*=\s*"([^"]+)"', line.strip())
+            if match:
+                return match.group(1)
+    raise SystemExit("version: no __version__ in open_ausbas/__init__.py")
+
+
 def mobile_version(root=ROOT):
     with open(os.path.join(root, "mobile", "pubspec.yaml"), encoding="utf-8") as fh:
         for line in fh:
@@ -50,6 +61,12 @@ def main(argv=None):
         print(mobile_version())
         return 0
     version = desktop_version()
+    if runtime_version() != version:
+        sys.stderr.write(
+            f"version: open_ausbas/__init__.py reports {runtime_version()} but pyproject.toml "
+            f"says {version}; set both to the same version\n"
+        )
+        return 1
     if args.tag is not None:
         match = TAG_RE.match(args.tag)
         if not match:
